@@ -164,17 +164,31 @@ impl Game {
     /// False for a state the rules could never reach, as in a save edited by hand.
     pub fn is_sound(&self) -> bool {
         let fair = |v: f64| v.is_finite() && v >= 0.0;
+        let share = |v: f64| (0.0..=1.0).contains(&v);
+        let timer_runs_out = match self.phase {
+            Phase::Sinking(left) => (0.0..=SINK_SECS).contains(&left),
+            Phase::Fallen(left) => (0.0..=FALL_SECS).contains(&left),
+            Phase::Fighting => self.foes.iter().any(|f| f.hp > 0.0),
+        };
         self.rng != 0
+            && timer_runs_out
             && self.depth >= 1
-            && fair(self.carry)
-            && self.carry <= 1.0
+            && self.depth <= self.best_depth
+            && self.cleared < self.best_depth
+            && share(self.carry)
             && fair(self.reverie)
-            && fair(self.surge)
+            && share(self.surge)
             && self.memories <= MEMORIES
             && self.foes.len() <= MAX_FOES
-            && (self.phase != Phase::Fighting || self.foes.iter().any(|f| f.hp > 0.0))
-            && self.foes.iter().all(|f| f.kind <= FOE_KINDS && fair(f.hp) && f.max_hp > 0.0)
-            && self.heroes.iter().all(|h| h.level >= 1 && fair(h.xp) && fair(h.hp) && fair(h.gauge))
+            && self.foes.iter().all(|f| {
+                f.kind <= FOE_KINDS
+                    && fair(f.hp)
+                    && f.max_hp > 0.0
+                    && fair(f.atk)
+                    && f.speed > 0.0
+                    && share(f.gauge)
+            })
+            && self.heroes.iter().all(|h| h.level >= 1 && fair(h.xp) && fair(h.hp) && share(h.gauge))
     }
 
     pub fn stratum(&self) -> u32 {
@@ -679,6 +693,54 @@ mod tests {
         assert_eq!(game.depth, 57);
         for h in 0..HEROES {
             assert_eq!(game.heroes[h].hp, game.max_hp(h));
+        }
+    }
+
+    #[test]
+    fn states_out_of_reach_are_not_sound() {
+        let mut fighting = Game::new(4);
+        while fighting.phase != Phase::Fighting {
+            fighting.advance(TICK, &mut Vec::new());
+        }
+        assert!(fighting.is_sound());
+        let breaks: [(&str, fn(&mut Game)); 10] = [
+            ("endless sinking", |g| g.phase = Phase::Sinking(1e300)),
+            ("endless fall", |g| g.phase = Phase::Fallen(1e300)),
+            ("negative timer", |g| g.phase = Phase::Sinking(-1.0)),
+            ("surge over full", |g| g.surge = 50.0),
+            ("cleared deeper than ever reached", |g| g.cleared = u32::MAX),
+            ("deeper than ever reached", |g| g.depth = g.best_depth + 1),
+            ("foe that heals by hitting", |g| g.foes[0].atk = -5.0),
+            ("foe that never acts", |g| g.foes[0].speed = 0.0),
+            ("foe with endless turns", |g| g.foes[0].gauge = 1e300),
+            ("hero with endless turns", |g| g.heroes[0].gauge = 1e300),
+        ];
+        for (name, break_it) in breaks {
+            let mut game = fighting.clone();
+            break_it(&mut game);
+            assert!(!game.is_sound(), "{name}");
+        }
+    }
+
+    #[test]
+    fn every_state_on_the_way_is_sound() {
+        for seed in [1, 99, 12345] {
+            let mut game = Game::new(seed);
+            let mut events = Vec::new();
+            for tick in 0..6 * 36_000 {
+                game.advance(TICK, &mut events);
+                assert!(game.is_sound(), "seed {seed}, tick {tick}: {game:?}");
+                if tick % 600 == 0 {
+                    spend(&mut game);
+                    game.unleash_surge(&mut events);
+                }
+                if tick == 4 * 36_000 {
+                    assert!(game.awaken());
+                }
+                assert!(game.is_sound(), "seed {seed}, tick {tick}: {game:?}");
+                events.clear();
+            }
+            assert!(game.falls > 0 && game.awakenings == 1);
         }
     }
 
