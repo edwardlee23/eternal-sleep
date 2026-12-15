@@ -75,6 +75,7 @@ enum Action {
 /// One row of the settings page; its button goes on to the next value.
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum Choice {
+    Bonds,
     Language,
     TextSize,
     Motion,
@@ -84,8 +85,8 @@ enum Choice {
 }
 
 impl Choice {
-    const ALL: [Self; 6] =
-        [Self::Language, Self::Music, Self::Effects, Self::TextSize, Self::Motion, Self::Screen];
+    const ALL: [Self; 7] =
+        [Self::Bonds, Self::Language, Self::Music, Self::Effects, Self::TextSize, Self::Motion, Self::Screen];
 }
 
 /// A text that follows the game.
@@ -234,6 +235,9 @@ impl Page {
             Tr::new("journal-falls").count("count", journal.falls),
             Tr::new("journal-gains").amount("reverie", journal.reverie).count("levels", journal.levels),
         ];
+        if journal.bonds > 0 {
+            lines.push(Tr::new("journal-bonds").count("count", journal.bonds));
+        }
         if journal.keepsakes > 0 {
             lines.push(Tr::new("journal-keepsakes").count("count", journal.keepsakes));
         }
@@ -608,6 +612,7 @@ fn perform(
                 pages.push(Page::settings());
             }
         }
+        Action::Change(Choice::Bonds) => game.tends_bonds = !game.tends_bonds,
         Action::Change(Choice::Language) => *locale = Locale::new(locale.language().next()),
         Action::Change(Choice::TextSize) => settings.next_text_size(),
         Action::Change(Choice::Motion) => settings.calm = !settings.calm,
@@ -647,6 +652,8 @@ fn press_keys(
         return;
     } else if keys.just_pressed(KeyCode::KeyM) {
         Action::Memories
+    } else if keys.just_pressed(KeyCode::KeyB) {
+        Action::Change(Choice::Bonds)
     } else if keys.just_pressed(KeyCode::KeyO) {
         Action::Settings
     } else if let Some(hero) = BONDS.iter().position(|&key| keys.just_pressed(key)) {
@@ -841,8 +848,10 @@ fn follow_bag(
     }
 }
 
-fn choice(settings: &Settings, choice: Choice) -> Tr {
+fn choice(game: &Game, settings: &Settings, choice: Choice) -> Tr {
     match choice {
+        Choice::Bonds => Tr::new("setting-bonds")
+            .message("value", if game.tends_bonds { "bonds-themselves" } else { "bonds-by-hand" }),
         Choice::Music => Tr::new("setting-music").count("percent", settings.music()),
         Choice::Effects => Tr::new("setting-effects").count("percent", settings.effects()),
         Choice::Language => Tr::new("setting-language").message("value", "language-name"),
@@ -856,7 +865,7 @@ fn choice(settings: &Settings, choice: Choice) -> Tr {
 
 fn label(game: &Game, settings: &Settings, label: Label) -> Tr {
     match label {
-        Label::Choice(of) => choice(settings, of),
+        Label::Choice(of) => choice(game, settings, of),
         Label::Stratum => Tr::new(format!("stratum-{}", game.stratum())),
         Label::Depth if Game::is_boss_depth(game.depth) => Tr::new("depth-boss").count("depth", game.depth),
         Label::Depth => Tr::new("depth").count("depth", game.depth),
@@ -963,7 +972,7 @@ fn show_page(
             shade
                 .spawn((
                     Node {
-                        width: px(if page.wearer.is_some() { 760 } else { 620 }),
+                        width: px(if page.wearer.is_some() || !page.choices.is_empty() { 760 } else { 620 }),
                         padding: UiRect::axes(px(34), px(28)),
                         border: UiRect::all(px(1)),
                         border_radius: BorderRadius::all(px(10)),
@@ -979,9 +988,14 @@ fn show_page(
                     for line in &page.lines {
                         panel.spawn((line.clone(), text(20.0, MOONLIGHT)));
                     }
-                    for &of in &page.choices {
-                        let row = button(Action::Change(of), percent(100), 18.0, Label::Choice(of));
-                        reach(Action::Change(of), panel.spawn(row).id());
+                    // Two to a row, so that they fit however large the text is.
+                    for pair in page.choices.chunks(2) {
+                        panel.spawn(Node { column_gap: px(10), ..default() }).with_children(|row| {
+                            for &of in pair {
+                                let one = button(Action::Change(of), percent(50), 16.0, Label::Choice(of));
+                                reach(Action::Change(of), row.spawn(one).id());
+                            }
+                        });
                     }
                     if let Some(hero) = page.wearer {
                         if let Some(worn) = &dream.0.worn[hero] {
@@ -1116,7 +1130,8 @@ mod tests {
     fn labels_and_pages_fill_every_variable() {
         let mut game = Game::new(4);
         game.fast_forward(7200.0);
-        let journal = Journal { secs: 7384.0, falls: 2, memories: 1, keepsakes: 2, ..Journal::default() };
+        let journal =
+            Journal { secs: 7384.0, falls: 2, bonds: 3, memories: 1, keepsakes: 2, ..Journal::default() };
         let kinds = [
             Label::Stratum,
             Label::Depth,
@@ -1134,7 +1149,8 @@ mod tests {
         let kinds: Vec<Label> = kinds.into_iter().chain(Choice::ALL.map(Label::Choice)).collect();
         let mut settings = Settings::default();
         settings.calm = true;
-        let fresh = Game::new(4);
+        let mut fresh = Game::new(4);
+        fresh.tends_bonds = false;
         let mut boss = Game::new(4);
         boss.depth = 10;
         let mut texts: Vec<Tr> = [&game, &fresh, &boss]

@@ -32,7 +32,10 @@ cancel = Not yet
 page-count = { $at } / { $total }
 
 settings = Settings
-settings-keys = Tab and Enter reach every button. 1 to 4 deepen a bond, Space releases the Surge, M opens the memories, O these settings, L changes the language, F11 fills the screen.
+settings-keys = Tab and Enter reach every button. 1 to 4 deepen a bond, B decides who deepens them, Space releases the Surge, M opens the memories, O these settings, L changes the language, F11 fills the screen.
+setting-bonds = Bonds · { $value }
+bonds-themselves = deepen by themselves
+bonds-by-hand = only by hand
 setting-language = Language · { $value }
 setting-music = Music · { $percent ->
         [0] off
@@ -53,7 +56,7 @@ version = Version { $number }
 
 intro-title = You are asleep
 intro-text = You do not remember lying down. Four figures wait in the dark, and each of them has your face. "Down," says the bravest one. "What we lost is further down."
-intro-hint = They fight and sink on their own, even while you are away. Spend Reverie to deepen your bond with them, and press Surge when it is full.
+intro-hint = They fight, sink and deepen their bonds with Reverie on their own, even while you are away. Deepen one yourself whenever you like, and press Surge when it is full.
 
 notice-title = About your save
 notice-not-saving = The game cannot write its save right now, so your progress may be lost when you close it.
@@ -80,6 +83,10 @@ journal-falls = { $count ->
        *[other] The party fell { $count } times, and got up again.
     }
 journal-gains = Reverie +{ $reverie } · Levels +{ $levels }
+journal-bonds = { $count ->
+        [one] One bond grew deeper.
+       *[other] Bonds grew deeper { $count } times.
+    }
 journal-keepsakes = { $count ->
         [one] A keepsake was found.
        *[other] { $count } keepsakes were found.

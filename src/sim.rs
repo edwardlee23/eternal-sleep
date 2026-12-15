@@ -149,6 +149,8 @@ pub struct Journal {
     pub victories: u64,
     pub falls: u64,
     pub levels: u32,
+    pub bonds: u32,
+    /// Earned, whether or not the party has spent it since.
     pub reverie: f64,
     pub memories: u32,
     pub keepsakes: u64,
@@ -162,6 +164,7 @@ impl Journal {
         self.victories += later.victories;
         self.falls += later.falls;
         self.levels += later.levels;
+        self.bonds += later.bonds;
         self.reverie += later.reverie;
         self.memories += later.memories;
         self.keepsakes += later.keepsakes;
@@ -203,6 +206,18 @@ pub struct Game {
     /// Seconds slept in all; None in a game begun before this was counted.
     #[serde(default)]
     pub slept: Option<f64>,
+    /// The party deepens its bonds by itself, also while nobody watches.
+    #[serde(default = "yes")]
+    pub tends_bonds: bool,
+}
+
+fn yes() -> bool {
+    true
+}
+
+/// Reverie for the next bond of a hero who has this many.
+fn bond_price(bond: u32) -> f64 {
+    (30.0 * 1.35f64.powf(f64::from(bond))).round()
 }
 
 impl Game {
@@ -235,6 +250,7 @@ impl Game {
             found: 0,
             ended: false,
             slept: Some(0.0),
+            tends_bonds: true,
         };
         game.restore(1.0);
         game
@@ -310,7 +326,7 @@ impl Game {
     }
 
     pub fn bond_cost(&self, hero: usize) -> f64 {
-        (30.0 * 1.35f64.powf(f64::from(self.heroes[hero].bond))).round()
+        bond_price(self.heroes[hero].bond)
     }
 
     /// Spends reverie on a hero; false when there is not enough.
@@ -324,6 +340,13 @@ impl Game {
         self.heroes[hero].bond += 1;
         self.heroes[hero].hp = share * self.max_hp(hero);
         true
+    }
+
+    /// Spends what there is on the bonds, always the cheapest first.
+    fn tend_bonds(&mut self) {
+        while let Some(cheapest) = (0..HEROES).min_by_key(|&h| self.heroes[h].bond)
+            && self.deepen_bond(cheapest)
+        {}
     }
 
     /// Lucidity an awakening would grant now; zero means it is not possible yet.
@@ -351,6 +374,7 @@ impl Game {
         self.found = old.found;
         self.ended = old.ended;
         self.slept = old.slept;
+        self.tends_bonds = old.tends_bonds;
         self.restore(1.0);
         true
     }
@@ -458,6 +482,7 @@ impl Game {
         let (victories, falls, memories) = (self.victories, self.falls, self.memories);
         let (reverie, found) = (self.reverie, self.found);
         let levels = self.total_levels();
+        let bonds = self.heroes.each_ref().map(|h| h.bond);
         let mut events = Vec::new();
         let mut left = secs;
         while left > 0.0 {
@@ -471,7 +496,9 @@ impl Game {
         journal.falls = self.falls - falls;
         journal.memories = self.memories - memories;
         journal.levels = self.total_levels() - levels;
-        journal.reverie = self.reverie - reverie;
+        let deepened = || (0..HEROES).flat_map(|h| bonds[h]..self.heroes[h].bond);
+        journal.bonds = deepened().count() as u32;
+        journal.reverie = self.reverie - reverie + deepened().map(bond_price).sum::<f64>();
         journal.keepsakes = self.found - found;
         journal
     }
@@ -638,6 +665,9 @@ impl Game {
         }
         self.depth += 1;
         self.best_depth = self.best_depth.max(self.depth);
+        if self.tends_bonds {
+            self.tend_bonds();
+        }
         self.restore(REST_HEAL);
         self.phase = Phase::Sinking(SINK_SECS);
         true
@@ -784,13 +814,46 @@ mod tests {
     #[test]
     fn journal_matches_what_changed() {
         let mut game = Game::new(3);
+        game.tends_bonds = false;
         let journal = game.fast_forward(1800.0);
         assert_eq!(journal.from_depth, 1);
         assert_eq!(journal.to_depth, game.depth);
-        assert_eq!(journal.reverie, game.reverie);
+        assert_eq!((journal.reverie, journal.bonds), (game.reverie, 0));
         assert_eq!(journal.victories, game.victories);
         assert_eq!(journal.keepsakes, game.found);
         assert_eq!(journal.levels, game.total_levels() - HEROES as u32);
+    }
+
+    #[test]
+    fn the_journal_counts_reverie_that_was_spent() {
+        let mut game = Game::new(3);
+        let journal = game.fast_forward(1800.0);
+        assert_eq!(journal.bonds, game.heroes.iter().map(|h| h.bond).sum::<u32>());
+        assert!(journal.bonds > 8);
+        let spent: f64 = game.heroes.iter().flat_map(|h| 0..h.bond).map(bond_price).sum();
+        assert_eq!(journal.reverie, game.reverie + spent);
+        // Nothing is left that the cheapest bond could take.
+        assert!((0..HEROES).all(|h| game.reverie < game.bond_cost(h)));
+    }
+
+    #[test]
+    fn a_day_away_gets_as_far_as_a_day_of_spending() {
+        for seed in [1, 99, 12345] {
+            let mut start = Game::new(seed);
+            play(&mut start, 120);
+            let day = |tends: bool, by_hand: bool| {
+                let mut game = start.clone();
+                game.tends_bonds = tends;
+                if by_hand {
+                    play(&mut game, 24 * 60)
+                } else {
+                    game.fast_forward(24.0 * 3600.0);
+                }
+                game.cleared
+            };
+            let (own, hand, none) = (day(true, false), day(false, true), day(false, false));
+            assert!(own > none && own + DEPTHS_PER_STRATUM >= hand, "seed {seed}: {own}, {hand}, {none}");
+        }
     }
 
     #[test]
@@ -1071,6 +1134,16 @@ mod tests {
         assert!(game.unleash_surge(&mut events));
         assert_eq!(game.surge, 0.0);
         assert!(!game.unleash_surge(&mut events));
+    }
+
+    #[test]
+    fn bonds_wait_for_the_player_when_told_to() {
+        let mut game = Game::new(5);
+        game.tends_bonds = false;
+        game.fast_forward(3.0 * 3600.0);
+        assert!(game.heroes.iter().all(|h| h.bond == 0) && game.reverie > 1000.0);
+        assert!(game.awaken());
+        assert!(!game.tends_bonds, "an awakening leaves the choice alone");
     }
 
     #[test]

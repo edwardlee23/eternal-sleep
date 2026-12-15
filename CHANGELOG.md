@@ -3,6 +3,11 @@
 What players notice, newest first. The section of a version becomes the notes of
 its release.
 
+## Unreleased
+
+- The party deepens its bonds by itself, so it also gets stronger while you are
+  away. B, or the settings, leaves that to you.
+
 ## 0.2.0 - 2026-12-15
 
 - Play in the browser, or download programs for Windows, Linux and macOS.

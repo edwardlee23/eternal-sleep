@@ -32,7 +32,10 @@ cancel = 再等等
 page-count = { $at } / { $total }
 
 settings = 設定
-settings-keys = Tab 與 Enter 可以操作每個按鈕。1 到 4 加深羈絆，空白鍵釋放夢湧，M 翻閱記憶，O 開啟設定，L 切換語言，F11 切換全螢幕。
+settings-keys = Tab 與 Enter 可以操作每個按鈕。1 到 4 加深羈絆，B 切換羈絆的加深方式，空白鍵釋放夢湧，M 翻閱記憶，O 開啟設定，L 切換語言，F11 切換全螢幕。
+setting-bonds = 羈絆 · { $value }
+bonds-themselves = 自己加深
+bonds-by-hand = 只由你加深
 setting-language = 語言 · { $value }
 setting-music = 音樂 · { $percent ->
         [0] 關閉
@@ -53,7 +56,7 @@ version = 版本 { $number }
 
 intro-title = 你睡著了
 intro-text = 你不記得自己是何時躺下的。黑暗中有四個人影在等你，每一個都有你的臉。「往下走，」最勇敢的那個說，「我們弄丟的東西，在更深的地方。」
-intro-hint = 他們會自己戰鬥、自己下沉，你離開時也不會停。用幻想加深你與他們的羈絆，夢湧蓄滿時按下它。
+intro-hint = 他們會自己戰鬥、下沉，也會用幻想加深羈絆，你離開時也不會停。你隨時可以親手加深羈絆，夢湧蓄滿時按下它。
 
 notice-title = 關於你的存檔
 notice-not-saving = 遊戲目前無法寫入存檔，關閉後進度可能會遺失。
@@ -72,6 +75,7 @@ journal-falls = { $count ->
        *[other] 隊伍倒下 { $count } 次，又站了起來。
     }
 journal-gains = 幻想 +{ $reverie } · 等級 +{ $levels }
+journal-bonds = 羈絆加深了 { $count } 次。
 journal-keepsakes = 找到 { $count } 件紀念物。
 
 keepsakes-title = 紀念物 · { $hero }
