@@ -103,6 +103,38 @@ awaken-title = Open your eyes?
 awaken-text = For a moment you will see the room. Then sleep takes you back to the surface: depth, levels, bonds, Reverie and the bag are gone. Your memories and what you wear stay, and you gain { $amount } Lucidity.
 awaken-hint = Each point of Lucidity makes the party 10% stronger, and so is all they earn.
 
+wake = Wake up
+wake-again = The ending
+wake-title = Wake up for good?
+wake-text = The door was never locked. Behind it is a room, and someone who has waited there for a long time.
+wake-hint = Nothing in the dream is lost. It goes on where you leave it, and the ending can be read again.
+ending-0-title = The Room
+ending-0-text = The moon is a lamp, and the lamp is only a lamp. There is a crack in the ceiling, shaped like a river. You have never seen anything so beautiful. Your hand is as heavy as a house. You move one finger.
+ending-1-title = The Last Page
+ending-1-text = She stands beside a fallen chair with a letter in her hand, halfway through the neighbour's terrible cat. "You finished it," she says. "You never finish it." You want to say that you are sorry. What comes out is the song.
+ending-2-title = The Joke
+ending-2-text = Later there is time for all of it: the rain, the road, the empty seat. There was never anything to forgive, she says, and then she forgives you anyway. She still remembers the joke. It was not a good one. You both laugh until a nurse comes to see what is wrong.
+ending-3-title = The Light
+ending-3-text = At night you sleep the way everyone does. Now and then four figures wait there, and each of them has your face. They have kept the light on. "Further down?" asks the bravest one. This time you know the way back.
+sleep-title = This Sleep
+sleep-time = You slept for { $hours ->
+        [0] {""}
+        [one] { $hours } hour{" "}
+       *[other] { $hours } hours{" "}
+    }{ $minutes ->
+        [one] { $minutes } minute.
+       *[other] { $minutes } minutes.
+    }
+sleep-depth = You sank as deep as { $depth }.
+sleep-awakenings = { $count ->
+        [0] You never opened your eyes on the way.
+        [one] You opened your eyes once on the way.
+       *[other] You opened your eyes { $count } times on the way.
+    }
+credits-title = Eternal Sleep
+credits-text = Made in Rust with the Bevy engine. The letters are LXGW WenKai TC, under the SIL Open Font License. The pictures, the bells and the song are made by the game itself.
+credits-thanks = Thank you for staying until the last bar.
+
 memory-found = A memory returns
 memory-0-title = The Chair
 memory-0-text = A chair beside a bed. Someone has sat in it so long that the cushion has taken their shape. You know that coat on the back of it.

@@ -39,6 +39,7 @@ pub fn plugin(app: &mut App) {
             fill_bars,
             write_labels,
             show_worn,
+            show_wake,
             follow_bag,
             show_page,
             size_text,
@@ -56,6 +57,9 @@ enum Action {
     AskAwaken,
     Awaken,
     Memories,
+    /// Asks before the ending the first time, and opens it again later.
+    AskWake,
+    Wake,
     /// Opens what a hero can wear.
     Keepsakes(usize),
     Wear(usize, Keepsake),
@@ -98,6 +102,7 @@ enum Label {
     Surge,
     Awaken,
     Memories,
+    Wake,
     Choice(Choice),
 }
 
@@ -133,7 +138,12 @@ pub struct Page {
     place: Option<(u32, u32)>,
     /// The hero whose keepsakes are chosen here.
     wearer: Option<usize>,
+    /// Takes place in the room, which the stage then lights.
+    awake: bool,
 }
+
+/// Pages of story in the ending, before the credits.
+pub const ENDING_PAGES: u32 = 4;
 
 impl Page {
     pub fn new(title: &'static str, lines: impl IntoIterator<Item = Tr>) -> Self {
@@ -141,7 +151,16 @@ impl Page {
     }
 
     fn titled(title: Tr, lines: Vec<Tr>) -> Self {
-        Self { title, lines, confirm: None, journal: None, choices: Vec::new(), place: None, wearer: None }
+        Self {
+            title,
+            lines,
+            confirm: None,
+            journal: None,
+            choices: Vec::new(),
+            place: None,
+            wearer: None,
+            awake: false,
+        }
     }
 
     pub fn notice(notice: Notice) -> Self {
@@ -157,6 +176,44 @@ impl Page {
 
     pub fn memory(index: u32) -> Self {
         Self::titled(Tr::new(format!("memory-{index}-title")), vec![Tr::new(format!("memory-{index}-text"))])
+    }
+
+    fn wake() -> Self {
+        Self {
+            confirm: Some((Tr::new("wake"), Action::Wake)),
+            ..Self::new("wake-title", [Tr::new("wake-text"), Tr::new("wake-hint")])
+        }
+    }
+
+    /// The story's last pages, the sleep in numbers, and the credits.
+    fn ending(game: &Game) -> Vec<Self> {
+        let mut pages: Vec<Self> = (0..ENDING_PAGES)
+            .map(|n| {
+                Self::titled(Tr::new(format!("ending-{n}-title")), vec![Tr::new(format!("ending-{n}-text"))])
+            })
+            .collect();
+        let mut sleep = Vec::new();
+        if let Some(slept) = game.slept {
+            let minutes = (slept / 60.0) as u64;
+            sleep.push(Tr::new("sleep-time").count("hours", minutes / 60).count("minutes", minutes % 60));
+        }
+        sleep.extend([
+            Tr::new("sleep-depth").count("depth", game.best_depth),
+            Tr::new("sleep-awakenings").count("count", game.awakenings),
+            Tr::new("journal-victories").count("count", game.victories),
+            Tr::new("journal-falls").count("count", game.falls),
+        ]);
+        if game.found > 0 {
+            sleep.push(Tr::new("journal-keepsakes").count("count", game.found));
+        }
+        pages.push(Self::new("sleep-title", sleep));
+        pages.push(Self::new("credits-title", [Tr::new("credits-text"), Tr::new("credits-thanks")]));
+        let total = pages.len() as u32;
+        for (page, at) in pages.iter_mut().zip(1..) {
+            page.place = Some((at, total));
+            page.awake = true;
+        }
+        pages
     }
 
     fn keepsakes(hero: usize) -> Self {
@@ -223,6 +280,11 @@ impl Pages {
         self.0.pop_front();
     }
 
+    /// The page on screen takes place in the room.
+    pub fn awake(&self) -> bool {
+        self.0.front().is_some_and(|p| p.awake)
+    }
+
     fn close(&mut self) {
         let together = self.0.iter().take_while(|p| p.place.is_some()).count();
         self.0.drain(..together.max(1).min(self.0.len()));
@@ -246,6 +308,10 @@ struct Worn(usize);
 
 #[derive(Component)]
 struct NothingWorn(usize);
+
+/// On screen only when the dreamer can wake.
+#[derive(Component)]
+struct WakeButton;
 
 #[derive(Component)]
 struct PageRoot;
@@ -403,6 +469,7 @@ fn build(mut commands: Commands, portraits: Res<Portraits>) {
                         side.spawn(button(Action::Surge, percent(100), 20.0, Label::Surge));
                         side.spawn(bar(Bar::Surge, 6.0, LAMP));
                         side.spawn(button(Action::AskAwaken, percent(100), 16.0, Label::Awaken));
+                        side.spawn((WakeButton, button(Action::AskWake, percent(100), 16.0, Label::Wake)));
                     });
             });
         });
@@ -498,6 +565,22 @@ fn perform(
         Action::Awaken => {
             pages.turn();
             game.awaken();
+        }
+        Action::AskWake => {
+            if pages.0.is_empty() && game.ended {
+                pages.0.extend(Page::ending(game));
+            } else if pages.0.is_empty() && game.can_wake() {
+                pages.push(Page::wake());
+            }
+        }
+        Action::Wake => {
+            pages.turn();
+            if game.wake() {
+                // Before anything that came in while the question was open.
+                for page in Page::ending(game).into_iter().rev() {
+                    pages.0.push_front(page);
+                }
+            }
         }
         Action::Memories => {
             if pages.0.is_empty() {
@@ -628,6 +711,7 @@ fn enable_buttons(
             Action::Surge => game.surge_ready(),
             Action::AskAwaken | Action::Awaken => game.awaken_gain() > 0,
             Action::Memories => game.memories > 0,
+            Action::AskWake | Action::Wake => game.can_wake(),
             Action::Keepsakes(hero) => game.worn[hero].is_some() || !game.bag.is_empty(),
             Action::TakeOff(_) => game.bag.len() < BAG,
             Action::Wear(..) | Action::LetGo(_) => true,
@@ -704,6 +788,13 @@ fn keepsake(keepsake: &Keepsake) -> Tr {
         .count("percent", keepsake.percent().round() as u64)
 }
 
+fn show_wake(dream: Res<Dream>, mut button: Single<&mut Node, With<WakeButton>>) {
+    let display = if dream.0.can_wake() { Display::Flex } else { Display::None };
+    if button.display != display {
+        button.display = display;
+    }
+}
+
 /// The picture of what each hero wears, on the hero's card.
 fn show_worn(
     dream: Res<Dream>,
@@ -777,6 +868,8 @@ fn label(game: &Game, settings: &Settings, label: Label) -> Tr {
         Label::Surge => Tr::new("surge-charging").count("percent", (game.surge * 100.0) as u64),
         Label::Awaken if game.awaken_gain() == 0 => Tr::new("awaken-locked").count("depth", AWAKEN_DEPTH),
         Label::Awaken => Tr::new("awaken").amount("amount", game.awaken_gain() as f64),
+        Label::Wake if game.ended => Tr::new("wake-again"),
+        Label::Wake => Tr::new("wake"),
         Label::Memories => Tr::new("memories").count("found", game.memories).count("total", MEMORIES),
     }
 }
@@ -859,7 +952,8 @@ fn show_page(
                 align_items: AlignItems::Center,
                 ..default()
             },
-            BackgroundColor(Color::srgba(0.01, 0.01, 0.04, 0.62)),
+            // The room is bright, and is meant to be seen behind its pages.
+            BackgroundColor(Color::srgba(0.01, 0.01, 0.04, if page.awake { 0.12 } else { 0.62 })),
         ))
         .with_children(|shade| {
             shade
@@ -1028,6 +1122,7 @@ mod tests {
             Label::Surge,
             Label::Awaken,
             Label::Memories,
+            Label::Wake,
         ];
         let kinds: Vec<Label> = kinds.into_iter().chain(Choice::ALL.map(Label::Choice)).collect();
         let mut settings = Settings::default();
@@ -1039,7 +1134,12 @@ mod tests {
             .iter()
             .flat_map(|&g| kinds.iter().map(|&k| label(g, &settings, k)).collect::<Vec<_>>())
             .collect();
-        for page in [Page::journal(&journal), Page::awaken(3), Page::settings(), Page::keepsakes(1)] {
+        let mut ended = game.clone();
+        (ended.ended, ended.found) = (true, 3);
+        texts.push(label(&ended, &settings, Label::Wake));
+        let pages =
+            [Page::journal(&journal), Page::awaken(3), Page::settings(), Page::keepsakes(1), Page::wake()];
+        for page in pages.into_iter().chain(Page::ending(&ended)) {
             texts.push(page.title);
             texts.extend(page.lines);
             texts.extend(page.confirm.map(|(label, _)| label));
@@ -1230,6 +1330,49 @@ mod tests {
         assert_eq!(focused(&app), None);
         press(&mut app, KeyCode::Space);
         assert_eq!((pages(&app), surge(&app)), (0, 0.0), "it released the Surge");
+    }
+
+    #[test]
+    fn the_ending_asks_first_and_can_be_read_again() {
+        let reach = |app: &mut App| {
+            for _ in 0..20 {
+                press(app, KeyCode::Tab);
+                if focused(app) == Some(Action::AskWake) {
+                    return true;
+                }
+            }
+            false
+        };
+        let mut game = late_game();
+        game.memories = MEMORIES - 1;
+        assert!(!reach(&mut keyboard(game.clone())), "one memory is missing");
+
+        game.memories = MEMORIES;
+        let mut app = keyboard(game.clone());
+        assert!(reach(&mut app));
+        press(&mut app, KeyCode::Enter);
+        assert_eq!(focused(&app), Some(Action::TurnPage), "it starts on the harmless button");
+        press(&mut app, KeyCode::Escape);
+        assert_eq!(app.world().resource::<Dream>().0, game, "nothing happened");
+
+        press(&mut app, KeyCode::Enter);
+        press(&mut app, KeyCode::Tab);
+        assert_eq!(focused(&app), Some(Action::Wake));
+        press(&mut app, KeyCode::Enter);
+        let total = ENDING_PAGES as usize + 2;
+        assert_eq!(pages(&app), total);
+        assert!(app.world().resource::<Pages>().awake());
+        for _ in 0..total {
+            press(&mut app, KeyCode::Enter);
+        }
+        assert_eq!(pages(&app), 0);
+        assert!(!app.world().resource::<Pages>().awake());
+        game.ended = true;
+        assert_eq!(app.world().resource::<Dream>().0, game, "the dream goes on where it was");
+
+        assert_eq!(focused(&app), Some(Action::AskWake));
+        press(&mut app, KeyCode::Enter);
+        assert_eq!(pages(&app), total, "the second time it does not ask");
     }
 
     #[test]

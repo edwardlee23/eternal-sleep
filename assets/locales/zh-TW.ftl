@@ -92,6 +92,33 @@ awaken-title = 睜開眼睛？
 awaken-text = 你會看見那個房間，只有一瞬間。接著睡意會把你帶回水面：深度、等級、羈絆、幻想與袋中的東西都會消失。記憶與戴著的紀念物會留下，並獲得 { $amount } 點清明。
 awaken-hint = 每一點清明，都讓隊伍的力量與收穫提高 10%。
 
+wake = 醒來
+wake-again = 結局
+wake-title = 真的要醒來嗎？
+wake-text = 那扇門從來沒有上鎖。門後是一個房間，有個人在那裡等了很久。
+wake-hint = 夢裡的一切都不會消失。它會從你離開的地方繼續，結局也可以再讀一次。
+ending-0-title = 房間
+ending-0-text = 月亮是一盞燈，而燈就只是燈。天花板上有一道裂縫，形狀像條河。你從沒見過這麼美的東西。你的手重得像一棟房子。你動了一根手指。
+ending-1-title = 最後一頁
+ending-1-text = 她站在翻倒的椅子旁，手裡拿著信，正念到鄰居那隻糟糕的貓。「你把它哼完了，」她說，「你從來不哼完的。」你想說對不起，說出口的卻是那首歌。
+ending-2-title = 那個笑話
+ending-2-text = 後來，有的是時間慢慢說：那場雨、那條路、那個空座位。她說從來就沒有什麼需要原諒的，然後還是原諒了你。她還記得那個笑話。其實並不好笑。你們卻笑到護理師跑來看出了什麼事。
+ending-3-title = 那盞燈
+ending-3-text = 夜裡，你像每個人一樣睡去。偶爾會有四個人影在那裡等你，每一個都有你的臉。他們一直為你留著燈。「再往下走嗎？」最勇敢的那個問。這一次，你知道回來的路。
+sleep-title = 這一覺
+sleep-time = 你睡了{ $hours ->
+        [0] {""}
+       *[other] {" "}{ $hours } 小時
+    } { $minutes } 分鐘。
+sleep-depth = 最深沉到深度 { $depth }。
+sleep-awakenings = { $count ->
+        [0] 途中你從未睜開眼睛。
+       *[other] 途中你睜開過 { $count } 次眼睛。
+    }
+credits-title = 永眠
+credits-text = 以 Rust 與 Bevy 引擎製作。字體是 LXGW WenKai TC，採用 SIL Open Font License 授權。圖像、鈴聲與那首歌，都由遊戲自己產生。
+credits-thanks = 謝謝你留到最後一小節。
+
 memory-found = 一段記憶回來了
 memory-0-title = 椅子
 memory-0-text = 床邊有一張椅子。有人在上面坐了太久，坐墊都留下了那個人的形狀。椅背上那件外套，你認得。

@@ -227,6 +227,10 @@ mod tests {
         for i in 0..sim::HEROES {
             assert!(known.contains_key(&format!("hero-{i}")));
         }
+        for i in 0..crate::hud::ENDING_PAGES {
+            assert!(known.contains_key(&format!("ending-{i}-title")));
+            assert!(known.contains_key(&format!("ending-{i}-text")));
+        }
         for i in 0..sim::KEEPSAKE_KINDS {
             assert!(known.contains_key(&format!("keepsake-{i}")));
         }

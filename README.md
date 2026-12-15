@@ -19,6 +19,7 @@ away. Every tenth depth a Nightmare guards one of the memories you lost.
 - **Keepsakes**: Nightmares, and now and then other fights, leave things behind that
   change how the hero who wears them fights.
 - **Awaken** once depth 20 is cleared to start over with Lucidity, a permanent bonus.
+- **An ending** for whoever finds all ten memories. The dream goes on after it.
 - **Sound**: effects and a music box, made by the game itself. The tune is missing
   its last bar, as long as a memory is. It is silent behind other windows.
 - **Languages**: English and Traditional Chinese (繁體中文), switched in the
