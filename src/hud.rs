@@ -208,7 +208,10 @@ impl Page {
             sleep.push(Tr::new("journal-keepsakes").count("count", game.found));
         }
         pages.push(Self::new("sleep-title", sleep));
-        pages.push(Self::new("credits-title", [Tr::new("credits-text"), Tr::new("credits-thanks")]));
+        pages.push(Self::new(
+            "credits-title",
+            [Tr::new("credits-text"), Tr::new("credits-libraries"), Tr::new("credits-thanks")],
+        ));
         let total = pages.len() as u32;
         for (page, at) in pages.iter_mut().zip(1..) {
             page.place = Some((at, total));

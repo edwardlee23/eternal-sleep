@@ -16,10 +16,11 @@ Docs, comments and commits are in English.
 | Lint | `cargo clippy --locked --all-targets -- -D warnings` |
 | Test | `cargo test --locked` |
 | Web version into `dist/` | `bash web/build.sh` (its first lines say what it needs) |
+| Licences of the libraries, as in a release | `cargo about generate --locked --fail about.hbs -o THIRD-PARTY.html` |
 | Icon file, after changing its art | `cargo test draw_icon -- --ignored` |
 | Pacing table | `cargo test pacing_table -- --ignored --nocapture` |
 
-CI runs format (`cargo fmt --check`), lint and test as the job `check`.
+CI runs format (`cargo fmt --check`), the licences, lint and test as the job `check`.
 
 Environment variables for development:
 
@@ -36,7 +37,8 @@ Environment variables for development:
 - Never write text that players see in Rust code. It goes in every file under
   `assets/locales/`.
 - Never add an asset whose licence does not allow redistribution, or without its
-  licence beside it.
+  licence beside it. A library's licence has to be in `about.toml`, or CI fails; read
+  what it asks for before adding one.
 
 ## Rules
 
