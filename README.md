@@ -6,7 +6,7 @@
 A 2.5D idle JRPG about a dreamer who cannot wake up, built with
 [Bevy](https://bevy.org).
 
-![The party faces a foe in the Paper Sea](docs/screenshot.png)
+![The party fights two shadows in the Paper Sea](docs/screenshot.png)
 
 You are asleep. Four figures with your face, Valor, Reason, Mercy and Whimsy,
 fight their way down through the dream, and they keep sinking while you are
@@ -26,6 +26,12 @@ away. Every tenth depth a Nightmare guards one of the memories you lost.
   settings.
 
 ## Play
+
+**[Play in the browser](https://edwardlee23.github.io/eternal-sleep/)**: about 15 MB to
+download, and it needs WebGL 2. The save stays in that browser. The surroundings
+are not blurred there as they are in the programs below.
+
+### Programs
 
 Download the archive for your system from the
 [latest release](https://github.com/edwardlee23/eternal-sleep/releases/latest),
@@ -63,7 +69,7 @@ cargo run --release
 | L | Change language |
 | F11 | Full screen |
 
-The game saves every 15 seconds and when it closes, in `eternal-sleep/save.json`
+The programs save every 15 seconds and when they close, in `eternal-sleep/save.json`
 under your user data folder (`%APPDATA%` on Windows, `~/.local/share` on Linux,
 `~/Library/Application Support` on macOS).
 

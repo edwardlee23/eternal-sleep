@@ -1,4 +1,8 @@
 pub mod app;
+#[cfg(target_arch = "wasm32")]
+mod browser;
+#[cfg(not(target_arch = "wasm32"))]
+mod disk;
 pub mod hud;
 pub mod i18n;
 pub mod save;

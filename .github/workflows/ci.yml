@@ -34,7 +34,7 @@ jobs:
             pkg-config libasound2-dev libx11-dev libudev-dev libwayland-dev libxkbcommon-dev libxkbcommon-x11-0
       - name: Install Rust
         run: |
-          rustup toolchain install stable --profile minimal --component clippy,rustfmt
+          rustup toolchain install stable --profile minimal --component clippy,rustfmt --target wasm32-unknown-unknown
           rustup default stable
           rustc --version > rust-version.txt
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -47,4 +47,5 @@ jobs:
       - run: cargo fmt --check
       # Nothing is rendered here, so Bevy is not optimised: that compiles much faster.
       - run: cargo clippy --locked --all-targets --config 'profile.dev.package."*".opt-level=0' -- -D warnings
+      - run: cargo clippy --locked --target wasm32-unknown-unknown --config 'profile.dev.package."*".opt-level=0' -- -D warnings
       - run: cargo test --locked --config 'profile.dev.package."*".opt-level=0'

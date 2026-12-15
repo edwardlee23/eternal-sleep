@@ -15,6 +15,7 @@ Docs, comments and commits are in English.
 | Format | `cargo fmt` |
 | Lint | `cargo clippy --locked --all-targets -- -D warnings` |
 | Test | `cargo test --locked` |
+| Web version into `dist/` | `bash web/build.sh` (its first lines say what it needs) |
 | Icon file, after changing its art | `cargo test draw_icon -- --ignored` |
 | Pacing table | `cargo test pacing_table -- --ignored --nocapture` |
 
@@ -49,6 +50,8 @@ Environment variables for development:
   written by the last version to `tests/saves/` and to the test in `src/save.rs`;
   never edit one that is there.
 - After changing a number in the rules, read the pacing table.
+- The game also runs in a browser: no clocks from `std::time`, no `std::fs` and no
+  threads outside `src/disk.rs`. CI lints that target too.
 - Bevy's API changes with every release. Check the examples of the version in
   `Cargo.lock` before writing against it.
 
@@ -67,7 +70,8 @@ Environment variables for development:
    the changelog's *Unreleased* into that version.
 2. Try it without publishing: `gh workflow run Release`.
 3. Tag the merged commit `v<version>` and push the tag. The workflow tests and
-   builds on each system and publishes only when all have passed.
+   builds on each system, publishes only when all have passed, and then puts the
+   web version on GitHub Pages.
 
 A pull request that players will notice adds a line under *Unreleased*.
 
@@ -82,7 +86,8 @@ A pull request that players will notice adds a line under *Unreleased*.
 
 ## Layout
 
-- `src/sim.rs`: the rules. `src/save.rs`: the save file. `src/i18n.rs`: languages.
+- `src/sim.rs`: the rules. `src/save.rs`: the save, kept in files by `src/disk.rs` and
+  in the browser by `src/browser.rs`. `src/i18n.rs`: languages.
   `src/settings.rs`: what the player can change.
 - `src/sprites.rs`: pixel art as text. `src/stage.rs`: the 3D scene.
 - `src/sound.rs`: effects and music, made in code when the game starts.
@@ -93,4 +98,4 @@ A pull request that players will notice adds a line under *Unreleased*.
 ## Status
 
 Playable: battle, growth, offline progress, ten memories, an ending, awakening, English and
-Traditional Chinese, sound, keepsakes (equipment). Not there yet: a web build.
+Traditional Chinese, sound, keepsakes (equipment), a web version.

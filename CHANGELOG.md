@@ -5,7 +5,7 @@ its release.
 
 ## Unreleased
 
-- Programs for Windows, Linux and macOS, ready to download.
+- Play in the browser, or download programs for Windows, Linux and macOS.
 - Keepsakes: Nightmares leave things behind that change how the hero who wears
   them fights. Worn ones stay through an awakening.
 - An ending, for whoever finds all ten memories. The dream goes on after it.
