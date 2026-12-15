@@ -11,7 +11,7 @@ publish = false
 [dependencies]
 # No audio yet, so the "audio" part of Bevy's defaults stays off.
 bevy = { version = "0.20.1", default-features = false, features = ["3d", "ui"] }
-dirs = "6"
+dirs = "7"
 fluent-bundle = "0.16"
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["float_roundtrip"] }
