@@ -5,6 +5,7 @@ use crate::browser as place;
 #[cfg(not(target_arch = "wasm32"))]
 use crate::disk as place;
 use crate::{i18n::Language, settings::Settings, sim::Game};
+use base64::{Engine, prelude::BASE64_STANDARD_NO_PAD};
 use serde::{Deserialize, Serialize};
 use std::{io, path::Path};
 // The standard library has no clock in a browser.
@@ -14,7 +15,7 @@ pub use place::{Lock, default_path};
 
 const VERSION: u32 = 1;
 
-#[derive(Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Save {
     version: u32,
     /// Unix seconds; time away is counted from here.
@@ -52,15 +53,59 @@ pub fn claim(path: &Path) -> io::Result<Option<Lock>> {
 /// Reads the save. One that cannot be used is moved aside, never overwritten.
 pub fn load(path: &Path) -> io::Result<Loaded> {
     let Some(text) = place::read(path)? else { return Ok(Loaded::Nothing) };
-    if let Ok(save) = serde_json::from_slice::<Save>(&text)
-        && save.version == VERSION
-        && save.game.is_sound()
-    {
+    if let Some(save) = usable(&text) {
         return Ok(Loaded::Save(Box::new(save)));
     }
     let aside = path.with_extension(format!("broken-{}.json", unix_now() as u64));
     place::rename(path, &aside)?;
     Ok(Loaded::SetAside)
+}
+
+fn usable(json: &[u8]) -> Option<Save> {
+    serde_json::from_slice(json).ok().filter(|save: &Save| save.version == VERSION && save.game.is_sound())
+}
+
+/// What a save taken along as text begins with.
+const TEXT_MARK: &str = "ETERNAL-SLEEP";
+
+/// Why a pasted text is not a save to go on with.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Refused {
+    /// Something else, or nothing at all.
+    NotASave,
+    /// Cut off or changed on the way.
+    Damaged,
+    /// From a later version of the game.
+    Newer,
+}
+
+/// The save as one line of text, with a checksum that shows when some of it is missing.
+pub fn to_text(save: &Save) -> io::Result<String> {
+    let json = serde_json::to_vec(save)?;
+    Ok(format!("{TEXT_MARK}:{:08x}:{}", crc32fast::hash(&json), BASE64_STANDARD_NO_PAD.encode(json)))
+}
+
+pub fn from_text(text: &str) -> Result<Save, Refused> {
+    #[derive(Deserialize)]
+    struct Version {
+        version: u32,
+    }
+    // Mail and chat programs break long lines.
+    let text: String = text.split_whitespace().collect();
+    let rest = text.strip_prefix(TEXT_MARK).ok_or(Refused::NotASave)?;
+    let mut parts = rest.splitn(3, ':').skip(1);
+    let sum = parts.next().and_then(|sum| u32::from_str_radix(sum, 16).ok()).ok_or(Refused::Damaged)?;
+    let json = parts.next().and_then(|json| BASE64_STANDARD_NO_PAD.decode(json).ok());
+    let json = json.filter(|json| crc32fast::hash(json) == sum).ok_or(Refused::Damaged)?;
+    match serde_json::from_slice::<Version>(&json) {
+        Ok(Version { version }) if version > VERSION => Err(Refused::Newer),
+        _ => usable(&json).ok_or(Refused::Damaged),
+    }
+}
+
+/// Keeps a save that another one is about to replace, under a name of its own.
+pub fn keep_aside(path: &Path, save: &Save) -> io::Result<()> {
+    store(&path.with_extension(format!("replaced-{}.json", unix_now() as u64)), save)
 }
 
 pub fn store(path: &Path, save: &Save) -> io::Result<()> {
@@ -132,6 +177,46 @@ mod tests {
         assert_eq!((game.found, game.bag.len(), game.worn.iter().flatten().count()), (40, 6, 4));
         assert!(!game.ended && game.slept.is_some() && game.tends_bonds);
         assert!(game.fast_forward(3600.0).victories > 0);
+        fs::remove_dir_all(folder).unwrap();
+    }
+
+    #[test]
+    fn a_save_travels_as_text() {
+        let save = usable(include_bytes!("../tests/saves/0.2.0.json")).unwrap();
+        let text = to_text(&save).unwrap();
+        assert!(text.is_ascii() && !text.contains(char::is_whitespace));
+        assert_eq!(from_text(&text).as_ref(), Ok(&save));
+        let (first, second) = text.split_at(1000);
+        assert_eq!(from_text(&format!("  {first}\r\n{second}\n")).as_ref(), Ok(&save));
+
+        for other in ["", "   ", "hello", "{}"] {
+            assert_eq!(from_text(other), Err(Refused::NotASave), "{other}");
+        }
+        for end in [TEXT_MARK.len(), TEXT_MARK.len() + 4, 100, text.len() - 1] {
+            assert_eq!(from_text(&text[..end]), Err(Refused::Damaged), "cut at {end}");
+        }
+        let mut changed = text.into_bytes();
+        changed[500] = if changed[500] == b'Q' { b'R' } else { b'Q' };
+        assert_eq!(from_text(&String::from_utf8(changed).unwrap()), Err(Refused::Damaged));
+
+        let mut newer = save.clone();
+        newer.version = VERSION + 1;
+        assert_eq!(from_text(&to_text(&newer).unwrap()), Err(Refused::Newer));
+        let mut unsound = save;
+        unsound.game.depth = 0;
+        assert_eq!(from_text(&to_text(&unsound).unwrap()), Err(Refused::Damaged));
+    }
+
+    #[test]
+    fn a_replaced_save_is_kept() {
+        let folder = folder("replaced");
+        let path = folder.join("save.json");
+        let save = Save::new(Game::new(3), Language::English, Settings::default(), 5.0);
+        keep_aside(&path, &save).unwrap();
+        assert!(!path.exists());
+        let kept = fs::read_dir(&folder).unwrap().next().unwrap().unwrap().path();
+        assert!(kept.file_name().unwrap().to_str().unwrap().starts_with("save.replaced-"));
+        assert_eq!(load(&kept).unwrap(), Loaded::Save(Box::new(save)));
         fs::remove_dir_all(folder).unwrap();
     }
 

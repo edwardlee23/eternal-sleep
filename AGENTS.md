@@ -88,7 +88,7 @@ A pull request that players will notice adds a line under *Unreleased*.
 
 ## Layout
 
-- `src/sim.rs`: the rules. `src/save.rs`: the save, kept in files by `src/disk.rs` and
+- `src/sim.rs`: the rules. `src/save.rs`: the save, also as text to take along, kept in files by `src/disk.rs` and
   in the browser by `src/browser.rs`. `src/i18n.rs`: languages.
   `src/settings.rs`: what the player can change.
 - `src/sprites.rs`: pixel art as text. `src/stage.rs`: the 3D scene.
