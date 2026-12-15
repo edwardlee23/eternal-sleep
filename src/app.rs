@@ -13,12 +13,23 @@ use bevy::{
     asset::AssetId,
     ecs::system::NonSendMarker,
     prelude::*,
-    render::view::screenshot::{Screenshot, ScreenshotCaptured, save_to_disk},
+    render::{
+        Render, RenderApp,
+        render_resource::PipelineCache,
+        view::screenshot::{Screenshot, ScreenshotCaptured, save_to_disk},
+    },
     time::Real,
     window::{PrimaryWindow, WindowMode},
     winit::{UpdateMode, WINIT_WINDOWS, WinitSettings},
 };
-use std::{path::PathBuf, time::Duration};
+use std::{
+    path::PathBuf,
+    sync::{
+        Arc,
+        atomic::{AtomicBool, Ordering},
+    },
+    time::Duration,
+};
 use winit::window::Icon;
 
 /// A gap in the clock this long (a sleeping computer) counts as time away.
@@ -58,7 +69,13 @@ struct SaveFile {
 struct Shot {
     path: PathBuf,
     after: Timer,
+    ready: Drawn,
 }
+
+/// Whether the renderer has made everything it needs to draw. Until then it leaves
+/// things out, and without a graphics card that takes longer than the whole moment.
+#[derive(Resource, Clone, Default)]
+struct Drawn(Arc<AtomicBool>);
 
 pub fn run() -> AppExit {
     let now = save::unix_now();
@@ -117,8 +134,12 @@ pub fn run() -> AppExit {
         .expect("the default font has a fixed id");
 
     if let Some(path) = shot {
+        let ready = Drawn::default();
+        if let Some(render) = app.get_sub_app_mut(RenderApp) {
+            render.insert_resource(ready.clone()).add_systems(Render, note_drawn);
+        }
         app.insert_resource(WinitSettings::continuous())
-            .insert_resource(Shot { path, after: Timer::from_seconds(6.0, TimerMode::Once) })
+            .insert_resource(Shot { path, after: Timer::from_seconds(6.0, TimerMode::Once), ready })
             .add_systems(Update, take_shot);
     } else {
         app.insert_resource(frame_limits()).add_plugins(sound::plugin);
@@ -329,7 +350,15 @@ fn fill_screen(settings: Res<Settings>, mut window: Single<&mut Window>) {
     }
 }
 
-fn take_shot(time: Res<Time<Real>>, mut shot: ResMut<Shot>, mut commands: Commands) {
+fn note_drawn(pipelines: Res<PipelineCache>, ready: Res<Drawn>) {
+    ready.0.store(pipelines.waiting_pipelines().next().is_none(), Ordering::Relaxed);
+}
+
+/// Counts with the game's clock, which takes short steps however slow the frames are.
+fn take_shot(time: Res<Time>, mut shot: ResMut<Shot>, mut commands: Commands) {
+    if !shot.ready.0.load(Ordering::Relaxed) {
+        return;
+    }
     if shot.after.tick(time.delta()).just_finished() {
         commands.spawn(Screenshot::primary_window()).observe(save_to_disk(shot.path.clone())).observe(
             |_: On<ScreenshotCaptured>, mut exit: MessageWriter<AppExit>| {
