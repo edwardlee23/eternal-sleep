@@ -3,7 +3,7 @@
 use crate::{
     hud::{self, Notice, Page, Pages},
     i18n::{self, Language, Locale, Tr},
-    save::{self, Loaded, Save},
+    save::{self, Loaded, Lock, Save},
     settings::Settings,
     sim::{Event, Game},
     sound, sprites, stage,
@@ -18,12 +18,13 @@ use bevy::{
     window::{PrimaryWindow, WindowMode},
     winit::{UpdateMode, WINIT_WINDOWS, WinitSettings},
 };
-use std::{fs::File, path::PathBuf, time::Duration};
+use std::{path::PathBuf, time::Duration};
 use winit::window::Icon;
 
 /// A gap in the clock this long (a sleeping computer) counts as time away.
 const AWAY_SECS: f64 = 60.0;
-const AUTOSAVE_SECS: f32 = 15.0;
+/// A browser closes a page without telling the game, so there it saves every second.
+const AUTOSAVE_SECS: f32 = if cfg!(target_arch = "wasm32") { 1.0 } else { 15.0 };
 /// Frames a second. The game is left open for hours, and behind other windows it
 /// needs no more than the rules' ten ticks.
 const FRONT_FPS: f64 = 60.0;
@@ -39,7 +40,7 @@ pub struct Happened(pub Event);
 #[derive(Resource)]
 struct SaveFile {
     /// The path with the claim on it; None when this game cannot be saved.
-    file: Option<(PathBuf, File)>,
+    file: Option<(PathBuf, Lock)>,
     /// The last save failed, and the player has been told.
     failing: bool,
     /// Wall clock at the last frame, in Unix seconds.
@@ -88,6 +89,9 @@ pub fn run() -> AppExit {
             resize_constraints: WindowResizeConstraints { min_width: 800.0, min_height: 450.0, ..default() },
             visible: shot.is_none(),
             mode: window_mode(&settings),
+            // In a browser: the canvas in web/index.html, as large as the page.
+            canvas: Some("#game".into()),
+            fit_canvas_to_parent: true,
             ..default()
         }),
         ..default()
@@ -149,7 +153,7 @@ fn frame_limits() -> WinitSettings {
     WinitSettings { focused_mode: at_most(FRONT_FPS), unfocused_mode: at_most(BACK_FPS) }
 }
 
-type Opened = (PathBuf, File, Option<Box<Save>>);
+type Opened = (PathBuf, Lock, Option<Box<Save>>);
 
 /// Claims and reads the save. None means this game must not touch it; the problem
 /// says why, for the player and for the log.

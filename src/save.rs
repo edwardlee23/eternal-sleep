@@ -1,13 +1,16 @@
-//! The save file: where it is, how it is written, what happens when it is broken.
+//! The save: what is in it, and what happens when it is broken.
 
+#[cfg(target_arch = "wasm32")]
+use crate::browser as place;
+#[cfg(not(target_arch = "wasm32"))]
+use crate::disk as place;
 use crate::{i18n::Language, settings::Settings, sim::Game};
 use serde::{Deserialize, Serialize};
-use std::{
-    fs::{self, File, TryLockError},
-    io::{self, Write},
-    path::{Path, PathBuf},
-    time::{SystemTime, UNIX_EPOCH},
-};
+use std::{io, path::Path};
+// The standard library has no clock in a browser.
+use web_time::{SystemTime, UNIX_EPOCH};
+
+pub use place::{Lock, default_path};
 
 const VERSION: u32 = 1;
 
@@ -32,14 +35,6 @@ pub fn unix_now() -> f64 {
     SystemTime::now().duration_since(UNIX_EPOCH).map_or(0.0, |d| d.as_secs_f64())
 }
 
-/// ETERNAL_SLEEP_SAVE overrides the place, so a test run leaves the real save alone.
-pub fn default_path() -> Option<PathBuf> {
-    if let Some(path) = std::env::var_os("ETERNAL_SLEEP_SAVE") {
-        return Some(path.into());
-    }
-    Some(dirs::data_dir()?.join("eternal-sleep").join("save.json"))
-}
-
 #[derive(Debug, PartialEq)]
 pub enum Loaded {
     Nothing,
@@ -48,27 +43,15 @@ pub enum Loaded {
     SetAside,
 }
 
-/// Claims the save for this copy of the game until the file is dropped; None when
+/// Claims the save for this copy of the game until the lock is dropped; None when
 /// another copy holds it.
-pub fn claim(path: &Path) -> io::Result<Option<File>> {
-    if let Some(folder) = path.parent() {
-        fs::create_dir_all(folder)?;
-    }
-    let lock = File::create(path.with_extension("lock"))?;
-    match lock.try_lock() {
-        Ok(()) => Ok(Some(lock)),
-        Err(TryLockError::WouldBlock) => Ok(None),
-        Err(TryLockError::Error(error)) => Err(error),
-    }
+pub fn claim(path: &Path) -> io::Result<Option<Lock>> {
+    place::claim(path)
 }
 
 /// Reads the save. One that cannot be used is moved aside, never overwritten.
 pub fn load(path: &Path) -> io::Result<Loaded> {
-    let text = match fs::read(path) {
-        Ok(text) => text,
-        Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(Loaded::Nothing),
-        Err(e) => return Err(e),
-    };
+    let Some(text) = place::read(path)? else { return Ok(Loaded::Nothing) };
     if let Ok(save) = serde_json::from_slice::<Save>(&text)
         && save.version == VERSION
         && save.game.is_sound()
@@ -76,27 +59,18 @@ pub fn load(path: &Path) -> io::Result<Loaded> {
         return Ok(Loaded::Save(Box::new(save)));
     }
     let aside = path.with_extension(format!("broken-{}.json", unix_now() as u64));
-    fs::rename(path, aside)?;
+    place::rename(path, &aside)?;
     Ok(Loaded::SetAside)
 }
 
-/// Writes beside the save and swaps it in, so a crash cannot leave half a file.
 pub fn store(path: &Path, save: &Save) -> io::Result<()> {
-    if let Some(folder) = path.parent() {
-        fs::create_dir_all(folder)?;
-    }
-    let fresh = path.with_extension("tmp");
-    let mut file = File::create(&fresh)?;
-    file.write_all(&serde_json::to_vec(save)?)?;
-    // Without this a power cut could leave the new name on an empty file.
-    file.sync_all()?;
-    drop(file);
-    fs::rename(&fresh, path)
+    place::write(path, &serde_json::to_vec(save)?)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::{fs, path::PathBuf};
 
     fn folder(name: &str) -> PathBuf {
         let folder = std::env::temp_dir().join(format!("eternal-sleep-{}-{name}", std::process::id()));

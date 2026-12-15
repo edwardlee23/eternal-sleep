@@ -1,0 +1,126 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Eternal Sleep · 永眠</title>
+    <meta name="description" content="A 2.5D idle JRPG about a dreamer who cannot wake up" />
+    <link rel="icon" href="icon.ico" />
+    <style>
+      html,
+      body {
+        height: 100%;
+        margin: 0;
+        overflow: hidden;
+        background: #08081c;
+        color: #d8d8ea;
+        font: 18px/1.6 system-ui, sans-serif;
+      }
+      #game {
+        display: block;
+        outline: none;
+      }
+      #loading {
+        position: fixed;
+        inset: 0;
+        display: grid;
+        place-content: center;
+        gap: 16px;
+        padding: 24px;
+        text-align: center;
+        background: #08081c;
+      }
+      #loading[hidden] {
+        display: none;
+      }
+      h1 {
+        margin: 0;
+        color: #ffc861;
+        font-weight: 500;
+      }
+      progress {
+        width: min(320px, 80vw);
+        accent-color: #ffc861;
+      }
+    </style>
+  </head>
+  <body>
+    <canvas id="game"></canvas>
+    <div id="loading" role="status">
+      <h1>Eternal Sleep · 永眠</h1>
+      <progress id="progress" max="1" value="0" aria-label="Loading"></progress>
+      <p id="problem" hidden>
+        The game could not start. It needs a current browser with WebGL 2.<br />
+        遊戲無法啟動，需要支援 WebGL 2 的新版瀏覽器。
+      </p>
+    </div>
+    <script type="module">
+      // web/build.sh fills these in.
+      const NAME = "{{NAME}}";
+      const SIZE = Number("{{SIZE}}");
+
+      // Browsers keep sound off until the player touches the page.
+      const sounds = [];
+      window.AudioContext = new Proxy(window.AudioContext, {
+        construct(target, args) {
+          const sound = new target(...args);
+          sounds.push(sound);
+          return sound;
+        },
+      });
+      for (const touch of ["pointerup", "keydown"]) {
+        const wake = () => sounds.filter((s) => s.state === "suspended").forEach((s) => s.resume());
+        window.addEventListener(touch, wake, { capture: true });
+      }
+
+      /** Claims the save for this tab until it is closed; false when another tab holds it. */
+      const claim = () =>
+        new Promise((answer, fail) => {
+          const held = (lock) => {
+            answer(lock !== null);
+            return lock && new Promise(() => {});
+          };
+          navigator.locks.request("eternal-sleep", { ifAvailable: true }, held).catch(fail);
+        });
+
+      /** The program, with the progress bar following its download. */
+      const download = async () => {
+        const response = await fetch(`${NAME}_bg.wasm`);
+        if (!response.ok) throw new Error(`${response.status} for the program`);
+        const bar = document.getElementById("progress");
+        let loaded = 0;
+        const count = new TransformStream({
+          transform(chunk, rest) {
+            loaded += chunk.length;
+            bar.value = loaded / SIZE;
+            rest.enqueue(chunk);
+          },
+        });
+        return new Response(response.body.pipeThrough(count), {
+          headers: { "content-type": "application/wasm" },
+        });
+      };
+
+      try {
+        if (!document.createElement("canvas").getContext("webgl2")) throw new Error("no WebGL 2");
+        const [game, program] = await Promise.all([import(`./${NAME}.js`), download()]);
+        // A page that is being reloaded may let go of its claim a moment late.
+        for (let tries = 0; tries < 5 && !window.eternalSleepAlone; tries++) {
+          if (tries > 0) await new Promise((next) => setTimeout(next, 200));
+          window.eternalSleepAlone = await claim().catch(() => undefined);
+        }
+        const start = game.default({ module_or_path: program });
+        await start.catch((error) => {
+          // winit leaves the start function by throwing this.
+          if (!String(error).includes("Using exceptions for control flow")) throw error;
+        });
+        document.getElementById("loading").hidden = true;
+        document.getElementById("game").focus();
+      } catch (error) {
+        console.error(error);
+        document.getElementById("progress").hidden = true;
+        document.getElementById("problem").hidden = false;
+      }
+    </script>
+  </body>
+</html>
