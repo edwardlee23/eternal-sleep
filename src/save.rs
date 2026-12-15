@@ -116,6 +116,28 @@ mod tests {
         fs::remove_dir_all(folder).unwrap();
     }
 
+    /// Files in tests/saves are what released versions wrote. They are never edited:
+    /// a change that breaks this test would take away players' progress.
+    #[test]
+    fn saves_of_older_versions_still_load() {
+        let folder = folder("older");
+        let path = folder.join("save.json");
+        fs::create_dir_all(&folder).unwrap();
+        fs::write(&path, include_str!("../tests/saves/0.1.0.json")).unwrap();
+        let Loaded::Save(save) = load(&path).unwrap() else { panic!("the save was set aside") };
+        assert_eq!((save.saved_at, save.language), (1765785600.5, Language::TraditionalChinese));
+        let mut game = save.game;
+        assert_eq!((game.depth, game.cleared, game.best_depth), (47, 49, 50));
+        assert_eq!(game.heroes.each_ref().map(|h| h.level), [36; 4]);
+        assert_eq!(game.heroes.each_ref().map(|h| h.bond), [21, 20, 20, 20]);
+        assert_eq!((game.reverie, game.surge), (9388.0, 0.34));
+        assert_eq!((game.lucidity, game.awakenings, game.memories), (8, 1, 4));
+        assert_eq!((game.victories, game.falls), (658, 191));
+        assert_eq!(game.foes.len(), 2);
+        assert!(game.fast_forward(3600.0).victories > 0);
+        fs::remove_dir_all(folder).unwrap();
+    }
+
     #[test]
     fn only_one_copy_can_claim_the_save() {
         let folder = folder("claim");

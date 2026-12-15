@@ -44,7 +44,9 @@ Environment variables for development:
   game resumed from a save looks right.
 - A change to what `Game` stores must still read old saves (a serde default), or
   raise `VERSION` in `src/save.rs` and convert them. An unreadable save is moved
-  aside, so players would lose their progress.
+  aside, so players would lose their progress. When the format changes, add a save
+  written by the last version to `tests/saves/` and to the test in `src/save.rs`;
+  never edit one that is there.
 - After changing a number in the rules, read the pacing table.
 - Bevy's API changes with every release. Check the examples of the version in
   `Cargo.lock` before writing against it.
