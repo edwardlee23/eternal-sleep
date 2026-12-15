@@ -94,11 +94,13 @@ pub struct Page {
     title: Tr,
     lines: Vec<Tr>,
     confirm: Option<(Tr, Action)>,
+    /// What a journal page tells, so that the next gap can be added to it.
+    journal: Option<Journal>,
 }
 
 impl Page {
     pub fn new(title: &'static str, lines: impl IntoIterator<Item = Tr>) -> Self {
-        Self { title: Tr::new(title), lines: lines.into_iter().collect(), confirm: None }
+        Self { title: Tr::new(title), lines: lines.into_iter().collect(), confirm: None, journal: None }
     }
 
     pub fn notice(notice: Notice) -> Self {
@@ -117,6 +119,7 @@ impl Page {
             title: Tr::new(format!("memory-{index}-title")),
             lines: vec![Tr::new(format!("memory-{index}-text"))],
             confirm: None,
+            journal: None,
         }
     }
 
@@ -132,7 +135,7 @@ impl Page {
         if journal.memories > 0 {
             lines.push(Tr::new("memory-found"));
         }
-        Self::new("journal-title", lines)
+        Self { journal: Some(*journal), ..Self::new("journal-title", lines) }
     }
 
     fn awaken(gain: u64) -> Self {
@@ -153,6 +156,34 @@ pub struct Pages(VecDeque<Page>);
 impl Pages {
     pub fn push(&mut self, page: Page) {
         self.0.push_back(page);
+    }
+
+    /// Tells about time away: in the journal still waiting to be read, if there is one.
+    pub fn tell(&mut self, journal: &Journal) {
+        for page in &mut self.0 {
+            if let Some(mut whole) = page.journal {
+                whole.extend(journal);
+                *page = Page::journal(&whole);
+                return;
+            }
+        }
+        self.push(Page::journal(journal));
+    }
+
+    /// Puts the page on screen away.
+    pub fn turn(&mut self) {
+        self.0.pop_front();
+    }
+}
+
+#[cfg(test)]
+impl Pages {
+    pub fn len(&self) -> usize {
+        self.0.len()
+    }
+
+    pub fn unread_journal(&self) -> Option<Journal> {
+        self.0.iter().find_map(|p| p.journal)
     }
 }
 
@@ -384,7 +415,7 @@ fn perform(
             }
         }
         Action::Awaken => {
-            pages.0.pop_front();
+            pages.turn();
             game.awaken();
         }
         Action::Memories => {
@@ -396,7 +427,7 @@ fn perform(
         }
         Action::Language => *locale = Locale::new(locale.language().next()),
         Action::TurnPage => {
-            pages.0.pop_front();
+            pages.turn();
         }
     }
 }

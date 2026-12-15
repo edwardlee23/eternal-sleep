@@ -172,7 +172,7 @@ fn come_back(game: &mut Game, secs: f64, pages: &mut Pages) {
     let first = game.memories;
     let journal = game.fast_forward(secs);
     if journal.secs >= AWAY_SECS {
-        pages.push(Page::journal(&journal));
+        pages.tell(&journal);
     }
     for index in first..game.memories {
         pages.push(Page::memory(index));
@@ -260,5 +260,35 @@ mod tests {
             };
             assert!(wait.as_secs_f64() >= shortest - 1e-6, "focused {focused}: {wait:?}");
         }
+    }
+
+    #[test]
+    fn gaps_in_a_row_are_told_in_one_journal() {
+        let mut pages = Pages::default();
+        let mut game = Game::new(1);
+        for _ in 0..12 {
+            come_back(&mut game, 3600.0, &mut pages);
+        }
+        let memories = game.memories;
+        assert!(memories > 0);
+        assert_eq!(pages.len(), 1 + memories as usize);
+        let told = pages.unread_journal().unwrap();
+        assert_eq!((told.secs, told.from_depth, told.to_depth), (12.0 * 3600.0, 1, game.depth));
+        assert_eq!((told.victories, told.falls, told.memories), (game.victories, game.falls, memories));
+        assert_eq!(told.reverie, game.reverie);
+
+        // Once it has been read, the next gap gets a journal of its own.
+        while pages.len() > 0 {
+            pages.turn();
+        }
+        come_back(&mut game, 3600.0, &mut pages);
+        assert_eq!(pages.unread_journal().unwrap().secs, 3600.0);
+    }
+
+    #[test]
+    fn a_short_gap_is_not_worth_a_page() {
+        let mut pages = Pages::default();
+        come_back(&mut Game::new(1), AWAY_SECS - 1.0, &mut pages);
+        assert_eq!(pages.len(), 0);
     }
 }
