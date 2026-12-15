@@ -3,7 +3,7 @@
 use crate::{
     app::{Dream, Happened},
     settings::Settings,
-    sim::{Event, HEROES, Phase, STRATA, Unit},
+    sim::{Event, HEROES, KEEPSAKE_KINDS, Phase, STRATA, Unit},
     sprites,
 };
 use bevy::{
@@ -99,6 +99,10 @@ struct Art {
 #[derive(Resource)]
 pub struct Portraits(pub [Handle<Image>; HEROES]);
 
+/// Pictures of the keepsakes, by kind, for the HUD.
+#[derive(Resource)]
+pub struct KeepsakeArt(pub [Handle<Image>; KEEPSAKE_KINDS as usize]);
+
 #[derive(Component)]
 pub struct Actor {
     pub unit: Unit,
@@ -177,6 +181,7 @@ fn load_art(
         bar_back: materials.add(flat(Color::srgb(0.06, 0.05, 0.10))),
         bar_fill: materials.add(flat(Color::srgb(0.90, 0.34, 0.40))),
     });
+    commands.insert_resource(KeepsakeArt(std::array::from_fn(|k| images.add(sprites::keepsake(k)))));
     commands.insert_resource(Portraits(std::array::from_fn(|h| images.add(sprites::hero(h)))));
 }
 

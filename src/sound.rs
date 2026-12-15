@@ -28,10 +28,11 @@ enum Effect {
     Victory,
     Fall,
     Memory,
+    Find,
 }
 
 impl Effect {
-    const ALL: [Self; 9] = [
+    const ALL: [Self; 10] = [
         Self::Step,
         Self::Hit,
         Self::Crit,
@@ -41,6 +42,7 @@ impl Effect {
         Self::Victory,
         Self::Fall,
         Self::Memory,
+        Self::Find,
     ];
 
     fn of(event: &Event) -> Option<Self> {
@@ -55,6 +57,7 @@ impl Effect {
             Event::Victory => Self::Victory,
             Event::PartyFell => Self::Fall,
             Event::MemoryFound { .. } => Self::Memory,
+            Event::KeepsakeFound(_) => Self::Find,
         })
     }
 
@@ -65,7 +68,7 @@ impl Effect {
             Self::Hit | Self::Ouch => 0.12,
             Self::Crit => 0.20,
             Self::Heal => 0.35,
-            Self::Surge | Self::Victory | Self::Fall | Self::Memory => 0.50,
+            Self::Surge | Self::Victory | Self::Fall | Self::Memory | Self::Find => 0.50,
         }
     }
 
@@ -117,6 +120,12 @@ impl Effect {
                     bell(&mut w, 0.28 * n as f32, note(pitch), 0.26, 3.5);
                 }
                 slide(&mut w, 0.0, 1.2, (110.0, 48.0), 0.28);
+            }
+            Self::Find => {
+                w = silence(1.40);
+                for (n, pitch) in [84, 88, 91].into_iter().enumerate() {
+                    bell(&mut w, 0.35 + 0.07 * n as f32, note(pitch), 0.16, 5.5);
+                }
             }
             Self::Memory => {
                 w = silence(3.20);

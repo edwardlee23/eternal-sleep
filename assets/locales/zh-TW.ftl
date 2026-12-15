@@ -71,9 +71,25 @@ journal-falls = { $count ->
        *[other] 隊伍倒下 { $count } 次，又站了起來。
     }
 journal-gains = 幻想 +{ $reverie } · 等級 +{ $levels }
+journal-keepsakes = 找到 { $count } 件紀念物。
+
+keepsakes-title = 紀念物 · { $hero }
+keepsakes-hint = 每個人可以戴一件。夢魘必定會留下一件。甦醒時，只有戴著的會留下。
+keepsakes-worn = 戴著
+keepsakes-bag = 袋中 · { $count }/{ $most }
+keepsake-none = +
+keepsake-let-go = 放手 · { $amount }
+keepsake-0 = { $rarity }的懷錶 · 行動加快 { $percent }%
+keepsake-1 = { $rarity }的音樂盒 · 絕技 +{ $percent }%
+keepsake-2 = { $rarity }的信 · 每次行動回復 { $percent }%
+keepsake-3 = { $rarity }的燈籠 · 夢湧 +{ $percent }%
+keepsake-4 = { $rarity }的硬幣 · 幻想 +{ $percent }%
+rarity-0 = 褪色
+rarity-1 = 清晰
+rarity-2 = 鮮明
 
 awaken-title = 睜開眼睛？
-awaken-text = 你會看見那個房間，只有一瞬間。接著睡意會把你帶回水面：深度、等級、羈絆與幻想都會消失。記憶會留下，並獲得 { $amount } 點清明。
+awaken-text = 你會看見那個房間，只有一瞬間。接著睡意會把你帶回水面：深度、等級、羈絆、幻想與袋中的東西都會消失。記憶與戴著的紀念物會留下，並獲得 { $amount } 點清明。
 awaken-hint = 每一點清明，都讓隊伍的力量與收穫提高 10%。
 
 memory-found = 一段記憶回來了

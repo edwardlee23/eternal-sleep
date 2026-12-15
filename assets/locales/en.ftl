@@ -79,9 +79,28 @@ journal-falls = { $count ->
        *[other] The party fell { $count } times, and got up again.
     }
 journal-gains = Reverie +{ $reverie } · Levels +{ $levels }
+journal-keepsakes = { $count ->
+        [one] A keepsake was found.
+       *[other] { $count } keepsakes were found.
+    }
+
+keepsakes-title = Keepsakes · { $hero }
+keepsakes-hint = Each of you can wear one. Nightmares always leave one behind. On awakening only what is worn stays.
+keepsakes-worn = Worn
+keepsakes-bag = In the bag · { $count }/{ $most }
+keepsake-none = +
+keepsake-let-go = Let go · { $amount }
+keepsake-0 = { $rarity } watch · acts { $percent }% faster
+keepsake-1 = { $rarity } music box · arts +{ $percent }%
+keepsake-2 = { $rarity } letter · heals { $percent }% a turn
+keepsake-3 = { $rarity } lantern · Surge +{ $percent }%
+keepsake-4 = { $rarity } coin · Reverie +{ $percent }%
+rarity-0 = Faded
+rarity-1 = Clear
+rarity-2 = Vivid
 
 awaken-title = Open your eyes?
-awaken-text = For a moment you will see the room. Then sleep takes you back to the surface: depth, levels, bonds and Reverie are gone. Your memories stay, and you gain { $amount } Lucidity.
+awaken-text = For a moment you will see the room. Then sleep takes you back to the surface: depth, levels, bonds, Reverie and the bag are gone. Your memories and what you wear stay, and you gain { $amount } Lucidity.
 awaken-hint = Each point of Lucidity makes the party 10% stronger, and so is all they earn.
 
 memory-found = A memory returns

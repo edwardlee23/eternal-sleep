@@ -215,6 +215,9 @@ mod tests {
                     // A message's first text is the argument it is for, the next one its id.
                     let nth = if call == ".message(\"" { 2 } else { 0 };
                     let literal = part.split('"').nth(nth).unwrap();
+                    if literal.contains('{') {
+                        continue; // a family of ids, checked below
+                    }
                     assert!(known.contains_key(literal), "{literal}");
                     seen += 1;
                 }
@@ -223,6 +226,12 @@ mod tests {
         assert!(seen > 15, "the scan found only {seen} ids");
         for i in 0..sim::HEROES {
             assert!(known.contains_key(&format!("hero-{i}")));
+        }
+        for i in 0..sim::KEEPSAKE_KINDS {
+            assert!(known.contains_key(&format!("keepsake-{i}")));
+        }
+        for i in 0..sim::RARITIES {
+            assert!(known.contains_key(&format!("rarity-{i}")));
         }
         for i in 0..sim::STRATA {
             assert!(known.contains_key(&format!("stratum-{i}")));

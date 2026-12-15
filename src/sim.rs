@@ -23,6 +23,12 @@ const RETREAT_DEPTHS: u32 = 3;
 const REST_HEAL: f64 = 0.35;
 const LUCIDITY_BONUS: f64 = 0.10;
 
+/// Keepsakes the party can carry besides those it wears.
+pub const BAG: usize = 6;
+pub const RARITIES: u32 = 3;
+/// Chance in percent that a fight with no Nightmare leaves a keepsake.
+const FIND_CHANCE: u32 = 2;
+
 pub const VALOR: usize = 0;
 pub const REASON: usize = 1;
 pub const MERCY: usize = 2;
@@ -45,6 +51,43 @@ const BASES: [HeroBase; HEROES] = [
     HeroBase { hp: 80.0, atk: 7.0, speed: 0.45, art_every: 4, threat: 1 },
     HeroBase { hp: 75.0, atk: 9.0, speed: 0.75, art_every: 4, threat: 2 },
 ];
+
+/// What a keepsake does for whoever wears it, as its place in [Keepsake::kind].
+pub const WATCH: u32 = 0;
+pub const MUSIC_BOX: u32 = 1;
+pub const LETTER: u32 = 2;
+pub const LANTERN: u32 = 3;
+pub const COIN: u32 = 4;
+pub const KEEPSAKE_KINDS: u32 = 5;
+
+/// For each kind the percentage a plain one from the surface gives: a faster gauge,
+/// stronger arts, health back with every action, more Surge, more reverie.
+const KEEPSAKE_PERCENT: [f64; KEEPSAKE_KINDS as usize] = [6.0, 18.0, 1.5, 40.0, 12.0];
+
+/// A thing found in the dream, for one hero to wear.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Keepsake {
+    pub kind: u32,
+    pub rarity: u32,
+    /// Where it was found; deeper ones are stronger.
+    pub depth: u32,
+}
+
+impl Keepsake {
+    /// How much stronger it is than a plain one of its kind from the surface.
+    fn strength(&self) -> f64 {
+        (1.0 + 0.5 * f64::from(self.rarity)) * (1.0 + f64::from(self.depth) / 100.0).min(3.0)
+    }
+
+    pub fn percent(&self) -> f64 {
+        KEEPSAKE_PERCENT[self.kind as usize] * self.strength()
+    }
+
+    /// Reverie for letting it go.
+    pub fn worth(&self) -> f64 {
+        (10.0 * 1.11f64.powf(f64::from(self.depth - 1)) * f64::from(1 + self.rarity)).round()
+    }
+}
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Hero {
@@ -94,6 +137,7 @@ pub enum Event {
     Victory,
     PartyFell,
     MemoryFound { index: u32 },
+    KeepsakeFound(Keepsake),
 }
 
 /// What the party did while nobody was watching.
@@ -107,6 +151,7 @@ pub struct Journal {
     pub levels: u32,
     pub reverie: f64,
     pub memories: u32,
+    pub keepsakes: u64,
 }
 
 impl Journal {
@@ -119,6 +164,7 @@ impl Journal {
         self.levels += later.levels;
         self.reverie += later.reverie;
         self.memories += later.memories;
+        self.keepsakes += later.keepsakes;
     }
 }
 
@@ -142,6 +188,15 @@ pub struct Game {
     pub memories: u32,
     pub victories: u64,
     pub falls: u64,
+    /// What each hero wears; kept through awakenings.
+    #[serde(default)]
+    pub worn: [Option<Keepsake>; HEROES],
+    /// What nobody wears, the strongest first; lost on awakening.
+    #[serde(default)]
+    pub bag: Vec<Keepsake>,
+    /// Keepsakes found in all sleeps.
+    #[serde(default)]
+    pub found: u64,
 }
 
 impl Game {
@@ -169,6 +224,9 @@ impl Game {
             memories: 0,
             victories: 0,
             falls: 0,
+            worn: [None; HEROES],
+            bag: Vec::new(),
+            found: 0,
         };
         game.restore(1.0);
         game
@@ -193,6 +251,13 @@ impl Game {
             && share(self.surge)
             && self.memories <= MEMORIES
             && self.foes.len() <= MAX_FOES
+            && self.bag.len() <= BAG
+            && self
+                .worn
+                .iter()
+                .flatten()
+                .chain(&self.bag)
+                .all(|k| k.kind < KEEPSAKE_KINDS && k.rarity < RARITIES && k.depth >= 1)
             && self.foes.iter().all(|f| {
                 f.kind <= FOE_KINDS
                     && fair(f.hp)
@@ -271,8 +336,68 @@ impl Game {
         self.memories = old.memories;
         self.victories = old.victories;
         self.falls = old.falls;
+        self.worn = old.worn;
+        self.found = old.found;
         self.restore(1.0);
         true
+    }
+
+    /// What the keepsake of this kind adds for a hero, as a share; zero without one.
+    fn gift(&self, hero: usize, kind: u32) -> f64 {
+        self.worn[hero].filter(|k| k.kind == kind).map_or(0.0, |k| k.percent() / 100.0)
+    }
+
+    /// Puts a keepsake from the bag on a hero; what the hero wore goes into the bag.
+    pub fn wear(&mut self, hero: usize, keepsake: Keepsake) -> bool {
+        let Some(at) = self.bag.iter().position(|&k| k == keepsake) else { return false };
+        self.bag.remove(at);
+        if let Some(old) = self.worn[hero].replace(keepsake) {
+            self.put_in_bag(old);
+        }
+        true
+    }
+
+    /// Puts what a hero wears into the bag; false when there is nothing or no room.
+    pub fn take_off(&mut self, hero: usize) -> bool {
+        if self.bag.len() >= BAG {
+            return false;
+        }
+        let Some(old) = self.worn[hero].take() else { return false };
+        self.put_in_bag(old);
+        true
+    }
+
+    /// Turns a keepsake in the bag into reverie.
+    pub fn let_go(&mut self, keepsake: Keepsake) -> bool {
+        let Some(at) = self.bag.iter().position(|&k| k == keepsake) else { return false };
+        self.bag.remove(at);
+        self.reverie += keepsake.worth();
+        true
+    }
+
+    /// Keeps the bag in order. When it is too full, the weakest is let go.
+    fn put_in_bag(&mut self, keepsake: Keepsake) {
+        let at = self.bag.partition_point(|k| k.strength() >= keepsake.strength());
+        self.bag.insert(at, keepsake);
+        if self.bag.len() > BAG
+            && let Some(weakest) = self.bag.pop()
+        {
+            self.reverie += weakest.worth();
+        }
+    }
+
+    /// A Nightmare always leaves a keepsake, and oftener a rare one.
+    fn find_keepsake(&mut self, boss: bool, events: &mut Vec<Event>) {
+        if !boss && self.roll(100) >= FIND_CHANCE {
+            return;
+        }
+        let (rare, rarer) = if boss { (40, 10) } else { (20, 3) };
+        let luck = self.roll(100);
+        let rarity = u32::from(luck < rare) + u32::from(luck < rarer);
+        let keepsake = Keepsake { kind: self.roll(KEEPSAKE_KINDS), rarity, depth: self.depth };
+        self.found += 1;
+        events.push(Event::KeepsakeFound(keepsake));
+        self.put_in_bag(keepsake);
     }
 
     pub fn surge_ready(&self) -> bool {
@@ -307,7 +432,7 @@ impl Game {
         let secs = secs.clamp(0.0, MAX_AWAY_SECS);
         let mut journal = Journal { secs, from_depth: self.depth, ..Journal::default() };
         let (victories, falls, memories) = (self.victories, self.falls, self.memories);
-        let reverie = self.reverie;
+        let (reverie, found) = (self.reverie, self.found);
         let levels = self.total_levels();
         let mut events = Vec::new();
         let mut left = secs;
@@ -323,6 +448,7 @@ impl Game {
         journal.memories = self.memories - memories;
         journal.levels = self.total_levels() - levels;
         journal.reverie = self.reverie - reverie;
+        journal.keepsakes = self.found - found;
         journal
     }
 
@@ -381,7 +507,7 @@ impl Game {
             if self.heroes[h].hp <= 0.0 {
                 continue;
             }
-            self.heroes[h].gauge += BASES[h].speed * TICK;
+            self.heroes[h].gauge += BASES[h].speed * (1.0 + self.gift(h, WATCH)) * TICK;
             if self.heroes[h].gauge >= 1.0 {
                 self.heroes[h].gauge -= 1.0;
                 self.hero_acts(h, events);
@@ -407,10 +533,14 @@ impl Game {
 
     fn hero_acts(&mut self, hero: usize, events: &mut Vec<Event>) {
         self.heroes[hero].actions += 1;
-        self.surge = (self.surge + 0.02).min(1.0);
+        self.surge = (self.surge + 0.02 * (1.0 + self.gift(hero, LANTERN))).min(1.0);
         let art = self.heroes[hero].actions.is_multiple_of(BASES[hero].art_every);
-        let power = self.attack(hero);
+        let power = self.attack(hero) * if art { 1.0 + self.gift(hero, MUSIC_BOX) } else { 1.0 };
         events.push(Event::Act { unit: Unit::Hero(hero), art });
+        let warmth = self.gift(hero, LETTER);
+        if warmth > 0.0 {
+            self.heal(hero, self.max_hp(hero) * warmth, events);
+        }
 
         if hero == MERCY {
             if art {
@@ -468,14 +598,14 @@ impl Game {
         events.push(Event::Victory);
         self.victories += 1;
         let depth = f64::from(self.depth - 1);
-        let bonus = if Self::is_boss_depth(self.depth) { 5.0 } else { 1.0 };
-        self.reverie += (6.0 * 1.11f64.powf(depth) * bonus * self.lucid()).round();
+        let boss = Self::is_boss_depth(self.depth);
+        let bonus = if boss { 5.0 } else { 1.0 };
+        let luck: f64 = 1.0 + (0..HEROES).map(|h| self.gift(h, COIN)).sum::<f64>();
+        self.reverie += (6.0 * 1.11f64.powf(depth) * bonus * self.lucid() * luck).round();
         self.gain_xp(7.0 * 1.10f64.powf(depth) * bonus * self.lucid());
         self.cleared = self.cleared.max(self.depth);
-        if Self::is_boss_depth(self.depth)
-            && self.memories < MEMORIES
-            && self.depth / DEPTHS_PER_STRATUM > self.memories
-        {
+        self.find_keepsake(boss, events);
+        if boss && self.memories < MEMORIES && self.depth / DEPTHS_PER_STRATUM > self.memories {
             events.push(Event::MemoryFound { index: self.memories });
             self.memories += 1;
         }
@@ -588,7 +718,14 @@ mod tests {
         loop {
             let hero = (0..HEROES).min_by(|&a, &b| game.bond_cost(a).total_cmp(&game.bond_cost(b))).unwrap();
             if !game.deepen_bond(hero) {
-                return;
+                break;
+            }
+        }
+        // And wears the strongest keepsakes, whatever they do.
+        for hero in 0..HEROES {
+            let Some(&best) = game.bag.first() else { return };
+            if game.worn[hero].is_none_or(|k| k.strength() < best.strength()) {
+                game.wear(hero, best);
             }
         }
     }
@@ -611,6 +748,8 @@ mod tests {
             watched.advance(1.0 / 64.0, &mut events);
         }
         assert_eq!(away.depth, watched.depth);
+        assert!(away.found > 0);
+        assert_eq!((&away.bag, away.found), (&watched.bag, watched.found));
         assert!(away.victories.abs_diff(watched.victories) <= 1);
         assert!(away.victories > 50);
     }
@@ -623,6 +762,7 @@ mod tests {
         assert_eq!(journal.to_depth, game.depth);
         assert_eq!(journal.reverie, game.reverie);
         assert_eq!(journal.victories, game.victories);
+        assert_eq!(journal.keepsakes, game.found);
         assert_eq!(journal.levels, game.total_levels() - HEROES as u32);
     }
 
@@ -661,6 +801,116 @@ mod tests {
         assert_eq!(game.reverie, 0.0);
         play(&mut game, 180);
         assert!(game.cleared > first, "{} <= {first}", game.cleared);
+    }
+
+    fn keepsake(kind: u32, depth: u32) -> Keepsake {
+        Keepsake { kind, rarity: 1, depth }
+    }
+
+    /// A game in a fight that lasts, so that what one action does can be compared.
+    fn long_fight() -> Game {
+        let mut game = Game::new(4);
+        while game.phase != Phase::Fighting {
+            game.advance(TICK, &mut Vec::new());
+        }
+        for foe in &mut game.foes {
+            (foe.hp, foe.max_hp, foe.atk) = (1e9, 1e9, 0.0);
+        }
+        game
+    }
+
+    #[test]
+    fn each_kind_of_keepsake_does_its_own_thing() {
+        let after = |kind: Option<u32>| {
+            let mut game = long_fight();
+            for hero in &mut game.heroes {
+                hero.hp *= 0.5;
+            }
+            game.worn[WHIMSY] = kind.map(|k| keepsake(k, 50));
+            let mut events = Vec::new();
+            game.advance(15.0, &mut events);
+            let dealt: f64 = game.foes.iter().map(|f| f.max_hp - f.hp).sum();
+            let healed =
+                events.iter().filter(|e| matches!(e, Event::Healed { unit: Unit::Hero(WHIMSY), .. }));
+            (game.heroes[WHIMSY].actions, dealt, healed.count(), game.surge)
+        };
+        let plain = after(None);
+        assert!(after(Some(WATCH)).0 > plain.0);
+        let music = after(Some(MUSIC_BOX));
+        assert!(music.1 > plain.1 && music.0 == plain.0);
+        assert!(after(Some(LETTER)).2 > plain.2);
+        assert!(after(Some(LANTERN)).3 > plain.3);
+
+        let earned = |worn: Option<Keepsake>| {
+            let mut game = long_fight();
+            game.worn[MERCY] = worn;
+            for foe in &mut game.foes {
+                foe.hp = 0.1;
+            }
+            game.advance(10.0, &mut Vec::new());
+            game.reverie
+        };
+        assert!(earned(Some(keepsake(COIN, 200))) > earned(None));
+    }
+
+    #[test]
+    fn a_nightmare_always_leaves_a_keepsake() {
+        for seed in 1..20 {
+            let mut game = Game::new(seed);
+            game.depth = 10;
+            game.best_depth = 10;
+            game.lucidity = 100;
+            let mut events = Vec::new();
+            while game.victories == 0 {
+                game.advance(TICK, &mut events);
+            }
+            assert!(events.iter().any(|e| matches!(e, Event::KeepsakeFound(k) if k.depth == 10)));
+            assert_eq!((game.found, game.bag.len()), (1, 1));
+        }
+    }
+
+    #[test]
+    fn keepsakes_change_places_and_none_is_lost() {
+        let mut game = Game::new(2);
+        let (old, new) = (keepsake(WATCH, 10), keepsake(LETTER, 20));
+        game.put_in_bag(old);
+        game.put_in_bag(new);
+        assert_eq!(game.bag, [new, old], "the strongest first");
+        assert!(game.wear(VALOR, old));
+        assert!(!game.wear(REASON, old), "it is not in the bag any more");
+        assert!(game.wear(VALOR, new));
+        assert_eq!((game.worn[VALOR], game.bag.as_slice()), (Some(new), [old].as_slice()));
+        assert!(game.let_go(old));
+        assert_eq!((game.reverie, game.bag.len()), (old.worth(), 0));
+        assert!(game.take_off(VALOR));
+        assert!(!game.take_off(VALOR));
+        assert_eq!(game.bag, [new]);
+    }
+
+    #[test]
+    fn a_full_bag_lets_the_weakest_go() {
+        let mut game = Game::new(2);
+        for depth in 1..=BAG as u32 {
+            game.put_in_bag(keepsake(COIN, depth + 1));
+        }
+        assert_eq!((game.bag.len(), game.reverie), (BAG, 0.0));
+        game.put_in_bag(keepsake(COIN, 50));
+        assert_eq!((game.bag.len(), game.bag[0].depth), (BAG, 50));
+        assert_eq!(game.reverie, keepsake(COIN, 2).worth());
+        game.worn[VALOR] = Some(keepsake(WATCH, 5));
+        assert!(!game.take_off(VALOR), "there is no room");
+        assert!(game.is_sound());
+    }
+
+    #[test]
+    fn awakening_keeps_what_is_worn_and_loses_the_bag() {
+        let mut game = Game::new(5);
+        play(&mut game, 180);
+        let worn = game.worn;
+        assert!(worn.iter().any(Option::is_some));
+        game.put_in_bag(keepsake(WATCH, 1));
+        assert!(game.awaken());
+        assert_eq!((game.worn, game.bag.len()), (worn, 0));
     }
 
     #[test]
@@ -716,7 +966,7 @@ mod tests {
             fighting.advance(TICK, &mut Vec::new());
         }
         assert!(fighting.is_sound());
-        let breaks: [(&str, fn(&mut Game)); 10] = [
+        let breaks: [(&str, fn(&mut Game)); 12] = [
             ("endless sinking", |g| g.phase = Phase::Sinking(1e300)),
             ("endless fall", |g| g.phase = Phase::Fallen(1e300)),
             ("negative timer", |g| g.phase = Phase::Sinking(-1.0)),
@@ -727,6 +977,10 @@ mod tests {
             ("foe that never acts", |g| g.foes[0].speed = 0.0),
             ("foe with endless turns", |g| g.foes[0].gauge = 1e300),
             ("hero with endless turns", |g| g.heroes[0].gauge = 1e300),
+            ("unknown keepsake", |g| {
+                g.worn[0] = Some(Keepsake { kind: KEEPSAKE_KINDS, rarity: 0, depth: 1 })
+            }),
+            ("keepsake from nowhere", |g| g.bag.push(Keepsake { kind: 0, rarity: 0, depth: 0 })),
         ];
         for (name, break_it) in breaks {
             let mut game = fighting.clone();

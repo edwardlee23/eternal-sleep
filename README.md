@@ -16,6 +16,8 @@ away. Every tenth depth a Nightmare guards one of the memories you lost.
   when you come back.
 - **Your part**: spend Reverie on the party's bonds, and release the Surge when
   it is full.
+- **Keepsakes**: Nightmares, and now and then other fights, leave things behind that
+  change how the hero who wears them fights.
 - **Awaken** once depth 20 is cleared to start over with Lucidity, a permanent bonus.
 - **Sound**: effects and a music box, made by the game itself. The tune is missing
   its last bar, as long as a memory is. It is silent behind other windows.
