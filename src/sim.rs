@@ -109,6 +109,19 @@ pub struct Journal {
     pub memories: u32,
 }
 
+impl Journal {
+    /// Adds what came after it, so that both are told as one.
+    pub fn extend(&mut self, later: &Journal) {
+        self.secs += later.secs;
+        self.to_depth = later.to_depth;
+        self.victories += later.victories;
+        self.falls += later.falls;
+        self.levels += later.levels;
+        self.reverie += later.reverie;
+        self.memories += later.memories;
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Game {
     rng: u64,
