@@ -1,6 +1,6 @@
 //! The save file: where it is, how it is written, what happens when it is broken.
 
-use crate::{i18n::Language, sim::Game};
+use crate::{i18n::Language, settings::Settings, sim::Game};
 use serde::{Deserialize, Serialize};
 use std::{
     fs::{self, File, TryLockError},
@@ -17,12 +17,14 @@ pub struct Save {
     /// Unix seconds; time away is counted from here.
     pub saved_at: f64,
     pub language: Language,
+    #[serde(default)]
+    pub settings: Settings,
     pub game: Game,
 }
 
 impl Save {
-    pub fn new(game: Game, language: Language, saved_at: f64) -> Self {
-        Self { version: VERSION, saved_at, language, game }
+    pub fn new(game: Game, language: Language, settings: Settings, saved_at: f64) -> Self {
+        Self { version: VERSION, saved_at, language, settings, game }
     }
 }
 
@@ -109,7 +111,10 @@ mod tests {
         assert_eq!(load(&path).unwrap(), Loaded::Nothing);
         let mut game = Game::new(9);
         game.fast_forward(1234.5);
-        let save = Save::new(game, Language::TraditionalChinese, 1000.0);
+        let mut settings = Settings::default();
+        settings.next_text_size();
+        settings.calm = true;
+        let save = Save::new(game, Language::TraditionalChinese, settings, 1000.0);
         store(&path, &save).unwrap();
         store(&path, &save).unwrap();
         assert_eq!(load(&path).unwrap(), Loaded::Save(Box::new(save)));
@@ -126,6 +131,7 @@ mod tests {
         fs::write(&path, include_str!("../tests/saves/0.1.0.json")).unwrap();
         let Loaded::Save(save) = load(&path).unwrap() else { panic!("the save was set aside") };
         assert_eq!((save.saved_at, save.language), (1765785600.5, Language::TraditionalChinese));
+        assert_eq!(save.settings, Settings::default());
         let mut game = save.game;
         assert_eq!((game.depth, game.cleared, game.best_depth), (47, 49, 50));
         assert_eq!(game.heroes.each_ref().map(|h| h.level), [36; 4]);
@@ -154,9 +160,9 @@ mod tests {
     fn a_broken_save_is_kept_aside() {
         let folder = folder("broken");
         let path = folder.join("save.json");
-        let mut newer = Save::new(Game::new(1), Language::English, 0.0);
+        let mut newer = Save::new(Game::new(1), Language::English, Settings::default(), 0.0);
         newer.version = VERSION + 1;
-        let mut unsound = Save::new(Game::new(1), Language::English, 0.0);
+        let mut unsound = Save::new(Game::new(1), Language::English, Settings::default(), 0.0);
         unsound.game.depth = 0;
         fs::create_dir_all(&folder).unwrap();
         for text in [

@@ -29,6 +29,18 @@ awaken-locked = Awaken after depth { $depth }
 memories = Memories { $found }/{ $total }
 continue = Continue
 cancel = Not yet
+page-count = { $at } / { $total }
+
+settings = Settings
+settings-keys = Tab and Enter reach every button. 1 to 4 deepen a bond, Space releases the Surge, M opens the memories, O these settings, L changes the language, F11 fills the screen.
+setting-language = Language · { $value }
+setting-text-size = Text size · { $percent }%
+setting-motion = Motion · { $value }
+motion-full = full
+motion-calm = calm
+setting-screen = Screen · { $value }
+screen-window = window
+screen-full = full
 
 intro-title = You are asleep
 intro-text = You do not remember lying down. Four figures wait in the dark, and each of them has your face. "Down," says the bravest one. "What we lost is further down."

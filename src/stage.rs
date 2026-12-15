@@ -2,6 +2,7 @@
 
 use crate::{
     app::{Dream, Happened},
+    settings::Settings,
     sim::{Event, HEROES, Phase, STRATA, Unit},
     sprites,
 };
@@ -327,6 +328,7 @@ fn build(
 fn change_mood(
     time: Res<Time>,
     dream: Res<Dream>,
+    settings: Res<Settings>,
     art: Res<Art>,
     mut mood: ResMut<Mood>,
     mut materials: ResMut<Assets<StandardMaterial>>,
@@ -349,7 +351,7 @@ fn change_mood(
     ] {
         *from = from.lerp(to, ease);
     }
-    mood.flash = (mood.flash - dt * 1.6).max(0.0);
+    mood.flash = if settings.calm { 0.0 } else { (mood.flash - dt * 1.6).max(0.0) };
 
     let Palette { fog: haze, ground, light, glow } = mood.now;
     let haze = colour(haze.lerp(light, mood.flash * 0.4));
@@ -426,6 +428,7 @@ fn sync_foes(
 fn react(
     mut commands: Commands,
     art: Res<Art>,
+    settings: Res<Settings>,
     mut happened: MessageReader<Happened>,
     mut mood: ResMut<Mood>,
     mut actors: Query<&mut Actor>,
@@ -441,6 +444,9 @@ fn react(
             Event::Hurt { unit, crit, .. } => {
                 let Some(mut actor) = actors.iter_mut().find(|a| a.unit == unit) else { continue };
                 actor.hurt = HURT_SECS;
+                if settings.calm {
+                    continue;
+                }
                 for _ in 0..if crit { 10 } else { 5 } {
                     *count = count.wrapping_add(1) % 10_000;
                     let angle = scatter(*count) * std::f32::consts::TAU;
@@ -467,10 +473,12 @@ fn react(
 fn animate_actors(
     time: Res<Time>,
     dream: Res<Dream>,
+    settings: Res<Settings>,
     mut materials: ResMut<Assets<StandardMaterial>>,
     mut actors: Query<(&mut Actor, &mut Transform, &MeshMaterial3d<StandardMaterial>)>,
 ) {
     let dt = time.delta_secs();
+    let sway = if settings.calm { 0.0 } else { 1.0 };
     for (mut actor, mut transform, material) in &mut actors {
         let (alive, facing, offset) = match actor.unit {
             Unit::Hero(h) => (dream.0.heroes[h].hp > 0.0, -1.0, h as f32),
@@ -486,8 +494,8 @@ fn animate_actors(
         let gone = 1.0 - actor.presence;
         let hero = matches!(actor.unit, Unit::Hero(_));
         let breath = 1.0 + ops::sin(time.elapsed_secs() * 2.2 + offset * 1.3) * 0.018;
-        let lunge = ops::sin((actor.lunge / LUNGE_SECS) * std::f32::consts::PI);
-        let shake = ops::sin(actor.hurt * 90.0) * 0.07 * (actor.hurt / HURT_SECS);
+        let lunge = ops::sin((actor.lunge / LUNGE_SECS) * std::f32::consts::PI) * sway;
+        let shake = ops::sin(actor.hurt * 90.0) * 0.07 * (actor.hurt / HURT_SECS) * sway;
         let (width, tall) =
             if hero { (1.0, breath) } else { (actor.presence, breath * (1.0 + gone * 0.6) * actor.presence) };
         let lie = if hero { gone * 1.45 } else { 0.0 };
@@ -523,11 +531,13 @@ fn show_health(dream: Res<Dream>, mut fills: Query<(&HealthFill, &mut Transform)
 fn drift(
     time: Res<Time>,
     dream: Res<Dream>,
+    settings: Res<Settings>,
     mut pace: Local<f32>,
     mut drifting: Query<(&Drifting, &mut Transform)>,
 ) {
     let dt = time.delta_secs();
-    let target = if matches!(dream.0.phase, Phase::Sinking(_)) { 9.0 } else { 1.0 };
+    let rushing = matches!(dream.0.phase, Phase::Sinking(_)) && !settings.calm;
+    let target = if rushing { 9.0 } else { 1.0 };
     *pace += (target - *pace) * (1.0 - ops::exp(-dt * 3.0));
     for (d, mut transform) in &mut drifting {
         transform.translation.y += d.speed * *pace * dt;

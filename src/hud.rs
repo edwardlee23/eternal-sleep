@@ -3,10 +3,12 @@
 use crate::{
     app::{Dream, Happened},
     i18n::{Locale, Tr, short_number},
-    sim::{AWAKEN_DEPTH, Event, Game, Journal, MEMORIES, Phase, Unit},
+    settings::Settings,
+    sim::{AWAKEN_DEPTH, Event, Game, HEROES, Journal, MEMORIES, Phase, Unit},
     stage::{Actor, Portraits},
 };
 use bevy::{
+    input_focus::{FocusCause, InputFocus, InputFocusVisible},
     picking::hover::Hovered,
     prelude::*,
     ui::{InteractionDisabled, Pressed},
@@ -30,12 +32,14 @@ pub fn plugin(app: &mut App) {
         Update,
         (
             press_keys,
+            walk_buttons,
             fit_window,
             enable_buttons,
             paint_buttons,
             fill_bars,
             write_labels,
             show_page,
+            size_text,
             spawn_numbers,
             float_numbers,
         )
@@ -50,8 +54,20 @@ enum Action {
     AskAwaken,
     Awaken,
     Memories,
-    Language,
+    Settings,
+    Change(Choice),
     TurnPage,
+    /// Turns the page, or puts away all that were opened together.
+    ClosePage,
+}
+
+/// One row of the settings page; its button goes on to the next value.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Choice {
+    Language,
+    TextSize,
+    Motion,
+    Screen,
 }
 
 /// A text that follows the game.
@@ -68,6 +84,7 @@ enum Label {
     Surge,
     Awaken,
     Memories,
+    Choice(Choice),
 }
 
 #[derive(Component, Clone, Copy)]
@@ -96,11 +113,19 @@ pub struct Page {
     confirm: Option<(Tr, Action)>,
     /// What a journal page tells, so that the next gap can be added to it.
     journal: Option<Journal>,
+    /// Buttons between the text and the way out.
+    choices: Vec<Choice>,
+    /// Its place, from 1, among pages opened together, and how many those are.
+    place: Option<(u32, u32)>,
 }
 
 impl Page {
     pub fn new(title: &'static str, lines: impl IntoIterator<Item = Tr>) -> Self {
-        Self { title: Tr::new(title), lines: lines.into_iter().collect(), confirm: None, journal: None }
+        Self::titled(Tr::new(title), lines.into_iter().collect())
+    }
+
+    fn titled(title: Tr, lines: Vec<Tr>) -> Self {
+        Self { title, lines, confirm: None, journal: None, choices: Vec::new(), place: None }
     }
 
     pub fn notice(notice: Notice) -> Self {
@@ -115,11 +140,13 @@ impl Page {
     }
 
     pub fn memory(index: u32) -> Self {
+        Self::titled(Tr::new(format!("memory-{index}-title")), vec![Tr::new(format!("memory-{index}-text"))])
+    }
+
+    fn settings() -> Self {
         Self {
-            title: Tr::new(format!("memory-{index}-title")),
-            lines: vec![Tr::new(format!("memory-{index}-text"))],
-            confirm: None,
-            journal: None,
+            choices: vec![Choice::Language, Choice::TextSize, Choice::Motion, Choice::Screen],
+            ..Self::new("settings", [Tr::new("settings-keys")])
         }
     }
 
@@ -174,6 +201,11 @@ impl Pages {
     pub fn turn(&mut self) {
         self.0.pop_front();
     }
+
+    fn close(&mut self) {
+        let together = self.0.iter().take_while(|p| p.place.is_some()).count();
+        self.0.drain(..together.max(1).min(self.0.len()));
+    }
 }
 
 #[cfg(test)]
@@ -189,6 +221,14 @@ impl Pages {
 
 #[derive(Component)]
 struct PageRoot;
+
+/// Everything that is always on screen.
+#[derive(Component)]
+struct HudRoot;
+
+/// A text's size before the player's setting.
+#[derive(Component)]
+struct TextSize(f32);
 
 #[derive(Component)]
 struct FloatingNumber {
@@ -219,7 +259,7 @@ fn free_place(floating: impl Iterator<Item = (usize, f32)>) -> usize {
 }
 
 fn text(size: f32, colour: Color) -> impl Bundle {
-    (TextFont { font_size: FontSize::Px(size), ..default() }, TextColor(colour))
+    (TextSize(size), TextFont { font_size: FontSize::Px(size), ..default() }, TextColor(colour))
 }
 
 fn button(action: Action, width: Val, size: f32, label: impl Bundle) -> impl Bundle {
@@ -239,6 +279,7 @@ fn button(action: Action, width: Val, size: f32, label: impl Bundle) -> impl Bun
         },
         BackgroundColor(RAISED),
         BorderColor::all(LINE),
+        Outline::new(px(2), px(2), Color::NONE),
         children![(label, text(size, MOONLIGHT))],
     )
 }
@@ -272,6 +313,7 @@ fn panel() -> (BackgroundColor, BorderColor) {
 fn build(mut commands: Commands, portraits: Res<Portraits>) {
     commands
         .spawn((
+            HudRoot,
             Node {
                 width: percent(100),
                 height: percent(100),
@@ -304,7 +346,7 @@ fn build(mut commands: Commands, portraits: Res<Portraits>) {
                         right.spawn((Label::Reverie, text(21.0, LAMP), TextShadow::default()));
                         right.spawn((Label::Lucidity, text(21.0, MOONLIGHT), TextShadow::default()));
                         right.spawn(button(Action::Memories, auto(), 16.0, Label::Memories));
-                        right.spawn(button(Action::Language, auto(), 16.0, Tr::new("language-name")));
+                        right.spawn(button(Action::Settings, auto(), 16.0, Tr::new("settings")));
                     });
             });
 
@@ -392,6 +434,7 @@ fn perform(
     mut dream: ResMut<Dream>,
     mut pages: ResMut<Pages>,
     mut locale: ResMut<Locale>,
+    mut settings: ResMut<Settings>,
     mut happened: MessageWriter<Happened>,
 ) {
     let game = &mut dream.0;
@@ -421,28 +464,94 @@ fn perform(
         Action::Memories => {
             if pages.0.is_empty() {
                 for index in 0..game.memories {
-                    pages.push(Page::memory(index));
+                    pages.push(Page { place: Some((index + 1, game.memories)), ..Page::memory(index) });
                 }
             }
         }
-        Action::Language => *locale = Locale::new(locale.language().next()),
+        Action::Settings => {
+            if pages.0.is_empty() {
+                pages.push(Page::settings());
+            }
+        }
+        Action::Change(Choice::Language) => *locale = Locale::new(locale.language().next()),
+        Action::Change(Choice::TextSize) => settings.next_text_size(),
+        Action::Change(Choice::Motion) => settings.calm = !settings.calm,
+        Action::Change(Choice::Screen) => settings.fullscreen = !settings.fullscreen,
+        Action::ClosePage => pages.close(),
         Action::TurnPage => {
             pages.turn();
         }
     }
 }
 
-fn press_keys(keys: Res<ButtonInput<KeyCode>>, pages: Res<Pages>, mut commands: Commands) {
-    let action = if keys.just_pressed(KeyCode::Space) && pages.0.is_empty() {
-        Action::Surge
-    } else if keys.any_just_pressed([KeyCode::Space, KeyCode::Escape]) && !pages.0.is_empty() {
-        Action::TurnPage
+fn press_keys(
+    keys: Res<ButtonInput<KeyCode>>,
+    pages: Res<Pages>,
+    buttons: Query<(), With<Button>>,
+    mut focus: ResMut<InputFocus>,
+    mut commands: Commands,
+) {
+    const BONDS: [KeyCode; HEROES] = [KeyCode::Digit1, KeyCode::Digit2, KeyCode::Digit3, KeyCode::Digit4];
+    let on_button = focus.get().is_some_and(|e| buttons.contains(e));
+    let reading = !pages.0.is_empty();
+    let action = if keys.just_pressed(KeyCode::Space) && !on_button {
+        // With the focus on a button, the press is that button's.
+        if reading { Action::TurnPage } else { Action::Surge }
+    } else if keys.just_pressed(KeyCode::Escape) && reading {
+        Action::ClosePage
+    } else if keys.just_pressed(KeyCode::Escape) && on_button {
+        focus.clear();
+        return;
     } else if keys.just_pressed(KeyCode::KeyL) {
-        Action::Language
+        Action::Change(Choice::Language)
+    } else if keys.just_pressed(KeyCode::F11) {
+        Action::Change(Choice::Screen)
+    } else if reading {
+        return;
+    } else if keys.just_pressed(KeyCode::KeyM) {
+        Action::Memories
+    } else if keys.just_pressed(KeyCode::KeyO) {
+        Action::Settings
+    } else if let Some(hero) = BONDS.iter().position(|&key| keys.just_pressed(key)) {
+        Action::Bond(hero)
     } else {
         return;
     };
     commands.run_system_cached_with(perform, action);
+}
+
+/// Tab goes to the next button in use, Shift+Tab to the one before; while a page
+/// is open, only among its own.
+fn walk_buttons(
+    keys: Res<ButtonInput<KeyCode>>,
+    page: Query<Entity, With<PageRoot>>,
+    hud: Query<Entity, With<HudRoot>>,
+    children: Query<&Children>,
+    buttons: Query<Has<InteractionDisabled>, With<Button>>,
+    mut focus: ResMut<InputFocus>,
+    mut visible: ResMut<InputFocusVisible>,
+) {
+    // Alt+Tab leaves the game and is not meant for it.
+    if !keys.just_pressed(KeyCode::Tab) || keys.any_pressed([KeyCode::AltLeft, KeyCode::AltRight]) {
+        return;
+    }
+    let Some(root) = page.iter().chain(&hud).next() else { return };
+    let reachable: Vec<Entity> =
+        children.iter_descendants_depth_first(root).filter(|&e| buttons.get(e) == Ok(false)).collect();
+    if reachable.is_empty() {
+        return;
+    }
+    let back = keys.any_pressed([KeyCode::ShiftLeft, KeyCode::ShiftRight]);
+    let last = reachable.len() - 1;
+    let at = focus.get().and_then(|e| reachable.iter().position(|&r| r == e));
+    let next = match (at, back) {
+        (None, false) => 0,
+        (None, true) => last,
+        (Some(at), false) => (at + 1) % reachable.len(),
+        (Some(at), true) => at.checked_sub(1).unwrap_or(last),
+    };
+    focus.set(reachable[next], FocusCause::Navigated);
+    visible.0 = true;
 }
 
 /// The layout is made for 1280 x 720 and scales with the window.
@@ -465,7 +574,7 @@ fn enable_buttons(
             Action::Surge => game.surge_ready(),
             Action::AskAwaken | Action::Awaken => game.awaken_gain() > 0,
             Action::Memories => game.memories > 0,
-            Action::Language | Action::TurnPage => true,
+            Action::Settings | Action::Change(_) | Action::TurnPage | Action::ClosePage => true,
         };
         if usable && disabled {
             commands.entity(entity).remove::<InteractionDisabled>();
@@ -476,13 +585,28 @@ fn enable_buttons(
 }
 
 fn paint_buttons(
+    focus: Res<InputFocus>,
+    visible: Res<InputFocusVisible>,
     mut buttons: Query<
-        (&Hovered, Has<Pressed>, Has<InteractionDisabled>, &Children, &mut BackgroundColor, &mut BorderColor),
+        (
+            Entity,
+            &Hovered,
+            Has<Pressed>,
+            Has<InteractionDisabled>,
+            &Children,
+            &mut BackgroundColor,
+            &mut BorderColor,
+            &mut Outline,
+        ),
         With<Button>,
     >,
     mut colours: Query<&mut TextColor>,
 ) {
-    for (hovered, pressed, disabled, children, mut back, mut border) in &mut buttons {
+    for (entity, hovered, pressed, disabled, children, mut back, mut border, mut outline) in &mut buttons {
+        let ring = if visible.0 && focus.get() == Some(entity) { LAMP } else { Color::NONE };
+        if outline.color != ring {
+            outline.color = ring;
+        }
         let (fill, line, ink) = match (disabled, pressed, hovered.get()) {
             (true, ..) => {
                 (Color::srgb(0.07, 0.07, 0.13), Color::srgb(0.18, 0.18, 0.29), Color::srgb(0.52, 0.52, 0.66))
@@ -517,8 +641,20 @@ fn fill_bars(dream: Res<Dream>, mut bars: Query<(&Bar, &mut Node)>) {
     }
 }
 
-fn label(game: &Game, label: Label) -> Tr {
+fn choice(settings: &Settings, choice: Choice) -> Tr {
+    match choice {
+        Choice::Language => Tr::new("setting-language").message("value", "language-name"),
+        Choice::TextSize => Tr::new("setting-text-size").count("percent", settings.text_percent()),
+        Choice::Motion => Tr::new("setting-motion")
+            .message("value", if settings.calm { "motion-calm" } else { "motion-full" }),
+        Choice::Screen => Tr::new("setting-screen")
+            .message("value", if settings.fullscreen { "screen-full" } else { "screen-window" }),
+    }
+}
+
+fn label(game: &Game, settings: &Settings, label: Label) -> Tr {
     match label {
+        Label::Choice(of) => choice(settings, of),
         Label::Stratum => Tr::new(format!("stratum-{}", game.stratum())),
         Label::Depth if Game::is_boss_depth(game.depth) => Tr::new("depth-boss").count("depth", game.depth),
         Label::Depth => Tr::new("depth").count("depth", game.depth),
@@ -541,10 +677,11 @@ fn label(game: &Game, label: Label) -> Tr {
 fn write_labels(
     mut commands: Commands,
     dream: Res<Dream>,
+    settings: Res<Settings>,
     mut labels: Query<(Entity, &Label, Option<&mut Tr>)>,
 ) {
     for (entity, kind, tr) in &mut labels {
-        let new = label(&dream.0, *kind);
+        let new = label(&dream.0, &settings, *kind);
         match tr {
             Some(mut tr) => {
                 tr.set_if_neq(new);
@@ -556,14 +693,42 @@ fn write_labels(
     }
 }
 
-fn show_page(mut commands: Commands, pages: Res<Pages>, roots: Query<Entity, With<PageRoot>>) {
+/// Scales every text by the player's setting.
+fn size_text(settings: Res<Settings>, mut texts: Query<(Ref<TextSize>, &mut TextFont)>) {
+    let scale = settings.text_percent() as f32 / 100.0;
+    for (size, mut font) in &mut texts {
+        if settings.is_changed() || size.is_added() {
+            font.font_size = FontSize::Px(size.0 * scale);
+        }
+    }
+}
+
+fn show_page(
+    mut commands: Commands,
+    pages: Res<Pages>,
+    roots: Query<Entity, With<PageRoot>>,
+    mut focus: ResMut<InputFocus>,
+    visible: Res<InputFocusVisible>,
+    // The button the keyboard was on when the first page opened.
+    mut before: Local<Option<Entity>>,
+) {
     if !pages.is_changed() {
         return;
+    }
+    if roots.is_empty() {
+        *before = focus.get();
     }
     for root in &roots {
         commands.entity(root).despawn();
     }
-    let Some(page) = pages.0.front() else { return };
+    let Some(page) = pages.0.front() else {
+        match *before {
+            Some(entity) if visible.0 => focus.set(entity, FocusCause::Navigated),
+            _ => focus.clear(),
+        }
+        return;
+    };
+    let mut first = None;
     commands
         .spawn((
             PageRoot,
@@ -598,23 +763,38 @@ fn show_page(mut commands: Commands, pages: Res<Pages>, roots: Query<Entity, Wit
                     for line in &page.lines {
                         panel.spawn((line.clone(), text(20.0, MOONLIGHT)));
                     }
+                    for &of in &page.choices {
+                        let row = button(Action::Change(of), percent(100), 18.0, Label::Choice(of));
+                        first.get_or_insert(panel.spawn(row).id());
+                    }
                     panel
                         .spawn(Node {
                             margin: UiRect::top(px(10)),
                             column_gap: px(12),
                             justify_content: JustifyContent::End,
+                            align_items: AlignItems::Center,
                             ..default()
                         })
                         .with_children(|row| {
+                            if let Some((at, total)) = page.place {
+                                let count = Tr::new("page-count").count("at", at).count("total", total);
+                                row.spawn((count, text(16.0, MUTED)));
+                            }
+                            let way_out = if page.confirm.is_some() { "cancel" } else { "continue" };
+                            let turn =
+                                row.spawn(button(Action::TurnPage, auto(), 18.0, Tr::new(way_out))).id();
+                            first.get_or_insert(turn);
                             if let Some((label, action)) = &page.confirm {
-                                row.spawn(button(Action::TurnPage, auto(), 18.0, Tr::new("cancel")));
                                 row.spawn(button(*action, auto(), 18.0, label.clone()));
-                            } else {
-                                row.spawn(button(Action::TurnPage, auto(), 18.0, Tr::new("continue")));
                             }
                         });
                 });
         });
+    // Whoever uses the keyboard stays inside the page; nobody else sees a ring.
+    match first {
+        Some(entity) if visible.0 => focus.set(entity, FocusCause::Navigated),
+        _ => focus.clear(),
+    }
 }
 
 fn spawn_numbers(
@@ -683,6 +863,10 @@ fn float_numbers(
 mod tests {
     use super::*;
     use crate::i18n::Language;
+    use bevy::input::{
+        ButtonState,
+        keyboard::{Key, KeyboardInput, NativeKey},
+    };
 
     #[test]
     fn labels_and_pages_fill_every_variable() {
@@ -701,13 +885,19 @@ mod tests {
             Label::Surge,
             Label::Awaken,
             Label::Memories,
+            Label::Choice(Choice::Language),
+            Label::Choice(Choice::TextSize),
+            Label::Choice(Choice::Motion),
+            Label::Choice(Choice::Screen),
         ];
+        let mut settings = Settings::default();
+        settings.calm = true;
         let fresh = Game::new(4);
         let mut boss = Game::new(4);
         boss.depth = 10;
         let mut texts: Vec<Tr> =
-            [&game, &fresh, &boss].iter().flat_map(|g| kinds.map(|k| label(g, k))).collect();
-        for page in [Page::journal(&journal), Page::awaken(3)] {
+            [&game, &fresh, &boss].iter().flat_map(|g| kinds.map(|k| label(g, &settings, k))).collect();
+        for page in [Page::journal(&journal), Page::awaken(3), Page::settings()] {
             texts.push(page.title);
             texts.extend(page.lines);
             texts.extend(page.confirm.map(|(label, _)| label));
@@ -766,11 +956,13 @@ mod tests {
         game.reverie = 1000.0;
         app.insert_resource(Dream(game))
             .insert_resource(Locale::new(Language::English))
+            .init_resource::<Settings>()
             .init_resource::<Pages>()
             .add_message::<Happened>()
             .add_observer(activate);
         app.world_mut().resource_mut::<Pages>().push(Page::memory(0));
-        for action in [Action::Bond(2), Action::Language, Action::TurnPage, Action::AskAwaken] {
+        let change = [Choice::Language, Choice::TextSize, Choice::Motion, Choice::Screen].map(Action::Change);
+        for action in change.into_iter().chain([Action::Bond(2), Action::TurnPage, Action::AskAwaken]) {
             let entity = app.world_mut().spawn(action).id();
             app.world_mut().trigger(Activate { entity });
             app.update();
@@ -778,7 +970,137 @@ mod tests {
         let world = app.world();
         assert_eq!(world.resource::<Dream>().0.heroes[2].bond, 1);
         assert_eq!(world.resource::<Locale>().language(), Language::TraditionalChinese);
+        let settings = world.resource::<Settings>();
+        assert_eq!((settings.text_percent(), settings.calm, settings.fullscreen), (115, true, true));
         // The page was turned, and awakening is not on offer at depth 1.
         assert!(world.resource::<Pages>().0.is_empty());
+    }
+
+    /// The HUD without a renderer, with a window to send keys to.
+    fn keyboard(game: Game) -> App {
+        let mut app = App::new();
+        app.add_plugins((
+            MinimalPlugins,
+            bevy::input::InputPlugin,
+            bevy::input_focus::InputFocusPlugin,
+            bevy::input_focus::InputDispatchPlugin,
+            bevy::ui_widgets::ButtonPlugin,
+        ))
+        .insert_resource(Dream(game))
+        .insert_resource(Locale::new(Language::English))
+        .insert_resource(Portraits(std::array::from_fn(|_| Handle::default())))
+        .init_resource::<Settings>()
+        .init_resource::<Pages>()
+        .add_message::<Happened>()
+        .add_observer(activate)
+        .add_systems(Startup, build)
+        .add_systems(Update, (press_keys, walk_buttons, enable_buttons, show_page).chain());
+        app.world_mut().spawn((Window::default(), bevy::window::PrimaryWindow));
+        app.update();
+        app
+    }
+
+    fn send(app: &mut App, key_code: KeyCode, state: ButtonState) {
+        let window =
+            app.world_mut().query_filtered::<Entity, With<Window>>().single(app.world()).expect("one window");
+        app.world_mut().write_message(KeyboardInput {
+            key_code,
+            logical_key: Key::Unidentified(NativeKey::Unidentified),
+            state,
+            text: None,
+            repeat: false,
+            window,
+        });
+        app.update();
+    }
+
+    fn press(app: &mut App, key_code: KeyCode) {
+        send(app, key_code, ButtonState::Pressed);
+        send(app, key_code, ButtonState::Released);
+    }
+
+    fn focused(app: &App) -> Option<Action> {
+        app.world().get::<Action>(app.world().resource::<InputFocus>().get()?).copied()
+    }
+
+    fn pages(app: &App) -> usize {
+        app.world().resource::<Pages>().0.len()
+    }
+
+    /// A game far enough to awaken, with a full Surge and a fight to use it in.
+    fn late_game() -> Game {
+        let mut game = Game::new(4);
+        while game.cleared < AWAKEN_DEPTH || !game.surge_ready() {
+            game.fast_forward(1.0);
+            for hero in 0..HEROES {
+                game.deepen_bond(hero);
+            }
+        }
+        game
+    }
+
+    #[test]
+    fn an_awakening_needs_no_mouse() {
+        let mut app = keyboard(late_game());
+        for _ in 0..20 {
+            press(&mut app, KeyCode::Tab);
+            if focused(&app) == Some(Action::AskAwaken) {
+                break;
+            }
+        }
+        assert_eq!(focused(&app), Some(Action::AskAwaken));
+        press(&mut app, KeyCode::Enter);
+        assert_eq!(pages(&app), 1);
+        // The focus goes round inside the page and starts on the harmless button.
+        for expected in [Action::TurnPage, Action::Awaken, Action::TurnPage, Action::Awaken] {
+            assert_eq!(focused(&app), Some(expected));
+            press(&mut app, KeyCode::Tab);
+        }
+        send(&mut app, KeyCode::ShiftLeft, ButtonState::Pressed);
+        press(&mut app, KeyCode::Tab);
+        send(&mut app, KeyCode::ShiftLeft, ButtonState::Released);
+        assert_eq!(focused(&app), Some(Action::Awaken));
+        press(&mut app, KeyCode::Enter);
+        assert_eq!(app.world().resource::<Dream>().0.awakenings, 1);
+        assert_eq!(pages(&app), 0);
+        assert_eq!(focused(&app), Some(Action::AskAwaken), "the focus goes back where it was");
+    }
+
+    #[test]
+    fn one_press_of_space_does_one_thing() {
+        let mut app = keyboard(late_game());
+        let surge = |app: &App| app.world().resource::<Dream>().0.surge;
+        app.world_mut().resource_mut::<Pages>().push(Page::memory(0));
+        app.update();
+        press(&mut app, KeyCode::Space);
+        assert_eq!((pages(&app), surge(&app)), (0, 1.0), "it turned the page only");
+        while focused(&app) != Some(Action::Settings) {
+            press(&mut app, KeyCode::Tab);
+        }
+        press(&mut app, KeyCode::Space);
+        assert_eq!((pages(&app), surge(&app)), (1, 1.0), "it opened the settings only");
+        press(&mut app, KeyCode::Escape);
+        assert_eq!(focused(&app), Some(Action::Settings));
+        press(&mut app, KeyCode::Escape);
+        assert_eq!(focused(&app), None);
+        press(&mut app, KeyCode::Space);
+        assert_eq!((pages(&app), surge(&app)), (0, 0.0), "it released the Surge");
+    }
+
+    #[test]
+    fn keys_open_memories_and_deepen_bonds() {
+        let mut game = late_game();
+        game.reverie = game.bond_cost(2);
+        let (memories, bond) = (game.memories as usize, game.heroes[2].bond);
+        assert!(memories > 1);
+        let mut app = keyboard(game);
+        press(&mut app, KeyCode::KeyM);
+        assert_eq!(pages(&app), memories);
+        press(&mut app, KeyCode::Digit3);
+        assert_eq!(app.world().resource::<Dream>().0.heroes[2].bond, bond, "a page is open");
+        press(&mut app, KeyCode::Escape);
+        assert_eq!(pages(&app), 0, "they close together");
+        press(&mut app, KeyCode::Digit3);
+        assert_eq!(app.world().resource::<Dream>().0.heroes[2].bond, bond + 1);
     }
 }
