@@ -9,10 +9,13 @@ use crate::{
 };
 use bevy::{
     input_focus::{FocusCause, InputFocus, InputFocusVisible},
-    picking::hover::Hovered,
+    picking::{
+        events::{PointerDrag, PointerDragEnd},
+        hover::Hovered,
+    },
     prelude::*,
     ui::{InteractionDisabled, Pressed},
-    ui_widgets::{Activate, Button},
+    ui_widgets::{Activate, Button, ScrollArea, ScrollIntoView},
 };
 use std::collections::VecDeque;
 
@@ -28,26 +31,96 @@ const HEALTH: Color = Color::srgb(0.47, 0.80, 0.62);
 const GAUGE: Color = Color::srgb(0.55, 0.66, 0.95);
 
 pub fn plugin(app: &mut App) {
-    app.add_systems(PostStartup, build).add_observer(activate).add_systems(
-        Update,
-        (
-            press_keys,
-            walk_buttons,
-            fit_window,
-            enable_buttons,
-            paint_buttons,
-            fill_bars,
-            write_labels,
-            show_worn,
-            show_wake,
-            follow_bag,
-            show_page,
-            size_text,
-            spawn_numbers,
-            float_numbers,
-        )
-            .chain(),
-    );
+    app.init_resource::<Layout>().init_resource::<Dragged>();
+    app.add_systems(PostStartup, build)
+        .add_observer(activate)
+        .add_observer(drag_page)
+        .add_observer(end_drag)
+        .add_systems(
+            Update,
+            (
+                press_keys,
+                walk_buttons,
+                fit_window,
+                enable_buttons,
+                paint_buttons,
+                fill_bars,
+                write_labels,
+                show_worn,
+                show_wake,
+                follow_bag,
+                show_page,
+                arrange,
+                size_text,
+                spawn_numbers,
+                float_numbers,
+            )
+                .chain(),
+        );
+}
+
+/// Where things go, by the shape of the window.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub enum Shape {
+    /// A computer: one row of cards with the Surge beside them.
+    #[default]
+    Wide,
+    /// A phone on its side, or a small window: the Surge goes below the cards.
+    Short,
+    /// A phone held upright: the cards stand two by two.
+    Upright,
+}
+
+/// The shape of the interface and its size, for the window as it is.
+#[derive(Resource, Clone, Copy, Debug, PartialEq)]
+pub struct Layout {
+    pub shape: Shape,
+    /// Width of the window divided by its height.
+    pub aspect: f32,
+    scale: f32,
+}
+
+impl Default for Layout {
+    fn default() -> Self {
+        Self::of(1280.0, 720.0)
+    }
+}
+
+impl Layout {
+    fn of(width: f32, height: f32) -> Self {
+        let fit = |w: f32, h: f32| (width / w).min(height / h).max(0.1);
+        let wide = fit(1280.0, 720.0);
+        // Below this size text is too small to read, so there the cards get tighter.
+        let (shape, scale) = if height > width {
+            (Shape::Upright, fit(540.0, 900.0))
+        } else if wide < 0.7 {
+            (Shape::Short, fit(1000.0, 520.0))
+        } else {
+            (Shape::Wide, wide)
+        };
+        Self { shape, aspect: width / height.max(1.0), scale }
+    }
+
+    /// Fingers need larger buttons than a mouse.
+    fn button_height(self) -> f32 {
+        if self.shape == Shape::Wide { 34.0 } else { 48.0 }
+    }
+}
+
+/// A finger moved the page, so lifting it does not press the button below it.
+#[derive(Resource, Default)]
+struct Dragged(bool);
+
+/// The parts of the interface that move with its shape.
+#[derive(Component, Clone, Copy)]
+enum Part {
+    Top,
+    Counters,
+    Bottom,
+    Card,
+    Side,
+    /// Left out where there is little room: the button says the percentage as well.
+    SurgeBar,
 }
 
 #[derive(Component, Clone, Copy, Debug, PartialEq)]
@@ -336,13 +409,14 @@ struct FloatingNumber {
     age: f32,
 }
 
-/// Seconds a number floats, and how far it rises in that time.
+/// Seconds a number floats, and how far it rises in that time. Distances are those of
+/// the interface, like the text, however small the figures are.
 const NUMBER_SECS: f32 = 0.95;
-const NUMBER_RISE: f32 = 0.95;
+const NUMBER_RISE: f32 = 92.0;
 /// Seconds until a number has risen far enough for another to start below it.
 const NUMBER_CLEARS: f32 = 0.32;
 /// Places side by side above a figure, the favourite first.
-const NUMBER_PLACES: [f32; 3] = [0.0, -0.62, 0.62];
+const NUMBER_PLACES: [f32; 3] = [0.0, -60.0, 60.0];
 
 /// The first place whose last number is out of the way, or else the one that
 /// will be soonest. Takes the place and age of the numbers above one figure.
@@ -427,8 +501,10 @@ fn build(mut commands: Commands, portraits: Res<Portraits>) {
                 Node {
                     justify_content: JustifyContent::SpaceBetween,
                     align_items: AlignItems::Start,
+                    row_gap: px(6),
                     ..default()
                 },
+                Part::Top,
                 Pickable::IGNORE,
             ))
             .with_children(|top| {
@@ -439,17 +515,19 @@ fn build(mut commands: Commands, portraits: Res<Portraits>) {
                         (Label::Depth, text(19.0, MUTED), TextShadow::default()),
                     ],
                 ));
-                top.spawn(Node { column_gap: px(18), align_items: AlignItems::Center, ..default() })
-                    .with_children(|right| {
-                        right.spawn((Label::Reverie, text(21.0, LAMP), TextShadow::default()));
-                        right.spawn((Label::Lucidity, text(21.0, MOONLIGHT), TextShadow::default()));
-                        right.spawn(button(Action::Memories, auto(), 16.0, Label::Memories));
-                        right.spawn(button(Action::Settings, auto(), 16.0, Tr::new("settings")));
-                    });
+                let counters =
+                    Node { column_gap: px(18), row_gap: px(8), align_items: AlignItems::Center, ..default() };
+                top.spawn((Part::Counters, counters)).with_children(|right| {
+                    right.spawn((Label::Reverie, text(21.0, LAMP), TextShadow::default()));
+                    right.spawn((Label::Lucidity, text(21.0, MOONLIGHT), TextShadow::default()));
+                    right.spawn(button(Action::Memories, auto(), 16.0, Label::Memories));
+                    right.spawn(button(Action::Settings, auto(), 16.0, Tr::new("settings")));
+                });
             });
 
             root.spawn((
-                Node { column_gap: px(10), align_items: AlignItems::Stretch, ..default() },
+                Node { column_gap: px(10), row_gap: px(10), align_items: AlignItems::Stretch, ..default() },
+                Part::Bottom,
                 Pickable::IGNORE,
             ))
             .with_children(|bottom| {
@@ -458,8 +536,10 @@ fn build(mut commands: Commands, portraits: Res<Portraits>) {
                 }
                 bottom
                     .spawn((
+                        Part::Side,
                         Node {
                             width: px(212),
+                            column_gap: px(12),
                             padding: UiRect::all(px(12)),
                             border: UiRect::all(px(1)),
                             border_radius: BorderRadius::all(px(8)),
@@ -471,7 +551,7 @@ fn build(mut commands: Commands, portraits: Res<Portraits>) {
                     ))
                     .with_children(|side| {
                         side.spawn(button(Action::Surge, percent(100), 20.0, Label::Surge));
-                        side.spawn(bar(Bar::Surge, 6.0, LAMP));
+                        side.spawn((Part::SurgeBar, bar(Bar::Surge, 6.0, LAMP)));
                         side.spawn(button(Action::AskAwaken, percent(100), 16.0, Label::Awaken));
                         side.spawn((WakeButton, button(Action::AskWake, percent(100), 16.0, Label::Wake)));
                     });
@@ -482,6 +562,7 @@ fn build(mut commands: Commands, portraits: Res<Portraits>) {
 fn hero_card(parent: &mut ChildSpawnerCommands, hero: usize, portrait: Handle<Image>) {
     parent
         .spawn((
+            Part::Card,
             Node {
                 flex_grow: 1.0,
                 flex_basis: px(0),
@@ -508,7 +589,8 @@ fn hero_card(parent: &mut ChildSpawnerCommands, hero: usize, portrait: Handle<Im
                     head.spawn(Node { flex_direction: FlexDirection::Column, ..default() }).with_children(
                         |names| {
                             names.spawn((Tr::new(format!("hero-{hero}")), text(21.0, MOONLIGHT)));
-                            names.spawn(Node { column_gap: px(10), ..default() }).with_children(|row| {
+                            let ranks = Node { column_gap: px(10), flex_wrap: FlexWrap::Wrap, ..default() };
+                            names.spawn(ranks).with_children(|row| {
                                 row.spawn((Label::Level(hero), text(15.0, MUTED)));
                                 row.spawn((Label::BondRank(hero), text(15.0, MUTED)));
                             });
@@ -532,8 +614,10 @@ fn hero_card(parent: &mut ChildSpawnerCommands, hero: usize, portrait: Handle<Im
         });
 }
 
-fn activate(activated: On<Activate>, actions: Query<&Action>, mut commands: Commands) {
-    if let Ok(&action) = actions.get(activated.entity) {
+fn activate(activated: On<Activate>, actions: Query<&Action>, dragged: Res<Dragged>, mut commands: Commands) {
+    if !dragged.0
+        && let Ok(&action) = actions.get(activated.entity)
+    {
         commands.run_system_cached_with(perform, action);
     }
 }
@@ -674,6 +758,7 @@ fn walk_buttons(
     buttons: Query<Has<InteractionDisabled>, With<Button>>,
     mut focus: ResMut<InputFocus>,
     mut visible: ResMut<InputFocusVisible>,
+    mut commands: Commands,
 ) {
     // Alt+Tab leaves the game and is not meant for it.
     if !keys.just_pressed(KeyCode::Tab) || keys.any_pressed([KeyCode::AltLeft, KeyCode::AltRight]) {
@@ -696,14 +781,77 @@ fn walk_buttons(
     };
     focus.set(reachable[next], FocusCause::Navigated);
     visible.0 = true;
+    commands.trigger(ScrollIntoView { entity: reachable[next] });
 }
 
-/// The layout is made for 1280 x 720 and scales with the window.
-fn fit_window(window: Single<&Window, Changed<Window>>, mut scale: ResMut<UiScale>) {
-    let fitted = (window.width() / 1280.0).min(window.height() / 720.0).max(0.1);
-    if scale.0 != fitted {
-        scale.0 = fitted;
+fn fit_window(
+    window: Single<&Window, Changed<Window>>,
+    mut layout: ResMut<Layout>,
+    mut scale: ResMut<UiScale>,
+) {
+    let fitted = Layout::of(window.width(), window.height());
+    layout.set_if_neq(fitted);
+    if scale.0 != fitted.scale {
+        scale.0 = fitted.scale;
     }
+}
+
+/// Moves the parts to where the shape wants them, and makes buttons as high as it asks.
+fn arrange(
+    layout: Res<Layout>,
+    mut nodes: Query<(Option<Ref<Part>>, Option<Ref<Button>>, &mut Node), Or<(With<Part>, With<Button>)>>,
+) {
+    let wide = layout.shape == Shape::Wide;
+    let wrap = if wide { FlexWrap::NoWrap } else { FlexWrap::Wrap };
+    for (part, button, mut node) in &mut nodes {
+        let new = part.as_ref().is_some_and(Ref::is_added) || button.as_ref().is_some_and(Ref::is_added);
+        if !new && !layout.is_changed() {
+            continue;
+        }
+        if button.is_some() {
+            node.min_height = px(layout.button_height());
+        }
+        match part.as_deref() {
+            Some(Part::Top) => {
+                node.flex_direction =
+                    if layout.shape == Shape::Upright { FlexDirection::Column } else { FlexDirection::Row };
+            }
+            Some(Part::Counters | Part::Bottom) => node.flex_wrap = wrap,
+            Some(Part::Card) => {
+                node.flex_basis = match layout.shape {
+                    Shape::Wide => px(0),
+                    Shape::Short => percent(20),
+                    Shape::Upright => percent(45),
+                };
+            }
+            Some(Part::Side) => {
+                node.width = if wide { px(212) } else { percent(100) };
+                node.flex_direction = if wide { FlexDirection::Column } else { FlexDirection::Row };
+            }
+            Some(Part::SurgeBar) => node.display = if wide { Display::Flex } else { Display::None },
+            None => {}
+        }
+    }
+}
+
+/// Moves a page that is longer than the window with the finger.
+fn drag_page(
+    drag: On<PointerDrag>,
+    scale: Res<UiScale>,
+    mut pages: Query<(&ComputedNode, &mut ScrollPosition), With<ScrollArea>>,
+    mut dragged: ResMut<Dragged>,
+) {
+    let Ok((node, mut at)) = pages.get_mut(drag.entity) else { return };
+    let room = (node.content_size().y - node.size().y) * node.inverse_scale_factor();
+    let to = (at.y - drag.delta.y / scale.0).clamp(0.0, room.max(0.0));
+    if at.y != to {
+        at.y = to;
+        dragged.0 |= drag.distance.length() > 8.0;
+    }
+}
+
+fn end_drag(_: On<PointerDragEnd>, mut dragged: ResMut<Dragged>) {
+    dragged.0 = false;
 }
 
 fn enable_buttons(
@@ -924,12 +1072,17 @@ fn show_page(
     actions: Query<&Action>,
     mut focus: ResMut<InputFocus>,
     visible: Res<InputFocusVisible>,
+    layout: Res<Layout>,
+    scrolled: Query<&ScrollPosition, With<ScrollArea>>,
     // The button the keyboard was on when the first page opened.
     mut before: Local<Option<Entity>>,
+    mut drawn: Local<Shape>,
 ) {
-    if !pages.is_changed() {
+    if !pages.is_changed() && *drawn == layout.shape {
         return;
     }
+    *drawn = layout.shape;
+    let upright = layout.shape == Shape::Upright;
     if roots.is_empty() {
         *before = focus.get();
     }
@@ -973,55 +1126,84 @@ fn show_page(
                 .spawn((
                     Node {
                         width: px(if page.wearer.is_some() || !page.choices.is_empty() { 760 } else { 620 }),
-                        padding: UiRect::axes(px(34), px(28)),
+                        max_width: percent(94),
+                        max_height: percent(96),
+                        padding: UiRect::axes(px(if upright { 22 } else { 34 }), px(28)),
                         border: UiRect::all(px(1)),
                         border_radius: BorderRadius::all(px(10)),
                         flex_direction: FlexDirection::Column,
-                        row_gap: px(14),
                         ..default()
                     },
                     BackgroundColor(Color::srgb(0.05, 0.05, 0.11)),
                     BorderColor::all(LINE),
                 ))
-                .with_children(|panel| {
-                    panel.spawn((page.title.clone(), text(30.0, LAMP)));
-                    for line in &page.lines {
-                        panel.spawn((line.clone(), text(20.0, MOONLIGHT)));
-                    }
-                    // Two to a row, so that they fit however large the text is.
-                    for pair in page.choices.chunks(2) {
-                        panel.spawn(Node { column_gap: px(10), ..default() }).with_children(|row| {
-                            for &of in pair {
-                                let one = button(Action::Change(of), percent(50), 16.0, Label::Choice(of));
-                                reach(Action::Change(of), row.spawn(one).id());
-                            }
-                        });
-                    }
-                    if let Some(hero) = page.wearer {
-                        if let Some(worn) = &dream.0.worn[hero] {
-                            panel.spawn((Tr::new("keepsakes-worn"), text(16.0, MUTED)));
-                            let take_off = Action::TakeOff(hero);
-                            let row = button(take_off, percent(100), 16.0, keepsake(worn));
-                            reach(take_off, panel.spawn(row).id());
+                .with_children(|frame| {
+                    // All but the last row scrolls when the window is too low for it.
+                    let body = Node {
+                        flex_direction: FlexDirection::Column,
+                        row_gap: px(14),
+                        min_height: px(0),
+                        // Room for the ring around a button.
+                        padding: UiRect::all(px(4)),
+                        margin: UiRect::horizontal(px(-4)),
+                        overflow: Overflow::scroll_y(),
+                        ..default()
+                    };
+                    // A page of keepsakes drawn again stays where the player had moved it.
+                    let at = scrolled.iter().next().filter(|_| page.wearer.is_some());
+                    frame.spawn((ScrollArea, at.cloned().unwrap_or_default(), body)).with_children(|panel| {
+                        panel.spawn((page.title.clone(), text(30.0, LAMP)));
+                        for line in &page.lines {
+                            panel.spawn((line.clone(), text(20.0, MOONLIGHT)));
                         }
-                        let count = Tr::new("keepsakes-bag").count("count", dream.0.bag.len() as u64);
-                        panel.spawn((count.count("most", BAG as u64), text(16.0, MUTED)));
-                        for found in &dream.0.bag {
-                            panel.spawn(Node { column_gap: px(8), ..default() }).with_children(|row| {
-                                let wear = Action::Wear(hero, *found);
-                                reach(
-                                    wear,
-                                    row.spawn(button(wear, percent(100), 16.0, keepsake(found))).id(),
-                                );
-                                let let_go = Action::LetGo(*found);
-                                let price = Tr::new("keepsake-let-go").amount("amount", found.worth());
-                                reach(let_go, row.spawn(button(let_go, px(300), 16.0, price)).id());
+                        // Two to a row, so that they fit however large the text is.
+                        for pair in page.choices.chunks(if upright { 1 } else { 2 }) {
+                            panel.spawn(Node { column_gap: px(10), ..default() }).with_children(|row| {
+                                for &of in pair {
+                                    let one = button(
+                                        Action::Change(of),
+                                        percent(if upright { 100 } else { 50 }),
+                                        16.0,
+                                        Label::Choice(of),
+                                    );
+                                    reach(Action::Change(of), row.spawn(one).id());
+                                }
                             });
                         }
-                    }
-                    panel
+                        if let Some(hero) = page.wearer {
+                            if let Some(worn) = &dream.0.worn[hero] {
+                                panel.spawn((Tr::new("keepsakes-worn"), text(16.0, MUTED)));
+                                let take_off = Action::TakeOff(hero);
+                                let row = button(take_off, percent(100), 16.0, keepsake(worn));
+                                reach(take_off, panel.spawn(row).id());
+                            }
+                            let count = Tr::new("keepsakes-bag").count("count", dream.0.bag.len() as u64);
+                            panel.spawn((count.count("most", BAG as u64), text(16.0, MUTED)));
+                            for found in &dream.0.bag {
+                                let both = Node {
+                                    column_gap: px(8),
+                                    row_gap: px(6),
+                                    flex_wrap: if upright { FlexWrap::Wrap } else { FlexWrap::NoWrap },
+                                    justify_content: JustifyContent::End,
+                                    ..default()
+                                };
+                                panel.spawn(both).with_children(|row| {
+                                    let wear = Action::Wear(hero, *found);
+                                    reach(
+                                        wear,
+                                        row.spawn(button(wear, percent(100), 16.0, keepsake(found))).id(),
+                                    );
+                                    let let_go = Action::LetGo(*found);
+                                    let price = Tr::new("keepsake-let-go").amount("amount", found.worth());
+                                    reach(let_go, row.spawn(button(let_go, px(300), 16.0, price)).id());
+                                });
+                            }
+                        }
+                    });
+                    frame
                         .spawn(Node {
-                            margin: UiRect::top(px(10)),
+                            flex_shrink: 0.0,
+                            margin: UiRect::top(px(24)),
                             column_gap: px(12),
                             justify_content: JustifyContent::End,
                             align_items: AlignItems::Center,
@@ -1074,12 +1256,7 @@ fn spawn_numbers(
         let place = free_place(floating.iter().filter(|f| f.0 == unit).map(|f| (f.1, f.2)));
         floating.push((unit, place, 0.0));
         commands.spawn((
-            FloatingNumber {
-                above: unit,
-                place,
-                from: actor.crown() + Vec3::X * NUMBER_PLACES[place],
-                age: 0.0,
-            },
+            FloatingNumber { above: unit, place, from: actor.crown(), age: 0.0 },
             Text::new(short_number(amount.ceil(), locale.language())),
             text(size, colour),
             TextShadow::default(),
@@ -1106,9 +1283,9 @@ fn float_numbers(
         }
         // At a steady pace, so that numbers in one place keep their distance.
         let rise = number.age / NUMBER_SECS * NUMBER_RISE;
-        let Ok(at) = camera.world_to_viewport(view, number.from + Vec3::Y * rise) else { continue };
-        node.left = px(at.x / scale.0 - 14.0);
-        node.top = px(at.y / scale.0 - 30.0);
+        let Ok(at) = camera.world_to_viewport(view, number.from) else { continue };
+        node.left = px(at.x / scale.0 + NUMBER_PLACES[number.place] - 14.0);
+        node.top = px(at.y / scale.0 - rise - 30.0);
         colour.0.set_alpha(((NUMBER_SECS - number.age) / 0.35).min(1.0));
         *visibility = Visibility::Inherited;
     }
@@ -1182,6 +1359,42 @@ mod tests {
     }
 
     #[test]
+    fn small_windows_stay_readable() {
+        let shapes = [
+            (1280.0, 720.0, Shape::Wide),
+            (1920.0, 1080.0, Shape::Wide),
+            (800.0, 450.0, Shape::Short),
+            (844.0, 390.0, Shape::Short),
+            (667.0, 375.0, Shape::Short),
+            (390.0, 844.0, Shape::Upright),
+            (360.0, 640.0, Shape::Upright),
+            (768.0, 1024.0, Shape::Upright),
+        ];
+        for (width, height, shape) in shapes {
+            let layout = Layout::of(width, height);
+            assert_eq!(layout.shape, shape, "{width} x {height}");
+            // The smallest text in the interface is 15 high.
+            assert!(15.0 * layout.scale > 9.99, "{width} x {height}: {layout:?}");
+            assert!(shape == Shape::Wide || layout.button_height() * layout.scale > 31.99);
+        }
+        assert_eq!(Layout::of(1280.0, 720.0).scale, 1.0);
+    }
+
+    #[test]
+    fn a_button_lifted_after_scrolling_is_not_pressed() {
+        let mut app = keyboard(late_game());
+        app.world_mut().resource_mut::<Dragged>().0 = true;
+        let entity = app.world_mut().spawn(Action::Settings).id();
+        app.world_mut().trigger(Activate { entity });
+        app.update();
+        assert_eq!(pages(&app), 0);
+        app.world_mut().resource_mut::<Dragged>().0 = false;
+        app.world_mut().trigger(Activate { entity });
+        app.update();
+        assert_eq!(pages(&app), 1);
+    }
+
+    #[test]
     fn numbers_above_one_figure_keep_apart() {
         const FRAME: f32 = 1.0 / 60.0;
         let mut game = Game::new(1);
@@ -1227,6 +1440,7 @@ mod tests {
             .insert_resource(Locale::new(Language::English))
             .init_resource::<Settings>()
             .init_resource::<Pages>()
+            .init_resource::<Dragged>()
             .add_message::<Happened>()
             .add_observer(activate);
         app.world_mut().resource_mut::<Pages>().push(Page::memory(0));
@@ -1260,10 +1474,15 @@ mod tests {
         .insert_resource(Portraits(std::array::from_fn(|_| Handle::default())))
         .init_resource::<Settings>()
         .init_resource::<Pages>()
+        .init_resource::<Layout>()
+        .init_resource::<Dragged>()
         .add_message::<Happened>()
         .add_observer(activate)
         .add_systems(Startup, build)
-        .add_systems(Update, (press_keys, walk_buttons, enable_buttons, follow_bag, show_page).chain());
+        .add_systems(
+            Update,
+            (press_keys, walk_buttons, enable_buttons, follow_bag, show_page, arrange).chain(),
+        );
         app.world_mut().spawn((Window::default(), bevy::window::PrimaryWindow));
         app.update();
         app

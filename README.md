@@ -28,7 +28,7 @@ away. Every tenth depth a Nightmare guards one of the memories you lost.
 ## Play
 
 **[Play in the browser](https://edwardlee23.github.io/eternal-sleep/)**: about 15 MB to
-download, and it needs WebGL 2. The save stays in that browser. The surroundings
+download, and it needs WebGL 2. Phones will do, held either way. The save stays in that browser. The surroundings
 are not blurred there as they are in the programs below.
 
 ### Programs
