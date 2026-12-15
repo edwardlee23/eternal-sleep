@@ -277,6 +277,7 @@ impl Game {
                     && share(f.gauge)
             })
             && self.heroes.iter().all(|h| h.level >= 1 && fair(h.xp) && fair(h.hp) && share(h.gauge))
+            && (0..HEROES).all(|h| fair(self.max_hp(h)) && fair(self.attack(h)))
     }
 
     pub fn stratum(&self) -> u32 {
@@ -1010,7 +1011,7 @@ mod tests {
             fighting.advance(TICK, &mut Vec::new());
         }
         assert!(fighting.is_sound());
-        let breaks: [(&str, fn(&mut Game)); 14] = [
+        let breaks: [(&str, fn(&mut Game)); 15] = [
             ("endless sinking", |g| g.phase = Phase::Sinking(1e300)),
             ("endless fall", |g| g.phase = Phase::Fallen(1e300)),
             ("negative timer", |g| g.phase = Phase::Sinking(-1.0)),
@@ -1021,6 +1022,7 @@ mod tests {
             ("foe that never acts", |g| g.foes[0].speed = 0.0),
             ("foe with endless turns", |g| g.foes[0].gauge = 1e300),
             ("hero with endless turns", |g| g.heroes[0].gauge = 1e300),
+            ("bond past all numbers", |g| g.heroes[0].bond = u32::MAX),
             ("ending without its memories", |g| g.ended = true),
             ("sleep without end", |g| g.slept = Some(f64::INFINITY)),
             ("unknown keepsake", |g| {
