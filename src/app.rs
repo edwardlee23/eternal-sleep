@@ -271,14 +271,14 @@ mod tests {
         }
         let memories = game.memories;
         assert!(memories > 0);
-        assert_eq!(pages.len(), 1 + memories as usize);
+        assert_eq!(pages.waiting(), 1 + memories as usize);
         let told = pages.unread_journal().unwrap();
         assert_eq!((told.secs, told.from_depth, told.to_depth), (12.0 * 3600.0, 1, game.depth));
         assert_eq!((told.victories, told.falls, told.memories), (game.victories, game.falls, memories));
         assert_eq!(told.reverie, game.reverie);
 
         // Once it has been read, the next gap gets a journal of its own.
-        while pages.len() > 0 {
+        while pages.waiting() > 0 {
             pages.turn();
         }
         come_back(&mut game, 3600.0, &mut pages);
@@ -289,6 +289,6 @@ mod tests {
     fn a_short_gap_is_not_worth_a_page() {
         let mut pages = Pages::default();
         come_back(&mut Game::new(1), AWAY_SECS - 1.0, &mut pages);
-        assert_eq!(pages.len(), 0);
+        assert_eq!(pages.waiting(), 0);
     }
 }

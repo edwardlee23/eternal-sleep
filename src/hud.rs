@@ -178,7 +178,7 @@ impl Pages {
 
 #[cfg(test)]
 impl Pages {
-    pub fn len(&self) -> usize {
+    pub fn waiting(&self) -> usize {
         self.0.len()
     }
 
