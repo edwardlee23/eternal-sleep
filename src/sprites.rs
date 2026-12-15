@@ -232,8 +232,10 @@ mod tests {
         for figure in [&VALOR, &REASON, &MERCY, &WHIMSY] {
             check(&figure.half, figure.palette);
         }
-        for half in &FOES {
-            check(half, &FOE_PALETTES[0]);
+        for palette in &FOE_PALETTES {
+            for half in &FOES {
+                check(half, palette);
+            }
         }
         assert_eq!(FOES.len(), crate::sim::FOE_KINDS as usize + 1);
         for index in 0..crate::sim::HEROES {
