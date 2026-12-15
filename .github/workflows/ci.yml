@@ -42,9 +42,15 @@ jobs:
           path: |
             ~/.cargo/registry/cache
             ~/.cargo/registry/index
+            ~/.cargo/bin/cargo-about
             target
           key: cargo-${{ hashFiles('rust-version.txt', 'Cargo.lock', 'Cargo.toml') }}
       - run: cargo fmt --check
+      # A library under a licence that about.toml does not accept stops here.
+      - name: Check the licences of the libraries
+        run: |
+          command -v cargo-about || cargo install cargo-about --locked --version 0.9.3 --features cli
+          cargo about generate --locked --fail about.hbs -o THIRD-PARTY.html
       # Nothing is rendered here, so Bevy is not optimised: that compiles much faster.
       - run: cargo clippy --locked --all-targets --config 'profile.dev.package."*".opt-level=0' -- -D warnings
       - run: cargo clippy --locked --target wasm32-unknown-unknown --config 'profile.dev.package."*".opt-level=0' -- -D warnings

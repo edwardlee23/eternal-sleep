@@ -29,3 +29,4 @@ rustc-ice-*.txt
 /.playwright-mcp/
 .env
 .dev.vars
+THIRD-PARTY.html

@@ -82,4 +82,6 @@ Commands, rules and how to add a language are in [AGENTS.md](AGENTS.md).
 
 The code, art and text are under the [MIT License](LICENSE). The font, a subset
 of [LXGW WenKai TC](https://github.com/lxgw/LxgwWenkaiTC), is under the
-[SIL Open Font License](assets/fonts/OFL.txt).
+[SIL Open Font License](assets/fonts/OFL.txt). The libraries inside and their
+licences are in `THIRD-PARTY.html`, in each archive and
+[with the web version](https://edwardlee23.github.io/eternal-sleep/THIRD-PARTY.html).

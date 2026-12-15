@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Eternal Sleep: licences of the libraries</title>
+    <style>
+      body { max-width: 46rem; margin: 2rem auto; padding: 0 1rem; font: 16px/1.5 system-ui, sans-serif; }
+      pre { white-space: pre-wrap; padding: 1rem; background: #eee; color: #222; }
+    </style>
+  </head>
+  <body>
+    <h1>Licences of the libraries</h1>
+    <p>
+      Eternal Sleep is under the MIT License, in the file LICENSE, and its font under the SIL Open Font License,
+      in OFL.txt. The programs and the web version also contain the Rust standard library, by the Rust Project
+      contributors, under the MIT License or the Apache License 2.0, and the libraries below. Their source is at
+      the addresses given.
+    </p>
+    <ul>
+{{#each overview}}
+      <li><a href="#{{id}}">{{name}}</a>: {{count}}</li>
+{{/each}}
+    </ul>
+{{#each licenses}}
+    <h2{{#if first_of_kind}} id="{{id}}"{{/if}}>{{name}}</h2>
+    <ul>
+{{#each used_by}}
+      <li><a href="{{#if crate.repository}}{{crate.repository}}{{else}}https://crates.io/crates/{{crate.name}}{{/if}}">{{crate.name}} {{crate.version}}</a></li>
+{{/each}}
+    </ul>
+    <pre>{{text}}</pre>
+{{/each}}
+  </body>
+</html>

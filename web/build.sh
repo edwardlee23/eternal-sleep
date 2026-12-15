@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Builds the web version into dist/. It needs the Rust target wasm32-unknown-unknown,
-# wasm-bindgen in the version Cargo.lock names, and wasm-opt from binaryen.
+# wasm-bindgen in the version Cargo.lock names, wasm-opt from binaryen, and cargo-about.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -20,4 +20,5 @@ wasm-opt -Os --strip-debug --strip-producers --enable-bulk-memory --enable-nontr
 size=$(wc -c < "dist/${name}_bg.wasm" | tr -d ' ')
 sed -e "s/{{NAME}}/$name/" -e "s/{{SIZE}}/$size/" web/index.html > dist/index.html
 cp assets/icon.ico LICENSE assets/fonts/OFL.txt dist
+cargo about generate --locked --fail about.hbs -o dist/THIRD-PARTY.html
 echo "dist: $size bytes of program, $(gzip -c "dist/${name}_bg.wasm" | wc -c | tr -d ' ') compressed"
