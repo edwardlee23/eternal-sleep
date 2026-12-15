@@ -2,7 +2,7 @@
 
 use crate::{
     app::{Dream, Happened},
-    hud::Pages,
+    hud::{Layout, Pages, Shape},
     settings::Settings,
     sim::{Event, HEROES, KEEPSAKE_KINDS, Phase, STRATA, Unit},
     sprites,
@@ -20,13 +20,14 @@ use bevy::{
 
 const CAMERA: Vec3 = Vec3::new(0.0, 4.2, 11.5);
 const LOOK_AT: Vec3 = Vec3::new(0.0, 0.75, 0.0);
+const FIELD_OF_VIEW: f32 = 38.0 * std::f32::consts::PI / 180.0;
 const DRIFT_TOP: f32 = 9.0;
 const DRIFT_BOTTOM: f32 = -7.0;
 
 pub fn plugin(app: &mut App) {
     app.init_resource::<Mood>().add_systems(Startup, (load_art, build).chain()).add_systems(
         Update,
-        (change_mood, sync_foes, react, animate_actors, show_health, drift, fly_sparks).chain(),
+        (frame_scene, change_mood, sync_foes, react, animate_actors, show_health, drift, fly_sparks).chain(),
     );
 }
 
@@ -251,7 +252,7 @@ fn build(
 ) {
     commands.spawn((
         Camera3d::default(),
-        Projection::from(PerspectiveProjection { fov: 38f32.to_radians(), ..default() }),
+        Projection::from(PerspectiveProjection { fov: FIELD_OF_VIEW, ..default() }),
         Transform::from_translation(CAMERA).looking_at(LOOK_AT, Vec3::Y),
         Tonemapping::TonyMcMapface,
         Bloom::NATURAL,
@@ -337,6 +338,37 @@ fn build(
         let image = portraits.0[hero].clone();
         figure(&mut commands, &art, &mut materials, image, Unit::Hero(hero), Vec3::new(x, 0.0, z), 1.7);
     }
+}
+
+/// How far the camera steps back so that everyone fits into a narrow window, and how
+/// far it looks below them so that they stand clear of the cards, in their heights.
+fn framing(layout: Layout) -> (f32, f32) {
+    const NEEDED_ASPECT: f32 = 1.5;
+    let back = (NEEDED_ASPECT / layout.aspect).max(1.0);
+    let below = match layout.shape {
+        Shape::Wide => 0.0,
+        Shape::Short => 0.18,
+        Shape::Upright => 0.17,
+    };
+    (back, below)
+}
+
+fn frame_scene(
+    layout: Res<Layout>,
+    mut camera: Single<(&mut Transform, &mut DistanceFog, &mut DepthOfField), With<Camera3d>>,
+) {
+    if !layout.is_changed() {
+        return;
+    }
+    let (back, below) = framing(*layout);
+    let away = (CAMERA - LOOK_AT) * back;
+    let seen = 2.0 * away.length() * ops::tan(FIELD_OF_VIEW / 2.0);
+    let (place, fog, focus) = &mut *camera;
+    **place = Transform::from_translation(LOOK_AT + away).looking_at(LOOK_AT, Vec3::Y);
+    place.translation.y -= below * seen;
+    let further = away.length() - (CAMERA - LOOK_AT).length();
+    fog.falloff = FogFalloff::Linear { start: 12.0 + further, end: 30.0 + further };
+    focus.focal_distance = CAMERA.distance(Vec3::new(0.0, 0.8, 0.4)) + further;
 }
 
 fn change_mood(

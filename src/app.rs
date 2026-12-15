@@ -86,7 +86,12 @@ pub fn run() -> AppExit {
         primary_window: Some(Window {
             title: locale.text(&Tr::new("game-title")),
             resolution: (1280, 720).into(),
-            resize_constraints: WindowResizeConstraints { min_width: 800.0, min_height: 450.0, ..default() },
+            // A browser's page is as large as it is; the canvas must not be larger.
+            resize_constraints: if cfg!(target_arch = "wasm32") {
+                WindowResizeConstraints { min_width: 1.0, min_height: 1.0, ..default() }
+            } else {
+                WindowResizeConstraints { min_width: 800.0, min_height: 450.0, ..default() }
+            },
             visible: shot.is_none(),
             mode: window_mode(&settings),
             // In a browser: the canvas in web/index.html, as large as the page.

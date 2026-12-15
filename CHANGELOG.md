@@ -5,6 +5,8 @@ its release.
 
 ## Unreleased
 
+- The web version fits phones, upright and on their side, and small windows have
+  larger text and buttons.
 - The party deepens its bonds by itself, so it also gets stronger while you are
   away. B, or the settings, leaves that to you.
 
