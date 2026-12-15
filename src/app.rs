@@ -250,6 +250,8 @@ fn take_over(
             }
         }
         dream.0 = save.game.clone();
+        // What is still to be read is about the dream that was here.
+        *pages = Pages::default();
         come_back(&mut dream.0, file.last_seen - save.saved_at, &mut pages);
         // The next frame writes it.
         let whole = file.timer.duration();
@@ -391,11 +393,14 @@ mod tests {
         let (mut ours, mut theirs) = (Game::new(1), Game::new(2));
         ours.fast_forward(600.0);
         theirs.fast_forward(7200.0);
+        let mut pages = Pages::default();
+        come_back(&mut ours, 600.0, &mut pages);
+        assert_eq!(pages.waiting(), 1);
         let mut app = App::new();
         app.insert_resource(Dream(ours.clone()))
             .insert_resource(Locale::new(Language::English))
             .init_resource::<Settings>()
-            .init_resource::<Pages>()
+            .insert_resource(pages)
             .insert_resource(SaveFile {
                 file: Some((path, lock)),
                 failing: false,
