@@ -9,8 +9,8 @@ repository = "https://github.com/edwardlee23/eternal-sleep"
 publish = false
 
 [dependencies]
-# No audio yet, so the "audio" part of Bevy's defaults stays off.
-bevy = { version = "0.20.1", default-features = false, features = ["3d", "ui"] }
+# The game makes its own sound as WAV, so Bevy's other audio formats stay off.
+bevy = { version = "0.20.1", default-features = false, features = ["3d", "ui", "bevy_audio", "wav"] }
 dirs = "7"
 fluent-bundle = "0.16"
 serde = { version = "1", features = ["derive"] }

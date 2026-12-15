@@ -31,7 +31,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install --no-install-recommends -y \
-            pkg-config libx11-dev libudev-dev libwayland-dev libxkbcommon-dev libxkbcommon-x11-0
+            pkg-config libasound2-dev libx11-dev libudev-dev libwayland-dev libxkbcommon-dev libxkbcommon-x11-0
       - name: Install Rust
         run: |
           rustup toolchain install stable --profile minimal --component clippy,rustfmt

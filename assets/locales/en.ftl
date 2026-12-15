@@ -34,6 +34,14 @@ page-count = { $at } / { $total }
 settings = Settings
 settings-keys = Tab and Enter reach every button. 1 to 4 deepen a bond, Space releases the Surge, M opens the memories, O these settings, L changes the language, F11 fills the screen.
 setting-language = Language · { $value }
+setting-music = Music · { $percent ->
+        [0] off
+       *[other] { $percent }%
+    }
+setting-effects = Effects · { $percent ->
+        [0] off
+       *[other] { $percent }%
+    }
 setting-text-size = Text size · { $percent }%
 setting-motion = Motion · { $value }
 motion-full = full

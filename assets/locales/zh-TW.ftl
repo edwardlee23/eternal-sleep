@@ -34,6 +34,14 @@ page-count = { $at } / { $total }
 settings = 設定
 settings-keys = Tab 與 Enter 可以操作每個按鈕。1 到 4 加深羈絆，空白鍵釋放夢湧，M 翻閱記憶，O 開啟設定，L 切換語言，F11 切換全螢幕。
 setting-language = 語言 · { $value }
+setting-music = 音樂 · { $percent ->
+        [0] 關閉
+       *[other] { $percent }%
+    }
+setting-effects = 音效 · { $percent ->
+        [0] 關閉
+       *[other] { $percent }%
+    }
 setting-text-size = 文字大小 · { $percent }%
 setting-motion = 動態效果 · { $value }
 motion-full = 完整

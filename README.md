@@ -17,6 +17,8 @@ away. Every tenth depth a Nightmare guards one of the memories you lost.
 - **Your part**: spend Reverie on the party's bonds, and release the Surge when
   it is full.
 - **Awaken** once depth 20 is cleared to start over with Lucidity, a permanent bonus.
+- **Sound**: effects and a music box, made by the game itself. The tune is missing
+  its last bar, as long as a memory is. It is silent behind other windows.
 - **Languages**: English and Traditional Chinese (繁體中文), switched in the
   settings.
 
@@ -38,7 +40,7 @@ cargo run --release
 | Tab, Shift+Tab | Go from button to button; Enter or Space presses one |
 | Esc | Close a page, or let go of a button |
 | M | Memories |
-| O | Settings: language, text size, calm motion, full screen |
+| O | Settings: language, volumes, text size, calm motion, full screen |
 | L | Change language |
 | F11 | Full screen |
 
