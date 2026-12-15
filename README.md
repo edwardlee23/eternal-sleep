@@ -17,7 +17,8 @@ away. Every tenth depth a Nightmare guards one of the memories you lost.
 - **Your part**: spend Reverie on the party's bonds, and release the Surge when
   it is full.
 - **Awaken** once depth 20 is cleared to start over with Lucidity, a permanent bonus.
-- **Languages**: English and Traditional Chinese (繁體中文), switched in the game.
+- **Languages**: English and Traditional Chinese (繁體中文), switched in the
+  settings.
 
 ## Play
 
@@ -33,8 +34,13 @@ cargo run --release
 | Key | Action |
 |---|---|
 | Space | Release the Surge, or turn a page |
-| Esc | Close a page |
+| 1 to 4 | Deepen a bond |
+| Tab, Shift+Tab | Go from button to button; Enter or Space presses one |
+| Esc | Close a page, or let go of a button |
+| M | Memories |
+| O | Settings: language, text size, calm motion, full screen |
 | L | Change language |
+| F11 | Full screen |
 
 The game saves every 15 seconds and when it closes, in `eternal-sleep/save.json`
 under your user data folder (`%APPDATA%` on Windows, `~/.local/share` on Linux,

@@ -4,6 +4,7 @@ use crate::{
     hud::{self, Notice, Page, Pages},
     i18n::{self, Language, Locale, Tr},
     save::{self, Loaded, Save},
+    settings::Settings,
     sim::{Event, Game},
     stage,
 };
@@ -13,6 +14,7 @@ use bevy::{
     prelude::*,
     render::view::screenshot::{Screenshot, ScreenshotCaptured, save_to_disk},
     time::Real,
+    window::WindowMode,
     winit::{UpdateMode, WinitSettings},
 };
 use std::{fs::File, path::PathBuf, time::Duration};
@@ -63,14 +65,14 @@ pub fn run() -> AppExit {
         Some((path, lock, saved)) => (Some((path, lock)), saved),
         None => (None, None),
     };
-    let (game, language) = match saved {
+    let (game, language, settings) = match saved {
         Some(mut save) => {
             come_back(&mut save.game, now - save.saved_at, &mut pages);
-            (save.game, save.language)
+            (save.game, save.language, save.settings)
         }
         None => {
             pages.push(Page::new("intro-title", [Tr::new("intro-text"), Tr::new("intro-hint")]));
-            (Game::new(now.to_bits()), Language::of_system())
+            (Game::new(now.to_bits()), Language::of_system(), Settings::default())
         }
     };
     let locale = Locale::new(language);
@@ -83,6 +85,7 @@ pub fn run() -> AppExit {
             resolution: (1280, 720).into(),
             resize_constraints: WindowResizeConstraints { min_width: 800.0, min_height: 450.0, ..default() },
             visible: shot.is_none(),
+            mode: window_mode(&settings),
             ..default()
         }),
         ..default()
@@ -108,6 +111,7 @@ pub fn run() -> AppExit {
 
     app.insert_resource(Dream(game))
         .insert_resource(locale)
+        .insert_resource(settings)
         .insert_resource(pages)
         .insert_resource(SaveFile {
             file,
@@ -118,7 +122,13 @@ pub fn run() -> AppExit {
         .add_message::<Happened>()
         .add_plugins((stage::plugin, hud::plugin))
         .add_systems(PreUpdate, pass_time)
-        .add_systems(Update, title_window.run_if(resource_changed::<Locale>))
+        .add_systems(
+            Update,
+            (
+                title_window.run_if(resource_changed::<Locale>),
+                fill_screen.run_if(resource_changed::<Settings>),
+            ),
+        )
         .add_systems(PostUpdate, i18n::translate.before(bevy::ui::UiSystems::Content))
         // In this set it runs after the system that turns a closed window into an exit.
         .add_systems(Last, keep_save.in_set(OnAppExitSystems))
@@ -208,6 +218,7 @@ fn keep_save(
     mut file: ResMut<SaveFile>,
     dream: Res<Dream>,
     locale: Res<Locale>,
+    settings: Res<Settings>,
     mut pages: ResMut<Pages>,
     mut exits: MessageReader<AppExit>,
 ) {
@@ -216,7 +227,7 @@ fn keep_save(
         return;
     }
     let Some((path, _)) = &file.file else { return };
-    let save = Save::new(dream.0.clone(), locale.language(), file.last_seen);
+    let save = Save::new(dream.0.clone(), locale.language(), settings.clone(), file.last_seen);
     let result = save::store(path, &save);
     if let Err(error) = &result {
         error!("cannot save to {}: {error}", path.display());
@@ -229,6 +240,21 @@ fn keep_save(
 
 fn title_window(locale: Res<Locale>, mut window: Single<&mut Window>) {
     window.title = locale.text(&Tr::new("game-title"));
+}
+
+fn window_mode(settings: &Settings) -> WindowMode {
+    if settings.fullscreen {
+        WindowMode::BorderlessFullscreen(MonitorSelection::Current)
+    } else {
+        WindowMode::Windowed
+    }
+}
+
+fn fill_screen(settings: Res<Settings>, mut window: Single<&mut Window>) {
+    let mode = window_mode(&settings);
+    if window.mode != mode {
+        window.mode = mode;
+    }
 }
 
 fn take_shot(time: Res<Time<Real>>, mut shot: ResMut<Shot>, mut commands: Commands) {

@@ -72,6 +72,7 @@ Environment variables for development:
 ## Layout
 
 - `src/sim.rs`: the rules. `src/save.rs`: the save file. `src/i18n.rs`: languages.
+  `src/settings.rs`: what the player can change.
 - `src/sprites.rs`: pixel art as text. `src/stage.rs`: the 3D scene.
 - `src/hud.rs`: the interface and story pages. `src/app.rs`: clock, window, wiring.
 - `assets/`: locales and the font, compiled into the program.

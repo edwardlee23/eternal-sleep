@@ -29,6 +29,18 @@ awaken-locked = 深度 { $depth } 後可甦醒
 memories = 記憶 { $found }/{ $total }
 continue = 繼續
 cancel = 再等等
+page-count = { $at } / { $total }
+
+settings = 設定
+settings-keys = Tab 與 Enter 可以操作每個按鈕。1 到 4 加深羈絆，空白鍵釋放夢湧，M 翻閱記憶，O 開啟設定，L 切換語言，F11 切換全螢幕。
+setting-language = 語言 · { $value }
+setting-text-size = 文字大小 · { $percent }%
+setting-motion = 動態效果 · { $value }
+motion-full = 完整
+motion-calm = 平靜
+setting-screen = 畫面 · { $value }
+screen-window = 視窗
+screen-full = 全螢幕
 
 intro-title = 你睡著了
 intro-text = 你不記得自己是何時躺下的。黑暗中有四個人影在等你，每一個都有你的臉。「往下走，」最勇敢的那個說，「我們弄丟的東西，在更深的地方。」

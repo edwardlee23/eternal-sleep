@@ -212,7 +212,9 @@ mod tests {
         for source in sources {
             for call in ["Tr::new(\"", "Page::new(\"", "Self::new(\"", ".message(\""] {
                 for part in source.split(call).skip(1) {
-                    let literal = part.split('"').next().unwrap();
+                    // A message's first text is the argument it is for, the next one its id.
+                    let nth = if call == ".message(\"" { 2 } else { 0 };
+                    let literal = part.split('"').nth(nth).unwrap();
                     assert!(known.contains_key(literal), "{literal}");
                     seen += 1;
                 }
