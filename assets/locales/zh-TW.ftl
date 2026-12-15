@@ -1,0 +1,74 @@
+# 永眠：繁體中文（訊息 id 與變數須和 en.ftl 相同）
+
+game-title = 永眠
+language-name = 繁體中文
+
+hero-0 = 勇氣
+hero-1 = 理性
+hero-2 = 慈悲
+hero-3 = 奇想
+
+stratum-0 = 淺眠之灘
+stratum-1 = 沉沒圖書館
+stratum-2 = 發條果園
+stratum-3 = 紙之海
+stratum-4 = 寂靜
+
+depth = 深度 { $depth }
+depth-boss = 深度 { $depth } · 夢魘
+reverie = 幻想 { $amount }
+lucidity = 清明 { $amount }
+level = Lv { $level }
+hit-points = { $hp } / { $max }
+bond = 羈絆 · { $cost }
+bond-rank = 羈絆 { $rank }
+surge = 夢湧
+surge-charging = 夢湧 { $percent }%
+awaken = 甦醒 +{ $amount }
+awaken-locked = 深度 { $depth } 後可甦醒
+memories = 記憶 { $found }/{ $total }
+continue = 繼續
+cancel = 再等等
+
+intro-title = 你睡著了
+intro-text = 你不記得自己是何時躺下的。黑暗中有四個人影在等你，每一個都有你的臉。「往下走，」最勇敢的那個說，「我們弄丟的東西，在更深的地方。」
+intro-hint = 他們會自己戰鬥、自己下沉，你離開時也不會停。用幻想加深你與他們的羈絆，夢湧蓄滿時按下它。
+
+journal-title = 夢仍在繼續
+journal-time = 你離開了{ $hours ->
+        [0] {""}
+       *[other] {" "}{ $hours } 小時
+    } { $minutes } 分鐘。
+journal-depth = 從深度 { $from } 到深度 { $to }。
+journal-victories = 平息了 { $count } 群暗影。
+journal-falls = { $count ->
+        [0] 隊伍從未倒下。
+       *[other] 隊伍倒下 { $count } 次，又站了起來。
+    }
+journal-gains = 幻想 +{ $reverie } · 等級 +{ $levels }
+
+awaken-title = 睜開眼睛？
+awaken-text = 你會看見那個房間，只有一瞬間。接著睡意會把你帶回水面：深度、等級、羈絆與幻想都會消失。記憶會留下，並獲得 { $amount } 點清明。
+awaken-hint = 每一點清明，都讓隊伍的力量與收穫提高 10%。
+
+memory-found = 一段記憶回來了
+memory-0-title = 椅子
+memory-0-text = 床邊有一張椅子。有人在上面坐了太久，坐墊都留下了那個人的形狀。椅背上那件外套，你認得。
+memory-1-title = 雨
+memory-1-text = 雨打在擋風玻璃上。你正為了什麼事大笑。你好想記起那是什麼事，比想要任何東西都更想。
+memory-2-title = 那首歌
+memory-2-text = 有個聲音哼著同樣的四個小節，總是停在結尾之前。原來這段時間，你一直踩著那個節奏戰鬥。
+memory-3-title = 白光
+memory-3-text = 那不是月亮，是天花板上的燈，有好多人俯身探進光裡。「撐住，」他們說。而你卻往下沉了。
+memory-4-title = 四張臉
+memory-4-text = 握著方向盤的是勇氣。數著秒數的是理性。朝另一個座位伸出手的是慈悲。說了那個笑話的是奇想。他們全都是你。
+memory-5-title = 另一個座位
+memory-5-text = 他們打開車門時，那個座位是空的。她已經自己爬了出去，是她打電話求救的。她沒事。她沒事。
+memory-6-title = 日曆
+memory-6-text = 有人一邊劃掉日子，一邊念出聲來，好讓你知道。你聽見了那個數字，黑暗變得非常安靜。
+memory-7-title = 信
+memory-7-text = 她念給你聽：天氣、八卦、鄰居那隻糟糕的貓。每晚她都用同一句話結尾：「不急。但是我在。」
+memory-8-title = 門
+memory-8-text = 沉睡的最底層沒有怪物，只有一扇門，而抵著門的人是你自己。你害怕她不會原諒你。
+memory-9-title = 最後一小節
+memory-9-text = 又是那首歌，這一次它沒有停。你哼出了結尾，而在上方某處，一張椅子翻倒了。現在你隨時都能醒來。這場夢會為你留一盞燈。

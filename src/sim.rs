@@ -1,0 +1,736 @@
+//! The game rules, free of Bevy: battle, growth, sinking, awakening.
+//!
+//! Everything advances in fixed ticks, and time spent away runs through the same
+//! ticks as time spent watching, so the two can never drift apart.
+
+use serde::{Deserialize, Serialize};
+
+pub const TICK: f64 = 0.1;
+/// Time away beyond this is not simulated.
+pub const MAX_AWAY_SECS: f64 = 24.0 * 3600.0;
+pub const HEROES: usize = 4;
+pub const MAX_FOES: usize = 4;
+pub const MEMORIES: u32 = 10;
+pub const DEPTHS_PER_STRATUM: u32 = 10;
+pub const STRATA: u32 = 5;
+pub const FOE_KINDS: u32 = 5;
+/// Depth that must be cleared in this sleep before the dreamer can awaken.
+pub const AWAKEN_DEPTH: u32 = 20;
+
+const SINK_SECS: f64 = 1.6;
+const FALL_SECS: f64 = 3.0;
+const RETREAT_DEPTHS: u32 = 3;
+const REST_HEAL: f64 = 0.35;
+const LUCIDITY_BONUS: f64 = 0.10;
+
+pub const VALOR: usize = 0;
+pub const REASON: usize = 1;
+pub const MERCY: usize = 2;
+pub const WHIMSY: usize = 3;
+
+struct HeroBase {
+    hp: f64,
+    atk: f64,
+    /// Share of the action gauge filled per second.
+    speed: f64,
+    /// Every n-th action is the hero's art.
+    art_every: u32,
+    /// How strongly foes are drawn to this hero.
+    threat: u32,
+}
+
+const BASES: [HeroBase; HEROES] = [
+    HeroBase { hp: 130.0, atk: 10.0, speed: 0.50, art_every: 3, threat: 5 },
+    HeroBase { hp: 70.0, atk: 13.0, speed: 0.40, art_every: 3, threat: 1 },
+    HeroBase { hp: 80.0, atk: 7.0, speed: 0.45, art_every: 4, threat: 1 },
+    HeroBase { hp: 75.0, atk: 9.0, speed: 0.75, art_every: 4, threat: 2 },
+];
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Hero {
+    pub level: u32,
+    pub xp: f64,
+    pub bond: u32,
+    pub hp: f64,
+    pub gauge: f64,
+    pub actions: u32,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Foe {
+    pub kind: u32,
+    pub boss: bool,
+    pub hp: f64,
+    pub max_hp: f64,
+    pub atk: f64,
+    pub speed: f64,
+    pub gauge: f64,
+    pub actions: u32,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub enum Phase {
+    /// Between fights; the next one starts when the timer runs out.
+    Sinking(f64),
+    Fighting,
+    /// The whole party is down.
+    Fallen(f64),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Unit {
+    Hero(usize),
+    Foe(usize),
+}
+
+/// What happened, for whoever draws it.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Event {
+    Encounter,
+    Act { unit: Unit, art: bool },
+    Hurt { unit: Unit, amount: f64, crit: bool },
+    Healed { unit: Unit, amount: f64 },
+    Surge,
+    Victory,
+    PartyFell,
+    MemoryFound { index: u32 },
+}
+
+/// What the party did while nobody was watching.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Journal {
+    pub secs: f64,
+    pub from_depth: u32,
+    pub to_depth: u32,
+    pub victories: u64,
+    pub falls: u64,
+    pub levels: u32,
+    pub reverie: f64,
+    pub memories: u32,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Game {
+    rng: u64,
+    /// Time not yet turned into a whole tick.
+    carry: f64,
+    pub depth: u32,
+    /// Deepest depth cleared in this sleep.
+    pub cleared: u32,
+    pub best_depth: u32,
+    pub heroes: [Hero; HEROES],
+    pub foes: Vec<Foe>,
+    pub phase: Phase,
+    pub reverie: f64,
+    pub surge: f64,
+    pub lucidity: u64,
+    pub awakenings: u32,
+    /// Memories recovered, in order; kept through every awakening.
+    pub memories: u32,
+    pub victories: u64,
+    pub falls: u64,
+}
+
+impl Game {
+    pub fn new(seed: u64) -> Self {
+        let mut game = Self {
+            rng: seed | 1,
+            carry: 0.0,
+            depth: 1,
+            cleared: 0,
+            best_depth: 1,
+            heroes: std::array::from_fn(|_| Hero {
+                level: 1,
+                xp: 0.0,
+                bond: 0,
+                hp: 0.0,
+                gauge: 0.0,
+                actions: 0,
+            }),
+            foes: Vec::new(),
+            phase: Phase::Sinking(SINK_SECS),
+            reverie: 0.0,
+            surge: 0.0,
+            lucidity: 0,
+            awakenings: 0,
+            memories: 0,
+            victories: 0,
+            falls: 0,
+        };
+        game.restore(1.0);
+        game
+    }
+
+    /// False for a state the rules could never reach, as in a save edited by hand.
+    pub fn is_sound(&self) -> bool {
+        let fair = |v: f64| v.is_finite() && v >= 0.0;
+        self.rng != 0
+            && self.depth >= 1
+            && fair(self.carry)
+            && self.carry <= 1.0
+            && fair(self.reverie)
+            && fair(self.surge)
+            && self.memories <= MEMORIES
+            && self.foes.len() <= MAX_FOES
+            && (self.phase != Phase::Fighting || self.foes.iter().any(|f| f.hp > 0.0))
+            && self.foes.iter().all(|f| f.kind <= FOE_KINDS && fair(f.hp) && f.max_hp > 0.0)
+            && self.heroes.iter().all(|h| h.level >= 1 && fair(h.xp) && fair(h.hp) && fair(h.gauge))
+    }
+
+    pub fn stratum(&self) -> u32 {
+        (self.depth - 1) / DEPTHS_PER_STRATUM % STRATA
+    }
+
+    pub fn is_boss_depth(depth: u32) -> bool {
+        depth.is_multiple_of(DEPTHS_PER_STRATUM)
+    }
+
+    fn lucid(&self) -> f64 {
+        1.0 + LUCIDITY_BONUS * self.lucidity as f64
+    }
+
+    fn growth(&self, hero: usize) -> f64 {
+        let h = &self.heroes[hero];
+        (1.0 + 0.12 * f64::from(h.level - 1)) * 1.10f64.powf(f64::from(h.bond)) * self.lucid()
+    }
+
+    pub fn max_hp(&self, hero: usize) -> f64 {
+        BASES[hero].hp * self.growth(hero)
+    }
+
+    pub fn attack(&self, hero: usize) -> f64 {
+        BASES[hero].atk * self.growth(hero)
+    }
+
+    pub fn xp_to_next(&self, hero: usize) -> f64 {
+        40.0 * 1.20f64.powf(f64::from(self.heroes[hero].level - 1))
+    }
+
+    pub fn bond_cost(&self, hero: usize) -> f64 {
+        (30.0 * 1.35f64.powf(f64::from(self.heroes[hero].bond))).round()
+    }
+
+    /// Spends reverie on a hero; false when there is not enough.
+    pub fn deepen_bond(&mut self, hero: usize) -> bool {
+        let cost = self.bond_cost(hero);
+        if self.reverie < cost {
+            return false;
+        }
+        let share = self.heroes[hero].hp / self.max_hp(hero);
+        self.reverie -= cost;
+        self.heroes[hero].bond += 1;
+        self.heroes[hero].hp = share * self.max_hp(hero);
+        true
+    }
+
+    /// Lucidity an awakening would grant now; zero means it is not possible yet.
+    pub fn awaken_gain(&self) -> u64 {
+        if self.cleared < AWAKEN_DEPTH {
+            return 0;
+        }
+        (f64::from(self.cleared) / 10.0).powf(1.6) as u64
+    }
+
+    /// Starts a new sleep, trading this one's progress for lucidity.
+    pub fn awaken(&mut self) -> bool {
+        let gain = self.awaken_gain();
+        if gain == 0 {
+            return false;
+        }
+        let old = std::mem::replace(self, Self::new(self.rng));
+        self.best_depth = old.best_depth;
+        self.lucidity = old.lucidity + gain;
+        self.awakenings = old.awakenings + 1;
+        self.memories = old.memories;
+        self.victories = old.victories;
+        self.falls = old.falls;
+        self.restore(1.0);
+        true
+    }
+
+    pub fn surge_ready(&self) -> bool {
+        self.surge >= 1.0 && self.phase == Phase::Fighting
+    }
+
+    /// The one attack the player triggers by hand: everyone strikes every foe.
+    pub fn unleash_surge(&mut self, events: &mut Vec<Event>) -> bool {
+        if !self.surge_ready() {
+            return false;
+        }
+        self.surge = 0.0;
+        events.push(Event::Surge);
+        let power: f64 = (0..HEROES).filter(|&h| self.heroes[h].hp > 0.0).map(|h| self.attack(h)).sum();
+        for foe in 0..self.foes.len() {
+            self.hurt_foe(foe, power * 2.0, true, events);
+        }
+        self.settle(events);
+        true
+    }
+
+    pub fn advance(&mut self, secs: f64, events: &mut Vec<Event>) {
+        self.carry += secs.max(0.0);
+        while self.carry >= TICK {
+            self.carry -= TICK;
+            self.tick(events);
+        }
+    }
+
+    /// Plays out time away and sums it up.
+    pub fn fast_forward(&mut self, secs: f64) -> Journal {
+        let secs = secs.clamp(0.0, MAX_AWAY_SECS);
+        let mut journal = Journal { secs, from_depth: self.depth, ..Journal::default() };
+        let (victories, falls, memories) = (self.victories, self.falls, self.memories);
+        let reverie = self.reverie;
+        let levels = self.total_levels();
+        let mut events = Vec::new();
+        let mut left = secs;
+        while left > 0.0 {
+            let step = left.min(60.0);
+            self.advance(step, &mut events);
+            events.clear();
+            left -= step;
+        }
+        journal.to_depth = self.depth;
+        journal.victories = self.victories - victories;
+        journal.falls = self.falls - falls;
+        journal.memories = self.memories - memories;
+        journal.levels = self.total_levels() - levels;
+        journal.reverie = self.reverie - reverie;
+        journal
+    }
+
+    fn total_levels(&self) -> u32 {
+        self.heroes.iter().map(|h| h.level).sum()
+    }
+
+    fn tick(&mut self, events: &mut Vec<Event>) {
+        match self.phase {
+            Phase::Sinking(left) if left > TICK => self.phase = Phase::Sinking(left - TICK),
+            Phase::Sinking(_) => self.encounter(events),
+            Phase::Fallen(left) if left > TICK => self.phase = Phase::Fallen(left - TICK),
+            Phase::Fallen(_) => {
+                self.depth = self.depth.saturating_sub(RETREAT_DEPTHS).max(1);
+                self.foes.clear();
+                self.restore(1.0);
+                self.phase = Phase::Sinking(SINK_SECS);
+            }
+            Phase::Fighting => self.fight(events),
+        }
+    }
+
+    fn encounter(&mut self, events: &mut Vec<Event>) {
+        let depth = f64::from(self.depth - 1);
+        let hp = 45.0 * 1.135f64.powf(depth);
+        let atk = 9.0 * 1.12f64.powf(depth);
+        let boss = Self::is_boss_depth(self.depth);
+        let count = if boss { 1 } else { 1 + self.roll((1 + self.depth / 3).min(MAX_FOES as u32)) };
+        self.foes = (0..count)
+            .map(|_| {
+                let (hp, atk) = if boss {
+                    (hp * 6.0, atk * 1.8)
+                } else {
+                    // A crowd is stronger than one foe, but not count times stronger.
+                    let share = f64::from(count).powf(-0.6);
+                    (hp * 1.5 * share, atk * share)
+                };
+                Foe {
+                    kind: if boss { FOE_KINDS } else { self.roll(FOE_KINDS) },
+                    boss,
+                    hp,
+                    max_hp: hp,
+                    atk,
+                    speed: 0.35 + 0.02 * f64::from(self.roll(10)),
+                    gauge: 0.0,
+                    actions: 0,
+                }
+            })
+            .collect();
+        self.phase = Phase::Fighting;
+        events.push(Event::Encounter);
+    }
+
+    fn fight(&mut self, events: &mut Vec<Event>) {
+        for h in 0..HEROES {
+            if self.heroes[h].hp <= 0.0 {
+                continue;
+            }
+            self.heroes[h].gauge += BASES[h].speed * TICK;
+            if self.heroes[h].gauge >= 1.0 {
+                self.heroes[h].gauge -= 1.0;
+                self.hero_acts(h, events);
+                if self.settle(events) {
+                    return;
+                }
+            }
+        }
+        for f in 0..self.foes.len() {
+            if self.foes[f].hp <= 0.0 {
+                continue;
+            }
+            self.foes[f].gauge += self.foes[f].speed * TICK;
+            if self.foes[f].gauge >= 1.0 {
+                self.foes[f].gauge -= 1.0;
+                self.foe_acts(f, events);
+                if self.settle(events) {
+                    return;
+                }
+            }
+        }
+    }
+
+    fn hero_acts(&mut self, hero: usize, events: &mut Vec<Event>) {
+        self.heroes[hero].actions += 1;
+        self.surge = (self.surge + 0.02).min(1.0);
+        let art = self.heroes[hero].actions.is_multiple_of(BASES[hero].art_every);
+        let power = self.attack(hero);
+        events.push(Event::Act { unit: Unit::Hero(hero), art });
+
+        if hero == MERCY {
+            if art {
+                for h in 0..HEROES {
+                    self.heal(h, power * 2.0, events);
+                }
+                return;
+            }
+            if let Some(h) = self.most_wounded(0.7) {
+                self.heal(h, power * 3.5, events);
+                return;
+            }
+        }
+        if hero == REASON && art {
+            for f in 0..self.foes.len() {
+                self.hurt_foe(f, power * 1.2, false, events);
+            }
+            return;
+        }
+        let Some(target) = self.weakest_foe() else { return };
+        let (scale, crit) = match (hero, art) {
+            (VALOR, true) => (2.0, false),
+            (WHIMSY, true) => (3.0, true),
+            (WHIMSY, false) if self.roll(100) < 30 => (2.0, true),
+            _ => (1.0, false),
+        };
+        self.hurt_foe(target, power * scale, crit, events);
+    }
+
+    fn foe_acts(&mut self, foe: usize, events: &mut Vec<Event>) {
+        self.foes[foe].actions += 1;
+        let art = self.foes[foe].boss && self.foes[foe].actions.is_multiple_of(3);
+        let atk = self.foes[foe].atk;
+        events.push(Event::Act { unit: Unit::Foe(foe), art });
+        if art {
+            for h in 0..HEROES {
+                self.hurt_hero(h, atk * 0.8, events);
+            }
+        } else if let Some(h) = self.draw_target() {
+            self.hurt_hero(h, atk, events);
+        }
+    }
+
+    /// Ends the fight if one side is down.
+    fn settle(&mut self, events: &mut Vec<Event>) -> bool {
+        if self.heroes.iter().all(|h| h.hp <= 0.0) {
+            self.falls += 1;
+            self.phase = Phase::Fallen(FALL_SECS);
+            events.push(Event::PartyFell);
+            return true;
+        }
+        if self.foes.iter().any(|f| f.hp > 0.0) {
+            return false;
+        }
+        events.push(Event::Victory);
+        self.victories += 1;
+        let depth = f64::from(self.depth - 1);
+        let bonus = if Self::is_boss_depth(self.depth) { 5.0 } else { 1.0 };
+        self.reverie += (6.0 * 1.11f64.powf(depth) * bonus * self.lucid()).round();
+        self.gain_xp(7.0 * 1.10f64.powf(depth) * bonus * self.lucid());
+        self.cleared = self.cleared.max(self.depth);
+        if Self::is_boss_depth(self.depth)
+            && self.memories < MEMORIES
+            && self.depth / DEPTHS_PER_STRATUM > self.memories
+        {
+            events.push(Event::MemoryFound { index: self.memories });
+            self.memories += 1;
+        }
+        self.depth += 1;
+        self.best_depth = self.best_depth.max(self.depth);
+        self.restore(REST_HEAL);
+        self.phase = Phase::Sinking(SINK_SECS);
+        true
+    }
+
+    fn gain_xp(&mut self, xp: f64) {
+        for h in 0..HEROES {
+            self.heroes[h].xp += xp;
+            while self.heroes[h].xp >= self.xp_to_next(h) {
+                self.heroes[h].xp -= self.xp_to_next(h);
+                self.heroes[h].level += 1;
+            }
+        }
+    }
+
+    /// Heals everyone, the fallen included, by a share of their full health.
+    fn restore(&mut self, share: f64) {
+        for h in 0..HEROES {
+            let max = self.max_hp(h);
+            self.heroes[h].hp = (self.heroes[h].hp.max(0.0) + max * share).min(max);
+        }
+    }
+
+    fn heal(&mut self, hero: usize, amount: f64, events: &mut Vec<Event>) {
+        let max = self.max_hp(hero);
+        let hp = &mut self.heroes[hero].hp;
+        if *hp <= 0.0 || *hp >= max {
+            return;
+        }
+        let amount = amount.min(max - *hp);
+        *hp += amount;
+        events.push(Event::Healed { unit: Unit::Hero(hero), amount });
+    }
+
+    fn hurt_hero(&mut self, hero: usize, amount: f64, events: &mut Vec<Event>) {
+        if self.heroes[hero].hp <= 0.0 {
+            return;
+        }
+        let amount = amount * self.jitter();
+        self.heroes[hero].hp = (self.heroes[hero].hp - amount).max(0.0);
+        events.push(Event::Hurt { unit: Unit::Hero(hero), amount, crit: false });
+    }
+
+    fn hurt_foe(&mut self, foe: usize, amount: f64, crit: bool, events: &mut Vec<Event>) {
+        if self.foes[foe].hp <= 0.0 {
+            return;
+        }
+        let amount = amount * self.jitter();
+        self.foes[foe].hp = (self.foes[foe].hp - amount).max(0.0);
+        events.push(Event::Hurt { unit: Unit::Foe(foe), amount, crit });
+    }
+
+    fn most_wounded(&self, below: f64) -> Option<usize> {
+        (0..HEROES)
+            .filter(|&h| self.heroes[h].hp > 0.0)
+            .map(|h| (h, self.heroes[h].hp / self.max_hp(h)))
+            .filter(|&(_, share)| share < below)
+            .min_by(|a, b| a.1.total_cmp(&b.1))
+            .map(|(h, _)| h)
+    }
+
+    fn weakest_foe(&self) -> Option<usize> {
+        (0..self.foes.len())
+            .filter(|&f| self.foes[f].hp > 0.0)
+            .min_by(|&a, &b| self.foes[a].hp.total_cmp(&self.foes[b].hp))
+    }
+
+    fn draw_target(&mut self) -> Option<usize> {
+        let standing = |h: &usize| self.heroes[*h].hp > 0.0;
+        let candidates: Vec<usize> = (0..HEROES).filter(standing).collect();
+        let total: u32 = candidates.iter().map(|&h| BASES[h].threat).sum();
+        if total == 0 {
+            return None;
+        }
+        let mut pick = self.roll(total);
+        for h in candidates {
+            if pick < BASES[h].threat {
+                return Some(h);
+            }
+            pick -= BASES[h].threat;
+        }
+        None
+    }
+
+    /// xorshift64*; the seed is saved, so a reload cannot reroll a fight.
+    fn roll(&mut self, below: u32) -> u32 {
+        self.rng ^= self.rng >> 12;
+        self.rng ^= self.rng << 25;
+        self.rng ^= self.rng >> 27;
+        let value = self.rng.wrapping_mul(0x2545_F491_4F6C_DD1D) >> 32;
+        (value % u64::from(below)) as u32
+    }
+
+    fn jitter(&mut self) -> f64 {
+        0.9 + 0.02 * f64::from(self.roll(11))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Spends reverie the way a simple player would: always the cheapest bond.
+    fn spend(game: &mut Game) {
+        loop {
+            let hero = (0..HEROES).min_by(|&a, &b| game.bond_cost(a).total_cmp(&game.bond_cost(b))).unwrap();
+            if !game.deepen_bond(hero) {
+                return;
+            }
+        }
+    }
+
+    fn play(game: &mut Game, minutes: u32) {
+        for _ in 0..minutes {
+            game.fast_forward(60.0);
+            spend(game);
+        }
+    }
+
+    #[test]
+    fn time_away_equals_time_watched() {
+        let mut away = Game::new(7);
+        let mut watched = away.clone();
+        away.fast_forward(3600.0);
+        let mut events = Vec::new();
+        // 1/64 s is exact in binary, so no rounding hides a difference.
+        for _ in 0..3600 * 64 {
+            watched.advance(1.0 / 64.0, &mut events);
+        }
+        assert_eq!(away.depth, watched.depth);
+        assert!(away.victories.abs_diff(watched.victories) <= 1);
+        assert!(away.victories > 50);
+    }
+
+    #[test]
+    fn journal_matches_what_changed() {
+        let mut game = Game::new(3);
+        let journal = game.fast_forward(1800.0);
+        assert_eq!(journal.from_depth, 1);
+        assert_eq!(journal.to_depth, game.depth);
+        assert_eq!(journal.reverie, game.reverie);
+        assert_eq!(journal.victories, game.victories);
+        assert_eq!(journal.levels, game.total_levels() - HEROES as u32);
+    }
+
+    #[test]
+    fn time_away_is_capped_and_never_negative() {
+        let mut game = Game::new(3);
+        assert_eq!(game.clone().fast_forward(1e12).secs, MAX_AWAY_SECS);
+        let before = game.clone();
+        assert_eq!(game.fast_forward(-50.0).secs, 0.0);
+        assert_eq!(game, before);
+    }
+
+    #[test]
+    fn pacing_holds() {
+        for seed in [1, 99, 12345] {
+            let mut game = Game::new(seed);
+            play(&mut game, 15);
+            assert!(game.cleared >= 10, "seed {seed}: first boss stands after 15 min at {}", game.cleared);
+            play(&mut game, 105);
+            assert!(game.cleared >= AWAKEN_DEPTH, "seed {seed}: no awakening after 2 h at {}", game.cleared);
+            play(&mut game, 22 * 60);
+            assert!(game.cleared < 100, "seed {seed}: the story is over in a day");
+        }
+    }
+
+    #[test]
+    fn awakening_makes_the_next_sleep_faster() {
+        let mut game = Game::new(5);
+        play(&mut game, 180);
+        let first = game.cleared;
+        let memories = game.memories;
+        let gain = game.awaken_gain();
+        assert!(gain > 0);
+        assert!(game.awaken());
+        assert_eq!((game.depth, game.lucidity, game.memories), (1, gain, memories));
+        assert_eq!(game.reverie, 0.0);
+        play(&mut game, 180);
+        assert!(game.cleared > first, "{} <= {first}", game.cleared);
+    }
+
+    #[test]
+    fn awakening_needs_depth() {
+        let mut game = Game::new(5);
+        let before = game.clone();
+        assert!(!game.awaken());
+        assert_eq!(game, before);
+    }
+
+    #[test]
+    fn each_memory_is_found_once() {
+        let mut game = Game::new(11);
+        game.lucidity = 100;
+        let mut found = Vec::new();
+        let mut events = Vec::new();
+        for _ in 0..2 {
+            for _ in 0..4 * 3600 {
+                game.advance(1.0, &mut events);
+                for event in events.drain(..) {
+                    if let Event::MemoryFound { index } = event {
+                        found.push(index);
+                    }
+                }
+                spend(&mut game);
+            }
+            assert!(game.awaken());
+        }
+        assert!(found.len() >= 2);
+        assert_eq!(found, (0..found.len() as u32).collect::<Vec<_>>());
+    }
+
+    #[test]
+    fn a_fallen_party_retreats_and_recovers() {
+        let mut game = Game::new(2);
+        game.depth = 60;
+        let mut events = Vec::new();
+        while game.falls == 0 {
+            game.advance(TICK, &mut events);
+        }
+        assert!(events.contains(&Event::PartyFell));
+        game.advance(FALL_SECS + 2.0 * TICK, &mut events);
+        assert_eq!(game.depth, 57);
+        for h in 0..HEROES {
+            assert_eq!(game.heroes[h].hp, game.max_hp(h));
+        }
+    }
+
+    #[test]
+    fn surge_needs_a_full_gauge_and_a_fight() {
+        let mut game = Game::new(2);
+        let mut events = Vec::new();
+        game.surge = 1.0;
+        assert!(!game.unleash_surge(&mut events), "no foes yet");
+        while game.phase != Phase::Fighting {
+            game.advance(TICK, &mut events);
+        }
+        assert!(game.unleash_surge(&mut events));
+        assert_eq!(game.surge, 0.0);
+        assert!(!game.unleash_surge(&mut events));
+    }
+
+    #[test]
+    fn bonds_cost_reverie() {
+        let mut game = Game::new(2);
+        assert!(!game.deepen_bond(VALOR));
+        game.reverie = 35.0;
+        let before = game.attack(VALOR);
+        assert!(game.deepen_bond(VALOR));
+        assert_eq!(game.reverie, 5.0);
+        assert!(game.attack(VALOR) > before);
+    }
+
+    #[test]
+    #[ignore = "prints the pacing table; run it when tuning numbers"]
+    fn pacing_table() {
+        let mut game = Game::new(1);
+        for hour in 0..24 {
+            for part in 0..4 {
+                play(&mut game, 15);
+                if hour < 3 || part == 3 {
+                    println!(
+                        "{:>2}h{:02} cleared {:>3} level {:>3} bond {:>2} falls {:>4} reverie {:.0}",
+                        hour,
+                        part * 15 + 15,
+                        game.cleared,
+                        game.heroes[0].level,
+                        game.heroes[0].bond,
+                        game.falls,
+                        game.reverie
+                    );
+                }
+            }
+            if game.awaken_gain() > 0 && hour % 4 == 3 {
+                println!("awaken +{}", game.awaken_gain());
+                game.awaken();
+            }
+        }
+    }
+}

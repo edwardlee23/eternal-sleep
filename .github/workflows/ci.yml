@@ -1,0 +1,50 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: 0
+  CARGO_PROFILE_DEV_DEBUG: "false"
+
+jobs:
+  check: # the required check on main
+    name: check
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install Bevy's system packages
+        run: |
+          sudo apt-get update
+          sudo apt-get install --no-install-recommends -y \
+            pkg-config libx11-dev libudev-dev libwayland-dev libxkbcommon-dev libxkbcommon-x11-0
+      - name: Install Rust
+        run: |
+          rustup toolchain install stable --profile minimal --component clippy,rustfmt
+          rustup default stable
+          rustc --version > rust-version.txt
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry/cache
+            ~/.cargo/registry/index
+            target
+          key: cargo-${{ hashFiles('rust-version.txt', 'Cargo.lock', 'Cargo.toml') }}
+      - run: cargo fmt --check
+      # Nothing is rendered here, so Bevy is not optimised: that compiles much faster.
+      - run: cargo clippy --locked --all-targets --config 'profile.dev.package."*".opt-level=0' -- -D warnings
+      - run: cargo test --locked --config 'profile.dev.package."*".opt-level=0'
