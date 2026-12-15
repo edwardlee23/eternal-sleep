@@ -1,2 +1,51 @@
-# eternal-sleep
-A 2.5D idle JRPG about a dreamer who cannot wake up, built with Bevy
+# Eternal Sleep
+
+[![CI](https://github.com/edwardlee23/eternal-sleep/actions/workflows/ci.yml/badge.svg)](https://github.com/edwardlee23/eternal-sleep/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+
+A 2.5D idle JRPG about a dreamer who cannot wake up, built with
+[Bevy](https://bevy.org).
+
+![The party faces a foe in the Paper Sea](docs/screenshot.png)
+
+You are asleep. Four figures with your face, Valor, Reason, Mercy and Whimsy,
+fight their way down through the dream, and they keep sinking while you are
+away. Every tenth depth a Nightmare guards one of the memories you lost.
+
+- **Idle**: battles run on their own. Time away, up to 24 hours, is played out
+  when you come back.
+- **Your part**: spend Reverie on the party's bonds, and release the Surge when
+  it is full.
+- **Awaken** once depth 20 is cleared to start over with Lucidity, a permanent bonus.
+- **Languages**: English and Traditional Chinese (繁體中文), switched in the game.
+
+## Play
+
+You need [Rust](https://rustup.rs) 1.100 or later. Linux also needs
+[Bevy's system packages](https://github.com/bevyengine/bevy/blob/main/docs/linux_dependencies.md).
+
+```sh
+git clone https://github.com/edwardlee23/eternal-sleep
+cd eternal-sleep
+cargo run --release
+```
+
+| Key | Action |
+|---|---|
+| Space | Release the Surge, or turn a page |
+| Esc | Close a page |
+| L | Change language |
+
+The game saves every 15 seconds and when it closes, in `eternal-sleep/save.json`
+under your user data folder (`%APPDATA%` on Windows, `~/.local/share` on Linux,
+`~/Library/Application Support` on macOS).
+
+## Development
+
+Commands, rules and how to add a language are in [AGENTS.md](AGENTS.md).
+
+## License
+
+The code, art and text are under the [MIT License](LICENSE). The font, a subset
+of [LXGW WenKai TC](https://github.com/lxgw/LxgwWenkaiTC), is under the
+[SIL Open Font License](assets/fonts/OFL.txt).

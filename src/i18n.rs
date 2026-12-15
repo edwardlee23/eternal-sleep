@@ -1,0 +1,302 @@
+//! Text in the player's language, from the Fluent files in assets/locales.
+//!
+//! Nothing on screen is written in code: an entity carries a [Tr] (a message id and
+//! its arguments) and [translate] keeps its text right through language changes.
+
+use bevy::prelude::*;
+use fluent_bundle::{FluentArgs, FluentResource, FluentValue, concurrent::FluentBundle};
+use serde::{Deserialize, Serialize};
+use std::borrow::Cow;
+
+/// To add a language: its file in assets/locales, a variant here, a row in each match.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Language {
+    #[serde(rename = "en")]
+    English,
+    #[serde(rename = "zh-TW")]
+    TraditionalChinese,
+}
+
+impl Language {
+    pub const ALL: [Self; 2] = [Self::English, Self::TraditionalChinese];
+
+    pub fn tag(self) -> &'static str {
+        match self {
+            Self::English => "en",
+            Self::TraditionalChinese => "zh-TW",
+        }
+    }
+
+    fn source(self) -> &'static str {
+        match self {
+            Self::English => include_str!("../assets/locales/en.ftl"),
+            Self::TraditionalChinese => include_str!("../assets/locales/zh-TW.ftl"),
+        }
+    }
+
+    /// Picks the language for a system locale such as "zh-Hant-HK" or "en-GB".
+    pub fn for_locale(locale: &str) -> Self {
+        if locale.to_ascii_lowercase().starts_with("zh") { Self::TraditionalChinese } else { Self::English }
+    }
+
+    pub fn of_system() -> Self {
+        Self::for_locale(&sys_locale::get_locale().unwrap_or_default())
+    }
+
+    pub fn next(self) -> Self {
+        let at = Self::ALL.iter().position(|&l| l == self).unwrap_or(0);
+        Self::ALL[(at + 1) % Self::ALL.len()]
+    }
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum Arg {
+    /// A whole number the message may choose a plural form by.
+    Count(u64),
+    /// A quantity shown short, such as 12.3K or 1.23萬.
+    Amount(f64),
+    /// Another message.
+    Message(Cow<'static, str>),
+}
+
+/// A message id with its arguments.
+#[derive(Component, Clone, Debug, PartialEq)]
+#[require(Text)]
+pub struct Tr {
+    pub id: Cow<'static, str>,
+    pub args: Vec<(&'static str, Arg)>,
+}
+
+impl Tr {
+    pub fn new(id: impl Into<Cow<'static, str>>) -> Self {
+        Self { id: id.into(), args: Vec::new() }
+    }
+
+    pub fn count(mut self, name: &'static str, value: impl Into<u64>) -> Self {
+        self.args.push((name, Arg::Count(value.into())));
+        self
+    }
+
+    pub fn amount(mut self, name: &'static str, value: f64) -> Self {
+        self.args.push((name, Arg::Amount(value)));
+        self
+    }
+
+    pub fn message(mut self, name: &'static str, id: impl Into<Cow<'static, str>>) -> Self {
+        self.args.push((name, Arg::Message(id.into())));
+        self
+    }
+}
+
+#[derive(Resource)]
+pub struct Locale {
+    language: Language,
+    bundle: FluentBundle<FluentResource>,
+}
+
+impl Locale {
+    pub fn new(language: Language) -> Self {
+        let resource = FluentResource::try_new(language.source().to_owned())
+            .unwrap_or_else(|(_, errors)| panic!("{}: {errors:?}", language.tag()));
+        let id = language.tag().parse().expect("language tags are valid");
+        let mut bundle = FluentBundle::new_concurrent(vec![id]);
+        // The isolation marks Fluent adds around arguments have no glyph in the font.
+        bundle.set_use_isolating(false);
+        bundle.add_resource(resource).expect("message ids are unique");
+        Self { language, bundle }
+    }
+
+    pub fn language(&self) -> Language {
+        self.language
+    }
+
+    pub fn text(&self, tr: &Tr) -> String {
+        let mut args = FluentArgs::new();
+        for (name, arg) in &tr.args {
+            let value = match arg {
+                Arg::Count(n) => FluentValue::from(*n as f64),
+                Arg::Amount(n) => FluentValue::from(short_number(*n, self.language)),
+                Arg::Message(id) => FluentValue::from(self.text(&Tr::new(id.clone()))),
+            };
+            args.set(*name, value);
+        }
+        let Some(pattern) = self.bundle.get_message(&tr.id).and_then(|m| m.value()) else {
+            warn!("{}: no message {}", self.language.tag(), tr.id);
+            return tr.id.to_string();
+        };
+        let mut errors = Vec::new();
+        let text = self.bundle.format_pattern(pattern, Some(&args), &mut errors).into_owned();
+        for error in errors {
+            warn!("{}: {}: {error}", self.language.tag(), tr.id);
+        }
+        text
+    }
+}
+
+/// Three significant digits with the unit the language counts in: thousands in
+/// English, myriads (萬, 億, 兆) in Chinese.
+pub fn short_number(value: f64, language: Language) -> String {
+    let (step, units): (f64, &[&str]) = match language {
+        Language::English => (1e3, &["", "K", "M", "B", "T"]),
+        Language::TraditionalChinese => (1e4, &["", "萬", "億", "兆", "京"]),
+    };
+    let mut scaled = value;
+    let mut unit = 0;
+    // The threshold is what would round up to a whole step.
+    while scaled >= step - 0.5 && unit + 1 < units.len() {
+        scaled /= step;
+        unit += 1;
+    }
+    if scaled >= step {
+        return format!("{value:.2e}");
+    }
+    let decimals = match scaled {
+        _ if unit == 0 => 0,
+        s if s < 9.995 => 2,
+        s if s < 99.95 => 1,
+        _ => 0,
+    };
+    format!("{scaled:.decimals$}{}", units[unit])
+}
+
+pub fn translate(locale: Res<Locale>, mut texts: Query<(Ref<Tr>, &mut Text)>) {
+    for (tr, mut text) in &mut texts {
+        if locale.is_changed() || tr.is_changed() {
+            let new = locale.text(&tr);
+            if text.0 != new {
+                text.0 = new;
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::sim;
+    use std::collections::{BTreeMap, BTreeSet};
+
+    /// Message id to the variables it uses.
+    fn messages(language: Language) -> BTreeMap<String, BTreeSet<String>> {
+        let mut found: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
+        let mut id = String::new();
+        for line in language.source().lines().filter(|l| !l.starts_with('#')) {
+            if let Some((name, _)) = line.split_once('=')
+                && !line.starts_with(' ')
+            {
+                id = name.trim().to_owned();
+                found.insert(id.clone(), BTreeSet::new());
+            }
+            for part in line.split('$').skip(1) {
+                let end = part.find(|c: char| !c.is_alphanumeric()).unwrap_or(part.len());
+                found.get_mut(&id).unwrap().insert(part[..end].to_owned());
+            }
+        }
+        found
+    }
+
+    #[test]
+    fn every_language_has_the_same_messages_and_variables() {
+        let english = messages(Language::English);
+        assert!(english.len() > 40);
+        for language in Language::ALL {
+            assert_eq!(messages(language), english, "{}", language.tag());
+        }
+    }
+
+    #[test]
+    fn every_message_the_code_asks_for_exists() {
+        let known = messages(Language::English);
+        let sources = [include_str!("hud.rs"), include_str!("app.rs")];
+        let mut seen = 0;
+        for source in sources {
+            for call in ["Tr::new(\"", "Page::new(\"", "Self::new(\"", ".message(\""] {
+                for part in source.split(call).skip(1) {
+                    let literal = part.split('"').next().unwrap();
+                    assert!(known.contains_key(literal), "{literal}");
+                    seen += 1;
+                }
+            }
+        }
+        assert!(seen > 15, "the scan found only {seen} ids");
+        for i in 0..sim::HEROES {
+            assert!(known.contains_key(&format!("hero-{i}")));
+        }
+        for i in 0..sim::STRATA {
+            assert!(known.contains_key(&format!("stratum-{i}")));
+        }
+        for i in 0..sim::MEMORIES {
+            assert!(known.contains_key(&format!("memory-{i}-title")));
+            assert!(known.contains_key(&format!("memory-{i}-text")));
+        }
+    }
+
+    #[test]
+    fn the_font_can_draw_every_character() {
+        let font = include_bytes!("../assets/fonts/LXGWWenKaiTC-Subset.ttf");
+        let covered = covered_characters(font);
+        let units = "0123456789.eKMBT萬億兆京%+-";
+        for language in Language::ALL {
+            for c in language.source().chars().chain(units.chars()).filter(|&c| c != '\n') {
+                assert!(covered.contains(&(c as u32)), "{}: {c:?} has no glyph", language.tag());
+            }
+        }
+    }
+
+    /// Reads the format 4 (basic plane) table of the font's character map.
+    fn covered_characters(font: &[u8]) -> BTreeSet<u32> {
+        let u16_at = |at: usize| u32::from(u16::from_be_bytes([font[at], font[at + 1]]));
+        let u32_at = |at: usize| (u16_at(at) << 16 | u16_at(at + 2)) as usize;
+        let tables = u16_at(4) as usize;
+        let cmap = (0..tables)
+            .map(|t| 12 + t * 16)
+            .find(|&t| &font[t..t + 4] == b"cmap")
+            .map(|t| u32_at(t + 8))
+            .expect("a font has a character map");
+        let table = (0..u16_at(cmap + 2) as usize)
+            .map(|t| cmap + u32_at(cmap + 4 + t * 8 + 4))
+            .find(|&t| u16_at(t) == 4)
+            .expect("a format 4 table");
+        let segments = u16_at(table + 6) as usize;
+        let mut covered = BTreeSet::new();
+        for s in 0..segments / 2 {
+            let end = u16_at(table + 14 + s * 2);
+            let start = u16_at(table + 16 + segments + s * 2);
+            covered.extend(start..=end);
+        }
+        covered
+    }
+
+    #[test]
+    fn arguments_and_plurals_are_filled_in() {
+        let english = Locale::new(Language::English);
+        let falls = |n: u32| english.text(&Tr::new("journal-falls").count("count", n));
+        assert!(falls(1).contains("once"), "{}", falls(1));
+        assert!(falls(3).contains("3 times"), "{}", falls(3));
+        let chinese = Locale::new(Language::TraditionalChinese);
+        let cost = Tr::new("bond").amount("cost", 12_300.0);
+        assert!(chinese.text(&cost).contains("1.23萬"));
+    }
+
+    #[test]
+    fn numbers_are_short_in_each_language() {
+        let en = |v| short_number(v, Language::English);
+        assert_eq!(en(0.0), "0");
+        assert_eq!(en(999.4), "999");
+        assert_eq!(en(999.6), "1.00K");
+        assert_eq!(en(12_345.0), "12.3K");
+        assert_eq!(en(5e14), "500T");
+        assert_eq!(en(5e16), "5.00e16");
+        let zh = |v| short_number(v, Language::TraditionalChinese);
+        assert_eq!(zh(9_999.0), "9999");
+        assert_eq!(zh(12_345.0), "1.23萬");
+        assert_eq!(zh(2.5e8), "2.50億");
+    }
+
+    #[test]
+    fn system_locales_map_to_a_language() {
+        assert_eq!(Language::for_locale("zh-Hant-TW"), Language::TraditionalChinese);
+        assert_eq!(Language::for_locale("en-GB"), Language::English);
+        assert_eq!(Language::for_locale(""), Language::English);
+    }
+}

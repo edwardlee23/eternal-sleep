@@ -1,0 +1,80 @@
+# Eternal Sleep
+
+A 2.5D idle JRPG written in Rust with Bevy. A dreamer cannot wake up; four
+selves (Valor, Reason, Mercy, Whimsy) fight and sink through the dream on their
+own, also while the game is closed. Every tenth depth a Nightmare guards a
+memory, and awakening trades progress for a permanent bonus, Lucidity.
+
+Docs, comments and commits are in English.
+
+## Commands
+
+| What | Command |
+|---|---|
+| Play | `cargo run --release` |
+| Format | `cargo fmt` |
+| Lint | `cargo clippy --locked --all-targets -- -D warnings` |
+| Test | `cargo test --locked` |
+| Pacing table | `cargo test pacing_table -- --ignored --nocapture` |
+
+CI runs format (`cargo fmt --check`), lint and test as the job `check`.
+
+Environment variables for development:
+
+- `ETERNAL_SLEEP_SAVE=<file>` uses another save file. Set it on every test run:
+  without it the game plays on in the real save.
+- `ETERNAL_SLEEP_SHOT=<file.png>` plays in a hidden window for six seconds,
+  saves a picture there and quits. Look at one in each language after changing
+  the HUD or the stage.
+
+## Never
+
+- Never use `bevy` in `src/sim.rs`. The rules run without a renderer, which is
+  what makes time away and the tests possible.
+- Never write text that players see in Rust code. It goes in every file under
+  `assets/locales/`.
+- Never add an asset whose licence does not allow redistribution, or without its
+  licence beside it.
+
+## Rules
+
+- Time away runs through the same ticks as time watched. Do not add a separate
+  formula for offline rewards.
+- The scene and HUD follow the state in `Game`. Events only trigger effects, so a
+  game resumed from a save looks right.
+- A change to what `Game` stores must still read old saves (a serde default), or
+  raise `VERSION` in `src/save.rs` and convert them. An unreadable save is moved
+  aside, so players would lose their progress.
+- After changing a number in the rules, read the pacing table.
+- Bevy's API changes with every release. Check the examples of the version in
+  `Cargo.lock` before writing against it.
+
+### Adding a language
+
+1. Copy `assets/locales/en.ftl` to the new tag and translate it.
+2. Add a variant to `Language` in `src/i18n.rs`, to `ALL` and to each match, and
+   its number units to `short_number`.
+3. Run the tests: they check ids, variables and that the font has every glyph.
+   The font is a subset of LXGW WenKai TC (Latin, punctuation and Big5), so
+   another script needs a new subset or a further font.
+
+## Merging and dependency updates
+
+- Every change goes through a pull request, squashed, with `check` green.
+- Dependabot's minor and patch updates merge themselves; majors wait for a person.
+  Bevy's minor and major releases are left out: do those by hand and look at the
+  game.
+- Those automatic merges do not start CI on `main` (GitHub does not run workflows
+  for its own token). Start it with `gh workflow run CI` when you need it.
+
+## Layout
+
+- `src/sim.rs`: the rules. `src/save.rs`: the save file. `src/i18n.rs`: languages.
+- `src/sprites.rs`: pixel art as text. `src/stage.rs`: the 3D scene.
+- `src/hud.rs`: the interface and story pages. `src/app.rs`: clock, window, wiring.
+- `assets/`: locales and the font, compiled into the program.
+
+## Status
+
+Playable: battle, growth, offline progress, ten memories, awakening, English and
+Traditional Chinese. Not there yet: sound, a web build, equipment.

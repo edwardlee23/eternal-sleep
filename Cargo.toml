@@ -1,0 +1,39 @@
+[package]
+name = "eternal-sleep"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.100"
+description = "A 2.5D idle JRPG about a dreamer who cannot wake up"
+license = "MIT"
+repository = "https://github.com/edwardlee23/eternal-sleep"
+publish = false
+
+[dependencies]
+# No audio yet, so the "audio" part of Bevy's defaults stays off.
+bevy = { version = "0.20.1", default-features = false, features = ["3d", "ui"] }
+dirs = "6"
+fluent-bundle = "0.16"
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["float_roundtrip"] }
+sys-locale = "0.3"
+unic-langid = "0.9"
+
+[lints.rust]
+unsafe_code = "forbid"
+
+[lints.clippy]
+# Bevy systems take their dependencies as parameters and filter them in the type.
+too_many_arguments = "allow"
+type_complexity = "allow"
+
+# Dependencies run optimised even in debug builds; Bevy is too slow otherwise.
+[profile.dev.package."*"]
+opt-level = 3
+debug = false
+
+[profile.dev]
+opt-level = 1
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
