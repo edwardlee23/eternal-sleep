@@ -13,13 +13,17 @@ use bevy::{
     prelude::*,
     render::view::screenshot::{Screenshot, ScreenshotCaptured, save_to_disk},
     time::Real,
-    winit::WinitSettings,
+    winit::{UpdateMode, WinitSettings},
 };
-use std::{fs::File, path::PathBuf};
+use std::{fs::File, path::PathBuf, time::Duration};
 
 /// A gap in the clock this long (a sleeping computer) counts as time away.
 const AWAY_SECS: f64 = 60.0;
 const AUTOSAVE_SECS: f32 = 15.0;
+/// Frames a second. The game is left open for hours, and behind other windows it
+/// needs no more than the rules' ten ticks.
+const FRONT_FPS: f64 = 60.0;
+const BACK_FPS: f64 = 10.0;
 
 #[derive(Resource)]
 pub struct Dream(pub Game);
@@ -99,8 +103,7 @@ pub fn run() -> AppExit {
             .insert_resource(Shot { path, after: Timer::from_seconds(6.0, TimerMode::Once) })
             .add_systems(Update, take_shot);
     } else {
-        // Out of focus the game keeps going at a low frame rate.
-        app.insert_resource(WinitSettings::game());
+        app.insert_resource(frame_limits());
     }
 
     app.insert_resource(Dream(game))
@@ -120,6 +123,17 @@ pub fn run() -> AppExit {
         // In this set it runs after the system that turns a closed window into an exit.
         .add_systems(Last, keep_save.in_set(OnAppExitSystems))
         .run()
+}
+
+fn frame_limits() -> WinitSettings {
+    // Input waits for the next frame: if it caused one, a moving mouse would lift the limit.
+    let at_most = |fps: f64| UpdateMode::Reactive {
+        wait: Duration::from_secs_f64(1.0 / fps),
+        react_to_device_events: false,
+        react_to_user_events: false,
+        react_to_window_events: false,
+    };
+    WinitSettings { focused_mode: at_most(FRONT_FPS), unfocused_mode: at_most(BACK_FPS) }
 }
 
 type Opened = (PathBuf, File, Option<Box<Save>>);
@@ -224,5 +238,27 @@ fn take_shot(time: Res<Time<Real>>, mut shot: ResMut<Shot>, mut commands: Comman
                 exit.write(AppExit::Success);
             },
         );
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn nothing_lifts_the_frame_limits() {
+        let limits = frame_limits();
+        for (focused, shortest) in [(true, 1.0 / 60.0), (false, 1.0 / 10.0)] {
+            let UpdateMode::Reactive {
+                wait,
+                react_to_device_events: false,
+                react_to_user_events: false,
+                react_to_window_events: false,
+            } = limits.update_mode(focused)
+            else {
+                panic!("focused {focused}: something besides time starts a frame");
+            };
+            assert!(wait.as_secs_f64() >= shortest - 1e-6, "focused {focused}: {wait:?}");
+        }
     }
 }
