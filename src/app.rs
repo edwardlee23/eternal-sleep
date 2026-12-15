@@ -6,7 +6,7 @@ use crate::{
     save::{self, Loaded, Save},
     settings::Settings,
     sim::{Event, Game},
-    stage,
+    sound, stage,
 };
 use bevy::{
     app::OnAppExitSystems,
@@ -106,7 +106,7 @@ pub fn run() -> AppExit {
             .insert_resource(Shot { path, after: Timer::from_seconds(6.0, TimerMode::Once) })
             .add_systems(Update, take_shot);
     } else {
-        app.insert_resource(frame_limits());
+        app.insert_resource(frame_limits()).add_plugins(sound::plugin);
     }
 
     app.insert_resource(Dream(game))

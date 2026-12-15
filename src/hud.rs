@@ -68,6 +68,13 @@ enum Choice {
     TextSize,
     Motion,
     Screen,
+    Music,
+    Effects,
+}
+
+impl Choice {
+    const ALL: [Self; 6] =
+        [Self::Language, Self::Music, Self::Effects, Self::TextSize, Self::Motion, Self::Screen];
 }
 
 /// A text that follows the game.
@@ -144,10 +151,7 @@ impl Page {
     }
 
     fn settings() -> Self {
-        Self {
-            choices: vec![Choice::Language, Choice::TextSize, Choice::Motion, Choice::Screen],
-            ..Self::new("settings", [Tr::new("settings-keys")])
-        }
+        Self { choices: Choice::ALL.to_vec(), ..Self::new("settings", [Tr::new("settings-keys")]) }
     }
 
     pub fn journal(journal: &Journal) -> Self {
@@ -477,6 +481,8 @@ fn perform(
         Action::Change(Choice::TextSize) => settings.next_text_size(),
         Action::Change(Choice::Motion) => settings.calm = !settings.calm,
         Action::Change(Choice::Screen) => settings.fullscreen = !settings.fullscreen,
+        Action::Change(Choice::Music) => settings.next_music(),
+        Action::Change(Choice::Effects) => settings.next_effects(),
         Action::ClosePage => pages.close(),
         Action::TurnPage => {
             pages.turn();
@@ -643,6 +649,8 @@ fn fill_bars(dream: Res<Dream>, mut bars: Query<(&Bar, &mut Node)>) {
 
 fn choice(settings: &Settings, choice: Choice) -> Tr {
     match choice {
+        Choice::Music => Tr::new("setting-music").count("percent", settings.music()),
+        Choice::Effects => Tr::new("setting-effects").count("percent", settings.effects()),
         Choice::Language => Tr::new("setting-language").message("value", "language-name"),
         Choice::TextSize => Tr::new("setting-text-size").count("percent", settings.text_percent()),
         Choice::Motion => Tr::new("setting-motion")
@@ -885,18 +893,17 @@ mod tests {
             Label::Surge,
             Label::Awaken,
             Label::Memories,
-            Label::Choice(Choice::Language),
-            Label::Choice(Choice::TextSize),
-            Label::Choice(Choice::Motion),
-            Label::Choice(Choice::Screen),
         ];
+        let kinds: Vec<Label> = kinds.into_iter().chain(Choice::ALL.map(Label::Choice)).collect();
         let mut settings = Settings::default();
         settings.calm = true;
         let fresh = Game::new(4);
         let mut boss = Game::new(4);
         boss.depth = 10;
-        let mut texts: Vec<Tr> =
-            [&game, &fresh, &boss].iter().flat_map(|g| kinds.map(|k| label(g, &settings, k))).collect();
+        let mut texts: Vec<Tr> = [&game, &fresh, &boss]
+            .iter()
+            .flat_map(|&g| kinds.iter().map(|&k| label(g, &settings, k)).collect::<Vec<_>>())
+            .collect();
         for page in [Page::journal(&journal), Page::awaken(3), Page::settings()] {
             texts.push(page.title);
             texts.extend(page.lines);
