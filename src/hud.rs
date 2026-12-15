@@ -161,8 +161,30 @@ struct PageRoot;
 
 #[derive(Component)]
 struct FloatingNumber {
+    above: Unit,
+    place: usize,
     from: Vec3,
     age: f32,
+}
+
+/// Seconds a number floats, and how far it rises in that time.
+const NUMBER_SECS: f32 = 0.95;
+const NUMBER_RISE: f32 = 0.95;
+/// Seconds until a number has risen far enough for another to start below it.
+const NUMBER_CLEARS: f32 = 0.32;
+/// Places side by side above a figure, the favourite first.
+const NUMBER_PLACES: [f32; 3] = [0.0, -0.62, 0.62];
+
+/// The first place whose last number is out of the way, or else the one that
+/// will be soonest. Takes the place and age of the numbers above one figure.
+fn free_place(floating: impl Iterator<Item = (usize, f32)>) -> usize {
+    let mut youngest = [f32::INFINITY; NUMBER_PLACES.len()];
+    for (place, age) in floating {
+        youngest[place] = youngest[place].min(age);
+    }
+    youngest.iter().position(|&age| age >= NUMBER_CLEARS).unwrap_or_else(|| {
+        (0..youngest.len()).max_by(|&a, &b| youngest[a].total_cmp(&youngest[b])).unwrap_or(0)
+    })
 }
 
 fn text(size: f32, colour: Color) -> impl Bundle {
@@ -569,8 +591,10 @@ fn spawn_numbers(
     locale: Res<Locale>,
     mut happened: MessageReader<Happened>,
     actors: Query<&Actor>,
+    numbers: Query<&FloatingNumber>,
 ) {
-    for (n, Happened(event)) in happened.read().enumerate() {
+    let mut floating: Vec<(Unit, usize, f32)> = numbers.iter().map(|n| (n.above, n.place, n.age)).collect();
+    for Happened(event) in happened.read() {
         let (unit, amount, size, colour) = match *event {
             Event::Hurt { unit: unit @ Unit::Hero(_), amount, .. } => {
                 (unit, amount, 22.0, Color::srgb(1.0, 0.55, 0.52))
@@ -581,9 +605,15 @@ fn spawn_numbers(
             _ => continue,
         };
         let Some(actor) = actors.iter().find(|a| a.unit == unit) else { continue };
-        let spread = (n % 3) as f32 * 0.22 - 0.22;
+        let place = free_place(floating.iter().filter(|f| f.0 == unit).map(|f| (f.1, f.2)));
+        floating.push((unit, place, 0.0));
         commands.spawn((
-            FloatingNumber { from: actor.crown() + Vec3::X * spread, age: 0.0 },
+            FloatingNumber {
+                above: unit,
+                place,
+                from: actor.crown() + Vec3::X * NUMBER_PLACES[place],
+                age: 0.0,
+            },
             Text::new(short_number(amount.ceil(), locale.language())),
             text(size, colour),
             TextShadow::default(),
@@ -601,19 +631,19 @@ fn float_numbers(
     camera: Single<(&Camera, &GlobalTransform)>,
     mut numbers: Query<(Entity, &mut FloatingNumber, &mut Node, &mut TextColor, &mut Visibility)>,
 ) {
-    const LIFE: f32 = 0.95;
     let (camera, view) = *camera;
     for (entity, mut number, mut node, mut colour, mut visibility) in &mut numbers {
         number.age += time.delta_secs();
-        if number.age >= LIFE {
+        if number.age >= NUMBER_SECS {
             commands.entity(entity).despawn();
             continue;
         }
-        let rise = 1.0 - (1.0 - number.age / LIFE).powi(3);
-        let Ok(at) = camera.world_to_viewport(view, number.from + Vec3::Y * rise * 0.7) else { continue };
+        // At a steady pace, so that numbers in one place keep their distance.
+        let rise = number.age / NUMBER_SECS * NUMBER_RISE;
+        let Ok(at) = camera.world_to_viewport(view, number.from + Vec3::Y * rise) else { continue };
         node.left = px(at.x / scale.0 - 14.0);
         node.top = px(at.y / scale.0 - 30.0);
-        colour.0.set_alpha(((LIFE - number.age) / 0.35).min(1.0));
+        colour.0.set_alpha(((NUMBER_SECS - number.age) / 0.35).min(1.0));
         *visibility = Visibility::Inherited;
     }
 }
@@ -659,6 +689,43 @@ mod tests {
                 assert!(!text.contains('{') && text != tr.id, "{}: {text}", language.tag());
             }
         }
+    }
+
+    #[test]
+    fn numbers_above_one_figure_keep_apart() {
+        const FRAME: f32 = 1.0 / 60.0;
+        let mut game = Game::new(1);
+        game.fast_forward(3600.0);
+        let mut floating: Vec<(Unit, usize, f32)> = Vec::new();
+        let (mut all, mut covered) = (0, 0);
+        for _ in 0..3600 * 60 {
+            for number in &mut floating {
+                number.2 += FRAME;
+            }
+            floating.retain(|n| n.2 < NUMBER_SECS);
+            let mut events = Vec::new();
+            game.advance(f64::from(FRAME), &mut events);
+            for event in events {
+                let (Event::Hurt { unit, .. } | Event::Healed { unit, .. }) = event else { continue };
+                let place = free_place(floating.iter().filter(|f| f.0 == unit).map(|f| (f.1, f.2)));
+                all += 1;
+                covered +=
+                    u32::from(floating.iter().any(|n| n.0 == unit && n.1 == place && n.2 < NUMBER_CLEARS));
+                floating.push((unit, place, 0.0));
+            }
+        }
+        assert!(all > 5000);
+        assert!(covered * 200 < all, "{covered} of {all} numbers cover another");
+    }
+
+    #[test]
+    fn a_number_takes_the_first_place_that_is_clear() {
+        let place = |floating: &[(usize, f32)]| free_place(floating.iter().copied());
+        assert_eq!(place(&[]), 0);
+        assert_eq!(place(&[(0, 0.1)]), 1);
+        assert_eq!(place(&[(0, 0.1), (1, 0.0)]), 2);
+        assert_eq!(place(&[(0, 0.5), (1, 0.0)]), 0);
+        assert_eq!(place(&[(0, 0.1), (1, 0.3), (2, 0.0)]), 1);
     }
 
     #[test]
