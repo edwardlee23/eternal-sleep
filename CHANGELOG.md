@@ -3,7 +3,7 @@
 What players notice, newest first. The section of a version becomes the notes of
 its release.
 
-## Unreleased
+## 0.2.0 - 2026-12-15
 
 - Play in the browser, or download programs for Windows, Linux and macOS.
 - Keepsakes: Nightmares leave things behind that change how the hero who wears
