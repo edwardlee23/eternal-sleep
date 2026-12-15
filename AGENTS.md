@@ -81,4 +81,4 @@ Environment variables for development:
 ## Status
 
 Playable: battle, growth, offline progress, ten memories, awakening, English and
-Traditional Chinese, sound. Not there yet: a web build, equipment.
+Traditional Chinese, sound, keepsakes (equipment). Not there yet: a web build.

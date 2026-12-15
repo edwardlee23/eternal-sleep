@@ -4,8 +4,8 @@ use crate::{
     app::{Dream, Happened},
     i18n::{Locale, Tr, short_number},
     settings::Settings,
-    sim::{AWAKEN_DEPTH, Event, Game, HEROES, Journal, MEMORIES, Phase, Unit},
-    stage::{Actor, Portraits},
+    sim::{AWAKEN_DEPTH, BAG, Event, Game, HEROES, Journal, Keepsake, MEMORIES, Phase, Unit},
+    stage::{Actor, KeepsakeArt, Portraits},
 };
 use bevy::{
     input_focus::{FocusCause, InputFocus, InputFocusVisible},
@@ -38,6 +38,8 @@ pub fn plugin(app: &mut App) {
             paint_buttons,
             fill_bars,
             write_labels,
+            show_worn,
+            follow_bag,
             show_page,
             size_text,
             spawn_numbers,
@@ -54,6 +56,11 @@ enum Action {
     AskAwaken,
     Awaken,
     Memories,
+    /// Opens what a hero can wear.
+    Keepsakes(usize),
+    Wear(usize, Keepsake),
+    TakeOff(usize),
+    LetGo(Keepsake),
     Settings,
     Change(Choice),
     TurnPage,
@@ -124,6 +131,8 @@ pub struct Page {
     choices: Vec<Choice>,
     /// Its place, from 1, among pages opened together, and how many those are.
     place: Option<(u32, u32)>,
+    /// The hero whose keepsakes are chosen here.
+    wearer: Option<usize>,
 }
 
 impl Page {
@@ -132,7 +141,7 @@ impl Page {
     }
 
     fn titled(title: Tr, lines: Vec<Tr>) -> Self {
-        Self { title, lines, confirm: None, journal: None, choices: Vec::new(), place: None }
+        Self { title, lines, confirm: None, journal: None, choices: Vec::new(), place: None, wearer: None }
     }
 
     pub fn notice(notice: Notice) -> Self {
@@ -150,6 +159,11 @@ impl Page {
         Self::titled(Tr::new(format!("memory-{index}-title")), vec![Tr::new(format!("memory-{index}-text"))])
     }
 
+    fn keepsakes(hero: usize) -> Self {
+        let title = Tr::new("keepsakes-title").message("hero", format!("hero-{hero}"));
+        Self { wearer: Some(hero), ..Self::titled(title, vec![Tr::new("keepsakes-hint")]) }
+    }
+
     fn settings() -> Self {
         Self { choices: Choice::ALL.to_vec(), ..Self::new("settings", [Tr::new("settings-keys")]) }
     }
@@ -163,6 +177,9 @@ impl Page {
             Tr::new("journal-falls").count("count", journal.falls),
             Tr::new("journal-gains").amount("reverie", journal.reverie).count("levels", journal.levels),
         ];
+        if journal.keepsakes > 0 {
+            lines.push(Tr::new("journal-keepsakes").count("count", journal.keepsakes));
+        }
         if journal.memories > 0 {
             lines.push(Tr::new("memory-found"));
         }
@@ -222,6 +239,13 @@ impl Pages {
         self.0.iter().find_map(|p| p.journal)
     }
 }
+
+/// The picture or the sign on the button for what a hero wears.
+#[derive(Component)]
+struct Worn(usize);
+
+#[derive(Component)]
+struct NothingWorn(usize);
 
 #[derive(Component)]
 struct PageRoot;
@@ -423,7 +447,17 @@ fn hero_card(parent: &mut ChildSpawnerCommands, hero: usize, portrait: Handle<Im
             card.spawn((Label::HitPoints(hero), text(15.0, MOONLIGHT)));
             card.spawn(bar(Bar::Health(hero), 8.0, HEALTH));
             card.spawn(bar(Bar::Gauge(hero), 4.0, GAUGE));
-            card.spawn(button(Action::Bond(hero), percent(100), 16.0, Label::BondCost(hero)));
+            card.spawn(Node { column_gap: px(8), ..default() }).with_children(|row| {
+                row.spawn(button(Action::Bond(hero), percent(100), 16.0, Label::BondCost(hero)));
+                let nothing = (NothingWorn(hero), Tr::new("keepsake-none"));
+                row.spawn(button(Action::Keepsakes(hero), px(48), 16.0, nothing)).with_children(|slot| {
+                    slot.spawn((
+                        Worn(hero),
+                        ImageNode::default(),
+                        Node { width: px(26), height: px(26), display: Display::None, ..default() },
+                    ));
+                });
+            });
         });
 }
 
@@ -471,6 +505,20 @@ fn perform(
                     pages.push(Page { place: Some((index + 1, game.memories)), ..Page::memory(index) });
                 }
             }
+        }
+        Action::Keepsakes(hero) => {
+            if pages.0.is_empty() {
+                pages.push(Page::keepsakes(hero));
+            }
+        }
+        Action::Wear(hero, keepsake) => {
+            game.wear(hero, keepsake);
+        }
+        Action::TakeOff(hero) => {
+            game.take_off(hero);
+        }
+        Action::LetGo(keepsake) => {
+            game.let_go(keepsake);
         }
         Action::Settings => {
             if pages.0.is_empty() {
@@ -580,6 +628,9 @@ fn enable_buttons(
             Action::Surge => game.surge_ready(),
             Action::AskAwaken | Action::Awaken => game.awaken_gain() > 0,
             Action::Memories => game.memories > 0,
+            Action::Keepsakes(hero) => game.worn[hero].is_some() || !game.bag.is_empty(),
+            Action::TakeOff(_) => game.bag.len() < BAG,
+            Action::Wear(..) | Action::LetGo(_) => true,
             Action::Settings | Action::Change(_) | Action::TurnPage | Action::ClosePage => true,
         };
         if usable && disabled {
@@ -644,6 +695,54 @@ fn fill_bars(dream: Res<Dream>, mut bars: Query<(&Bar, &mut Node)>) {
         if node.width != width {
             node.width = width;
         }
+    }
+}
+
+fn keepsake(keepsake: &Keepsake) -> Tr {
+    Tr::new(format!("keepsake-{}", keepsake.kind))
+        .message("rarity", format!("rarity-{}", keepsake.rarity))
+        .count("percent", keepsake.percent().round() as u64)
+}
+
+/// The picture of what each hero wears, on the hero's card.
+fn show_worn(
+    dream: Res<Dream>,
+    art: Res<KeepsakeArt>,
+    mut pictures: Query<(&Worn, &mut ImageNode, &mut Node), Without<NothingWorn>>,
+    mut signs: Query<(&NothingWorn, &mut Node)>,
+) {
+    let show = |node: &mut Mut<Node>, shown: bool| {
+        let display = if shown { Display::Flex } else { Display::None };
+        if node.display != display {
+            node.display = display;
+        }
+    };
+    for (worn, mut picture, mut node) in &mut pictures {
+        let keepsake = dream.0.worn[worn.0];
+        show(&mut node, keepsake.is_some());
+        if let Some(keepsake) = keepsake
+            && picture.image != art.0[keepsake.kind as usize]
+        {
+            picture.image = art.0[keepsake.kind as usize].clone();
+        }
+    }
+    for (sign, mut node) in &mut signs {
+        show(&mut node, dream.0.worn[sign.0].is_none());
+    }
+}
+
+/// Draws the page of keepsakes again when they change, by the player or by a find.
+fn follow_bag(
+    dream: Res<Dream>,
+    mut pages: ResMut<Pages>,
+    mut shown: Local<([Option<Keepsake>; HEROES], Vec<Keepsake>)>,
+) {
+    if shown.0 == dream.0.worn && shown.1 == dream.0.bag {
+        return;
+    }
+    *shown = (dream.0.worn, dream.0.bag.clone());
+    if pages.0.front().is_some_and(|p| p.wearer.is_some()) {
+        pages.set_changed();
     }
 }
 
@@ -713,8 +812,10 @@ fn size_text(settings: Res<Settings>, mut texts: Query<(Ref<TextSize>, &mut Text
 
 fn show_page(
     mut commands: Commands,
+    dream: Res<Dream>,
     pages: Res<Pages>,
     roots: Query<Entity, With<PageRoot>>,
+    actions: Query<&Action>,
     mut focus: ResMut<InputFocus>,
     visible: Res<InputFocusVisible>,
     // The button the keyboard was on when the first page opened.
@@ -736,7 +837,16 @@ fn show_page(
         }
         return;
     };
+    // The button in use keeps the focus when the page is only drawn again.
+    let in_use = focus.get().and_then(|e| actions.get(e).ok()).copied();
     let mut first = None;
+    let mut same = None;
+    let mut reach = |action: Action, entity: Entity| {
+        first.get_or_insert(entity);
+        if Some(action) == in_use {
+            same = Some(entity);
+        }
+    };
     commands
         .spawn((
             PageRoot,
@@ -755,7 +865,7 @@ fn show_page(
             shade
                 .spawn((
                     Node {
-                        width: px(620),
+                        width: px(if page.wearer.is_some() { 760 } else { 620 }),
                         padding: UiRect::axes(px(34), px(28)),
                         border: UiRect::all(px(1)),
                         border_radius: BorderRadius::all(px(10)),
@@ -773,7 +883,29 @@ fn show_page(
                     }
                     for &of in &page.choices {
                         let row = button(Action::Change(of), percent(100), 18.0, Label::Choice(of));
-                        first.get_or_insert(panel.spawn(row).id());
+                        reach(Action::Change(of), panel.spawn(row).id());
+                    }
+                    if let Some(hero) = page.wearer {
+                        if let Some(worn) = &dream.0.worn[hero] {
+                            panel.spawn((Tr::new("keepsakes-worn"), text(16.0, MUTED)));
+                            let take_off = Action::TakeOff(hero);
+                            let row = button(take_off, percent(100), 16.0, keepsake(worn));
+                            reach(take_off, panel.spawn(row).id());
+                        }
+                        let count = Tr::new("keepsakes-bag").count("count", dream.0.bag.len() as u64);
+                        panel.spawn((count.count("most", BAG as u64), text(16.0, MUTED)));
+                        for found in &dream.0.bag {
+                            panel.spawn(Node { column_gap: px(8), ..default() }).with_children(|row| {
+                                let wear = Action::Wear(hero, *found);
+                                reach(
+                                    wear,
+                                    row.spawn(button(wear, percent(100), 16.0, keepsake(found))).id(),
+                                );
+                                let let_go = Action::LetGo(*found);
+                                let price = Tr::new("keepsake-let-go").amount("amount", found.worth());
+                                reach(let_go, row.spawn(button(let_go, px(300), 16.0, price)).id());
+                            });
+                        }
                     }
                     panel
                         .spawn(Node {
@@ -791,15 +923,15 @@ fn show_page(
                             let way_out = if page.confirm.is_some() { "cancel" } else { "continue" };
                             let turn =
                                 row.spawn(button(Action::TurnPage, auto(), 18.0, Tr::new(way_out))).id();
-                            first.get_or_insert(turn);
+                            reach(Action::TurnPage, turn);
                             if let Some((label, action)) = &page.confirm {
-                                row.spawn(button(*action, auto(), 18.0, label.clone()));
+                                reach(*action, row.spawn(button(*action, auto(), 18.0, label.clone())).id());
                             }
                         });
                 });
         });
     // Whoever uses the keyboard stays inside the page; nobody else sees a ring.
-    match first {
+    match same.or(first) {
         Some(entity) if visible.0 => focus.set(entity, FocusCause::Navigated),
         _ => focus.clear(),
     }
@@ -870,7 +1002,10 @@ fn float_numbers(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::i18n::Language;
+    use crate::{
+        i18n::Language,
+        sim::{KEEPSAKE_KINDS, RARITIES},
+    };
     use bevy::input::{
         ButtonState,
         keyboard::{Key, KeyboardInput, NativeKey},
@@ -880,7 +1015,7 @@ mod tests {
     fn labels_and_pages_fill_every_variable() {
         let mut game = Game::new(4);
         game.fast_forward(7200.0);
-        let journal = Journal { secs: 7384.0, falls: 2, memories: 1, ..Journal::default() };
+        let journal = Journal { secs: 7384.0, falls: 2, memories: 1, keepsakes: 2, ..Journal::default() };
         let kinds = [
             Label::Stratum,
             Label::Depth,
@@ -904,10 +1039,13 @@ mod tests {
             .iter()
             .flat_map(|&g| kinds.iter().map(|&k| label(g, &settings, k)).collect::<Vec<_>>())
             .collect();
-        for page in [Page::journal(&journal), Page::awaken(3), Page::settings()] {
+        for page in [Page::journal(&journal), Page::awaken(3), Page::settings(), Page::keepsakes(1)] {
             texts.push(page.title);
             texts.extend(page.lines);
             texts.extend(page.confirm.map(|(label, _)| label));
+        }
+        for kind in 0..KEEPSAKE_KINDS {
+            texts.extend((0..RARITIES).map(|rarity| keepsake(&Keepsake { kind, rarity, depth: 30 })));
         }
         for language in Language::ALL {
             let locale = Locale::new(language);
@@ -1001,7 +1139,7 @@ mod tests {
         .add_message::<Happened>()
         .add_observer(activate)
         .add_systems(Startup, build)
-        .add_systems(Update, (press_keys, walk_buttons, enable_buttons, show_page).chain());
+        .add_systems(Update, (press_keys, walk_buttons, enable_buttons, follow_bag, show_page).chain());
         app.world_mut().spawn((Window::default(), bevy::window::PrimaryWindow));
         app.update();
         app
@@ -1092,6 +1230,34 @@ mod tests {
         assert_eq!(focused(&app), None);
         press(&mut app, KeyCode::Space);
         assert_eq!((pages(&app), surge(&app)), (0, 0.0), "it released the Surge");
+    }
+
+    #[test]
+    fn keepsakes_are_worn_and_let_go_on_their_page() {
+        let (first, second) =
+            (Keepsake { kind: 0, rarity: 2, depth: 9 }, Keepsake { kind: 1, rarity: 0, depth: 9 });
+        let mut game = Game::new(4);
+        game.bag = vec![first, second];
+        let mut app = keyboard(game);
+        while focused(&app) != Some(Action::Keepsakes(1)) {
+            press(&mut app, KeyCode::Tab);
+        }
+        press(&mut app, KeyCode::Enter);
+        assert_eq!(focused(&app), Some(Action::Wear(1, first)));
+        press(&mut app, KeyCode::Enter);
+        let game = |app: &App| app.world().resource::<Dream>().0.clone();
+        assert_eq!((game(&app).worn[1], game(&app).bag), (Some(first), vec![second]));
+        assert_eq!(focused(&app), Some(Action::TakeOff(1)), "the page shows what is worn now");
+        press(&mut app, KeyCode::Tab);
+        press(&mut app, KeyCode::Tab);
+        assert_eq!(focused(&app), Some(Action::LetGo(second)));
+
+        // A find while the page is open does not move the focus.
+        app.world_mut().resource_mut::<Dream>().0.bag.insert(0, first);
+        app.update();
+        assert_eq!(focused(&app), Some(Action::LetGo(second)));
+        press(&mut app, KeyCode::Enter);
+        assert_eq!((game(&app).reverie, game(&app).bag), (second.worth(), vec![first]));
     }
 
     #[test]

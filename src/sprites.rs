@@ -166,6 +166,40 @@ const FOE_PALETTES: [[(char, Rgb); 5]; crate::sim::STRATA as usize] = [
     ],
 ];
 
+/// What heroes can wear, in the order of the kinds in the rules.
+const KEEPSAKES: [Half; crate::sim::KEEPSAKE_KINDS as usize] = [
+    [
+        "......oo", "......og", "......oo", "....oogg", "...ogggG", "..oggwww", "..ogwwww", ".oggwwwk",
+        ".oggwwwk", ".oggwwkk", "..ogwwww", "..oggwww", "...ogggg", "....oogg", "......oo", "........",
+    ],
+    [
+        "........", "........", "..oooooo", ".orrrrrr", ".orRRRRR", ".orrrrrr", ".ooooooo", ".okkkkgk",
+        ".okkkggg", ".okkkkgk", ".ooooooo", ".orrrrrr", ".orrrggr", ".orrrrrr", ".ooooooo", "........",
+    ],
+    [
+        "........", "........", "........", "oooooooo", "owwwwwww", "oowwwwww", "owowwwww", "owwowwww",
+        "owwwowww", "owwwworr", "owwwwwrR", "owwwwwrr", "owwwwwww", "oooooooo", "........", "........",
+    ],
+    [
+        "......oo", "......ok", "....oooo", "...okkkk", "..orrRRg", ".orrRRgg", ".orrRggG", ".orrRggG",
+        ".orrRggG", ".orrRggG", ".orrRRgg", "..orrRRg", "...okkkk", "....oooo", "......gg", "......gg",
+    ],
+    [
+        "........", ".....ooo", "...ooggg", "..oggGGG", "..ogGggg", ".ogGggoo", ".ogGgogg", ".ogGgogg",
+        ".ogGgogg", ".ogGgogg", ".ogGggoo", "..ogGggg", "..oggggg", "...ooggg", ".....ooo", "........",
+    ],
+];
+
+const KEEPSAKE_PALETTE: [(char, Rgb); 7] = [
+    ('o', [30, 24, 44]),
+    ('g', [214, 160, 72]),
+    ('G', [255, 226, 140]),
+    ('r', [156, 52, 66]),
+    ('R', [222, 104, 92]),
+    ('w', [236, 236, 246]),
+    ('k', [62, 54, 92]),
+];
+
 fn paint(half: &Half, colour: impl Fn(char) -> Option<Rgb>) -> Vec<u8> {
     let mut pixels = vec![0; SIZE * SIZE * 4];
     for (y, row) in half.iter().enumerate() {
@@ -215,6 +249,10 @@ pub fn foe(kind: usize, stratum: usize) -> Image {
     image(SIZE, paint(&FOES[kind], |l| find(&FOE_PALETTES[stratum], l)))
 }
 
+pub fn keepsake(kind: usize) -> Image {
+    image(SIZE, paint(&KEEPSAKES[kind], |l| find(&KEEPSAKE_PALETTE, l)))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -236,6 +274,9 @@ mod tests {
             for half in &FOES {
                 check(half, palette);
             }
+        }
+        for half in &KEEPSAKES {
+            check(half, &KEEPSAKE_PALETTE);
         }
         assert_eq!(FOES.len(), crate::sim::FOE_KINDS as usize + 1);
         for index in 0..crate::sim::HEROES {
