@@ -25,7 +25,7 @@ bond-rank = Bond { $rank }
 surge = Surge
 surge-charging = Surge { $percent }%
 awaken = Awaken +{ $amount }
-awaken-locked = Awaken at depth { $depth }
+awaken-locked = Awaken after depth { $depth }
 memories = Memories { $found }/{ $total }
 continue = Continue
 cancel = Not yet
@@ -34,8 +34,13 @@ intro-title = You are asleep
 intro-text = You do not remember lying down. Four figures wait in the dark, and each of them has your face. "Down," says the bravest one. "What we lost is further down."
 intro-hint = They fight and sink on their own, even while you are away. Spend Reverie to deepen your bond with them, and press Surge when it is full.
 
-journal-title = The dream went on
-journal-time = You were away for { $hours ->
+notice-title = About your save
+notice-not-saving = The game cannot write its save right now, so your progress may be lost when you close it.
+notice-set-aside = Your save could not be read. It is still in the save folder under another name, and a new game has begun.
+notice-already-open = The game is already open in another window. Nothing you do in this one will be saved.
+
+journal-title = While you were away
+journal-time = The dream went on for { $hours ->
         [0] {""}
         [one] { $hours } hour{" "}
        *[other] { $hours } hours{" "}

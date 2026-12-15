@@ -1,20 +1,21 @@
 //! Puts the pieces together: the clock that drives the rules, the save, the window.
 
 use crate::{
-    hud::{self, Page, Pages},
+    hud::{self, Notice, Page, Pages},
     i18n::{self, Language, Locale, Tr},
-    save::{self, Save},
+    save::{self, Loaded, Save},
     sim::{Event, Game},
     stage,
 };
 use bevy::{
+    app::OnAppExitSystems,
     asset::AssetId,
     prelude::*,
     render::view::screenshot::{Screenshot, ScreenshotCaptured, save_to_disk},
     time::Real,
     winit::WinitSettings,
 };
-use std::path::PathBuf;
+use std::{fs::File, path::PathBuf};
 
 /// A gap in the clock this long (a sleeping computer) counts as time away.
 const AWAY_SECS: f64 = 60.0;
@@ -29,7 +30,10 @@ pub struct Happened(pub Event);
 
 #[derive(Resource)]
 struct SaveFile {
-    path: Option<PathBuf>,
+    /// The path with the claim on it; None when this game cannot be saved.
+    file: Option<(PathBuf, File)>,
+    /// The last save failed, and the player has been told.
+    failing: bool,
     /// Wall clock at the last frame, in Unix seconds.
     last_seen: f64,
     timer: Timer,
@@ -45,20 +49,16 @@ struct Shot {
 
 pub fn run() -> AppExit {
     let now = save::unix_now();
-    let mut path = save::default_path();
-    let mut problem = None;
-    let saved = match path.as_deref().map(save::load) {
-        Some(Ok(saved)) => saved,
-        Some(Err(error)) => {
-            // Unreadable is not the same as absent: playing on must not replace it.
-            problem = Some(format!("cannot read the save, so this game will not be saved: {error}"));
-            path = None;
-            None
-        }
-        None => None,
-    };
-
     let mut pages = Pages::default();
+    let mut problem = None;
+    let opened = open_save(&mut problem);
+    if let Some((notice, _)) = &problem {
+        pages.push(Page::notice(*notice));
+    }
+    let (file, saved) = match opened {
+        Some((path, lock, saved)) => (Some((path, lock)), saved),
+        None => (None, None),
+    };
     let (game, language) = match saved {
         Some(mut save) => {
             come_back(&mut save.game, now - save.saved_at, &mut pages);
@@ -83,8 +83,8 @@ pub fn run() -> AppExit {
         }),
         ..default()
     }));
-    if let Some(problem) = problem {
-        error!("{problem}");
+    if let Some((_, detail)) = problem {
+        error!("{detail}");
     }
 
     // Replacing the default font spares every text from naming one.
@@ -107,7 +107,8 @@ pub fn run() -> AppExit {
         .insert_resource(locale)
         .insert_resource(pages)
         .insert_resource(SaveFile {
-            path,
+            file,
+            failing: false,
             last_seen: now,
             timer: Timer::from_seconds(AUTOSAVE_SECS, TimerMode::Repeating),
         })
@@ -116,8 +117,40 @@ pub fn run() -> AppExit {
         .add_systems(PreUpdate, pass_time)
         .add_systems(Update, title_window.run_if(resource_changed::<Locale>))
         .add_systems(PostUpdate, i18n::translate.before(bevy::ui::UiSystems::Content))
-        .add_systems(Last, keep_save)
+        // In this set it runs after the system that turns a closed window into an exit.
+        .add_systems(Last, keep_save.in_set(OnAppExitSystems))
         .run()
+}
+
+type Opened = (PathBuf, File, Option<Box<Save>>);
+
+/// Claims and reads the save. None means this game must not touch it; the problem
+/// says why, for the player and for the log.
+fn open_save(problem: &mut Option<(Notice, String)>) -> Option<Opened> {
+    let Some(path) = save::default_path() else {
+        *problem = Some((Notice::NotSaving, "there is no user data folder".to_owned()));
+        return None;
+    };
+    let opened = save::claim(&path).and_then(|lock| match lock {
+        Some(lock) => Ok(Some((lock, save::load(&path)?))),
+        None => Ok(None),
+    });
+    match opened {
+        Ok(Some((lock, Loaded::Save(save)))) => Some((path, lock, Some(save))),
+        Ok(Some((lock, Loaded::Nothing))) => Some((path, lock, None)),
+        Ok(Some((lock, Loaded::SetAside))) => {
+            *problem = Some((Notice::SetAside, format!("{} was unusable and is renamed", path.display())));
+            Some((path, lock, None))
+        }
+        Ok(None) => {
+            *problem = Some((Notice::AlreadyOpen, "another copy of the game holds the save".to_owned()));
+            None
+        }
+        Err(error) => {
+            *problem = Some((Notice::NotSaving, format!("cannot open {}: {error}", path.display())));
+            None
+        }
+    }
 }
 
 /// Plays out time away and queues what there is to tell about it.
@@ -161,17 +194,23 @@ fn keep_save(
     mut file: ResMut<SaveFile>,
     dream: Res<Dream>,
     locale: Res<Locale>,
+    mut pages: ResMut<Pages>,
     mut exits: MessageReader<AppExit>,
 ) {
     let leaving = exits.read().next().is_some();
     if !file.timer.tick(time.delta()).just_finished() && !leaving {
         return;
     }
-    let Some(path) = &file.path else { return };
+    let Some((path, _)) = &file.file else { return };
     let save = Save::new(dream.0.clone(), locale.language(), file.last_seen);
-    if let Err(error) = save::store(path, &save) {
+    let result = save::store(path, &save);
+    if let Err(error) = &result {
         error!("cannot save to {}: {error}", path.display());
+        if !file.failing {
+            pages.push(Page::notice(Notice::NotSaving));
+        }
     }
+    file.failing = result.is_err();
 }
 
 fn title_window(locale: Res<Locale>, mut window: Single<&mut Window>) {

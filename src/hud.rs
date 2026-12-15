@@ -77,6 +77,17 @@ enum Bar {
     Surge,
 }
 
+/// Something about the save that the player has to know.
+#[derive(Clone, Copy, Debug)]
+pub enum Notice {
+    /// Progress is not being written.
+    NotSaving,
+    /// The save was unusable and is kept under another name.
+    SetAside,
+    /// Another copy of the game is running.
+    AlreadyOpen,
+}
+
 /// A page of story, shown over the game until it is turned.
 #[derive(Clone, Debug)]
 pub struct Page {
@@ -88,6 +99,17 @@ pub struct Page {
 impl Page {
     pub fn new(title: &'static str, lines: impl IntoIterator<Item = Tr>) -> Self {
         Self { title: Tr::new(title), lines: lines.into_iter().collect(), confirm: None }
+    }
+
+    pub fn notice(notice: Notice) -> Self {
+        Self::new(
+            "notice-title",
+            [match notice {
+                Notice::NotSaving => Tr::new("notice-not-saving"),
+                Notice::SetAside => Tr::new("notice-set-aside"),
+                Notice::AlreadyOpen => Tr::new("notice-already-open"),
+            }],
+        )
     }
 
     pub fn memory(index: u32) -> Self {

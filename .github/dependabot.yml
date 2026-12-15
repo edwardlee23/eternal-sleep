@@ -11,6 +11,11 @@ updates:
     groups:
       minor-and-patch:
         update-types: [minor, patch]
+    # Every 0.x release of Bevy breaks its API and can change how the game looks,
+    # so a person does that upgrade.
+    ignore:
+      - dependency-name: bevy
+        update-types: ["version-update:semver-minor", "version-update:semver-major"]
 
   - package-ecosystem: github-actions
     directory: /

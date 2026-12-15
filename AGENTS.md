@@ -62,6 +62,9 @@ Environment variables for development:
 
 - Every change goes through a pull request, squashed, with `check` green.
 - Dependabot's minor and patch updates merge themselves; majors wait for a person.
+  Bevy is left out: upgrade it by hand and look at the game.
+- Those automatic merges do not start CI on `main` (GitHub does not run workflows
+  for its own token). Start it with `gh workflow run CI` when you need it.
 
 ## Layout
 

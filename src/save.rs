@@ -3,7 +3,8 @@
 use crate::{i18n::Language, sim::Game};
 use serde::{Deserialize, Serialize};
 use std::{
-    fs, io,
+    fs::{self, File, TryLockError},
+    io::{self, Write},
     path::{Path, PathBuf},
     time::{SystemTime, UNIX_EPOCH},
 };
@@ -37,22 +38,44 @@ pub fn default_path() -> Option<PathBuf> {
     Some(dirs::data_dir()?.join("eternal-sleep").join("save.json"))
 }
 
+#[derive(Debug, PartialEq)]
+pub enum Loaded {
+    Nothing,
+    Save(Box<Save>),
+    /// There was a file, but not a usable save; it now has another name.
+    SetAside,
+}
+
+/// Claims the save for this copy of the game until the file is dropped; None when
+/// another copy holds it.
+pub fn claim(path: &Path) -> io::Result<Option<File>> {
+    if let Some(folder) = path.parent() {
+        fs::create_dir_all(folder)?;
+    }
+    let lock = File::create(path.with_extension("lock"))?;
+    match lock.try_lock() {
+        Ok(()) => Ok(Some(lock)),
+        Err(TryLockError::WouldBlock) => Ok(None),
+        Err(TryLockError::Error(error)) => Err(error),
+    }
+}
+
 /// Reads the save. One that cannot be used is moved aside, never overwritten.
-pub fn load(path: &Path) -> io::Result<Option<Save>> {
+pub fn load(path: &Path) -> io::Result<Loaded> {
     let text = match fs::read(path) {
         Ok(text) => text,
-        Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(None),
+        Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(Loaded::Nothing),
         Err(e) => return Err(e),
     };
     if let Ok(save) = serde_json::from_slice::<Save>(&text)
         && save.version == VERSION
         && save.game.is_sound()
     {
-        return Ok(Some(save));
+        return Ok(Loaded::Save(Box::new(save)));
     }
     let aside = path.with_extension(format!("broken-{}.json", unix_now() as u64));
     fs::rename(path, aside)?;
-    Ok(None)
+    Ok(Loaded::SetAside)
 }
 
 /// Writes beside the save and swaps it in, so a crash cannot leave half a file.
@@ -61,7 +84,11 @@ pub fn store(path: &Path, save: &Save) -> io::Result<()> {
         fs::create_dir_all(folder)?;
     }
     let fresh = path.with_extension("tmp");
-    fs::write(&fresh, serde_json::to_vec(save)?)?;
+    let mut file = File::create(&fresh)?;
+    file.write_all(&serde_json::to_vec(save)?)?;
+    // Without this a power cut could leave the new name on an empty file.
+    file.sync_all()?;
+    drop(file);
     fs::rename(&fresh, path)
 }
 
@@ -79,13 +106,25 @@ mod tests {
     fn a_save_comes_back_the_same() {
         let folder = folder("roundtrip");
         let path = folder.join("deep").join("save.json");
-        assert_eq!(load(&path).unwrap(), None);
+        assert_eq!(load(&path).unwrap(), Loaded::Nothing);
         let mut game = Game::new(9);
         game.fast_forward(1234.5);
         let save = Save::new(game, Language::TraditionalChinese, 1000.0);
         store(&path, &save).unwrap();
         store(&path, &save).unwrap();
-        assert_eq!(load(&path).unwrap(), Some(save));
+        assert_eq!(load(&path).unwrap(), Loaded::Save(Box::new(save)));
+        fs::remove_dir_all(folder).unwrap();
+    }
+
+    #[test]
+    fn only_one_copy_can_claim_the_save() {
+        let folder = folder("claim");
+        let path = folder.join("save.json");
+        let first = claim(&path).unwrap();
+        assert!(first.is_some());
+        assert!(claim(&path).unwrap().is_none());
+        drop(first);
+        assert!(claim(&path).unwrap().is_some());
         fs::remove_dir_all(folder).unwrap();
     }
 
@@ -104,7 +143,7 @@ mod tests {
             serde_json::to_string(&unsound).unwrap(),
         ] {
             fs::write(&path, &text).unwrap();
-            assert_eq!(load(&path).unwrap(), None);
+            assert_eq!(load(&path).unwrap(), Loaded::SetAside);
             assert!(!path.exists());
             let kept: Vec<_> = fs::read_dir(&folder).unwrap().map(|e| e.unwrap().path()).collect();
             assert_eq!(kept.len(), 1);

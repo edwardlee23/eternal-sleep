@@ -34,8 +34,13 @@ intro-title = 你睡著了
 intro-text = 你不記得自己是何時躺下的。黑暗中有四個人影在等你，每一個都有你的臉。「往下走，」最勇敢的那個說，「我們弄丟的東西，在更深的地方。」
 intro-hint = 他們會自己戰鬥、自己下沉，你離開時也不會停。用幻想加深你與他們的羈絆，夢湧蓄滿時按下它。
 
-journal-title = 夢仍在繼續
-journal-time = 你離開了{ $hours ->
+notice-title = 關於你的存檔
+notice-not-saving = 遊戲目前無法寫入存檔，關閉後進度可能會遺失。
+notice-set-aside = 無法讀取你的存檔。它仍以另一個檔名留在存檔資料夾裡，遊戲已重新開始。
+notice-already-open = 遊戲已經在另一個視窗開啟，在這個視窗的進度不會儲存。
+
+journal-title = 你離開的時候
+journal-time = 夢持續了{ $hours ->
         [0] {""}
        *[other] {" "}{ $hours } 小時
     } { $minutes } 分鐘。

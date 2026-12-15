@@ -210,7 +210,7 @@ mod tests {
         let sources = [include_str!("hud.rs"), include_str!("app.rs")];
         let mut seen = 0;
         for source in sources {
-            for call in ["Tr::new(\"", ".message(\""] {
+            for call in ["Tr::new(\"", "Page::new(\"", "Self::new(\"", ".message(\""] {
                 for part in source.split(call).skip(1) {
                     let literal = part.split('"').next().unwrap();
                     assert!(known.contains_key(literal), "{literal}");

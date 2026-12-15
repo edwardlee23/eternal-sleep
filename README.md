@@ -16,7 +16,7 @@ away. Every tenth depth a Nightmare guards one of the memories you lost.
   when you come back.
 - **Your part**: spend Reverie on the party's bonds, and release the Surge when
   it is full.
-- **Awaken** from depth 20 on to start over with Lucidity, a permanent bonus.
+- **Awaken** once depth 20 is cleared to start over with Lucidity, a permanent bonus.
 - **Languages**: English and Traditional Chinese (繁體中文), switched in the game.
 
 ## Play
