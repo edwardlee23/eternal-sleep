@@ -14,8 +14,8 @@ away. Every tenth depth a Nightmare guards one of the memories you lost.
 
 - **Idle**: battles run on their own. Time away, up to 24 hours, is played out
   when you come back.
-- **Your part**: spend Reverie on the party's bonds, and release the Surge when
-  it is full.
+- **Bonds**: the party spends its Reverie on them by itself, or leaves that to you.
+- **Your part**: release the Surge when it is full, and choose who grows first.
 - **Keepsakes**: Nightmares, and now and then other fights, leave things behind that
   change how the hero who wears them fights.
 - **Awaken** once depth 20 is cleared to start over with Lucidity, a permanent bonus.
@@ -62,10 +62,11 @@ cargo run --release
 |---|---|
 | Space | Release the Surge, or turn a page |
 | 1 to 4 | Deepen a bond |
+| B | Bonds deepen by themselves, or only by hand |
 | Tab, Shift+Tab | Go from button to button; Enter or Space presses one |
 | Esc | Close a page, or let go of a button |
 | M | Memories |
-| O | Settings: language, volumes, text size, calm motion, full screen |
+| O | Settings: bonds, language, volumes, text size, calm motion, full screen |
 | L | Change language |
 | F11 | Full screen |
 

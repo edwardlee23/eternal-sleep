@@ -70,6 +70,7 @@ pub fn store(path: &Path, save: &Save) -> io::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::sim::Phase;
     use std::{fs, path::PathBuf};
 
     fn folder(name: &str) -> PathBuf {
@@ -115,6 +116,21 @@ mod tests {
         assert_eq!((game.ended, game.slept), (false, None));
         assert_eq!((game.victories, game.falls), (658, 191));
         assert_eq!(game.foes.len(), 2);
+        assert!(game.tends_bonds);
+        assert!(game.fast_forward(3600.0).victories > 0);
+
+        // In the middle of a fight, with keepsakes.
+        fs::write(&path, include_str!("../tests/saves/0.2.0.json")).unwrap();
+        let Loaded::Save(save) = load(&path).unwrap() else { panic!("the save was set aside") };
+        assert_eq!(
+            (save.settings.text_percent(), save.settings.music(), save.settings.calm),
+            (115, 75, true)
+        );
+        let mut game = save.game;
+        assert_eq!((game.phase, game.foes.len()), (Phase::Fighting, 4));
+        assert_eq!(game.heroes.each_ref().map(|h| h.bond), [28, 27, 27, 27]);
+        assert_eq!((game.found, game.bag.len(), game.worn.iter().flatten().count()), (40, 6, 4));
+        assert!(!game.ended && game.slept.is_some() && game.tends_bonds);
         assert!(game.fast_forward(3600.0).victories > 0);
         fs::remove_dir_all(folder).unwrap();
     }

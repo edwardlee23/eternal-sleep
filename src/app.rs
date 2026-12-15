@@ -325,6 +325,7 @@ mod tests {
     fn gaps_in_a_row_are_told_in_one_journal() {
         let mut pages = Pages::default();
         let mut game = Game::new(1);
+        game.tends_bonds = false;
         for _ in 0..12 {
             come_back(&mut game, 3600.0, &mut pages);
         }
