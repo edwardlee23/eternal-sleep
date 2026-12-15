@@ -138,6 +138,7 @@ mod tests {
         assert_eq!(game.heroes.each_ref().map(|h| h.bond), [21, 20, 20, 20]);
         assert_eq!((game.reverie, game.surge), (9388.0, 0.34));
         assert_eq!((game.lucidity, game.awakenings, game.memories), (8, 1, 4));
+        assert_eq!((game.ended, game.slept), (false, None));
         assert_eq!((game.victories, game.falls), (658, 191));
         assert_eq!(game.foes.len(), 2);
         assert!(game.fast_forward(3600.0).victories > 0);

@@ -2,6 +2,7 @@
 
 use crate::{
     app::{Dream, Happened},
+    hud::Pages,
     settings::Settings,
     sim::{Event, HEROES, KEEPSAKE_KINDS, Phase, STRATA, Unit},
     sprites,
@@ -70,6 +71,14 @@ const PALETTES: [Palette; STRATA as usize] = [
         glow: Vec3::new(1.00, 0.24, 0.46),
     },
 ];
+
+/// The room above the dream, while its pages are read.
+const ROOM: Palette = Palette {
+    fog: Vec3::new(0.62, 0.54, 0.44),
+    ground: Vec3::new(0.86, 0.80, 0.72),
+    light: Vec3::new(1.00, 0.95, 0.86),
+    glow: Vec3::new(1.00, 0.84, 0.56),
+};
 
 /// The palette on show, easing towards the stratum's own.
 #[derive(Resource)]
@@ -333,6 +342,7 @@ fn build(
 fn change_mood(
     time: Res<Time>,
     dream: Res<Dream>,
+    pages: Res<Pages>,
     settings: Res<Settings>,
     art: Res<Art>,
     mut mood: ResMut<Mood>,
@@ -345,7 +355,7 @@ fn change_mood(
     mut moon: Single<&mut Transform, With<Moon>>,
 ) {
     let dt = time.delta_secs();
-    let target = PALETTES[dream.0.stratum() as usize];
+    let target = if pages.awake() { ROOM } else { PALETTES[dream.0.stratum() as usize] };
     let ease = 1.0 - ops::exp(-dt * 1.2);
     let now = &mut mood.now;
     for (from, to) in [

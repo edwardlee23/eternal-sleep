@@ -197,6 +197,12 @@ pub struct Game {
     /// Keepsakes found in all sleeps.
     #[serde(default)]
     pub found: u64,
+    /// The player has woken up and read the ending. The dream goes on all the same.
+    #[serde(default)]
+    pub ended: bool,
+    /// Seconds slept in all; None in a game begun before this was counted.
+    #[serde(default)]
+    pub slept: Option<f64>,
 }
 
 impl Game {
@@ -227,6 +233,8 @@ impl Game {
             worn: [None; HEROES],
             bag: Vec::new(),
             found: 0,
+            ended: false,
+            slept: Some(0.0),
         };
         game.restore(1.0);
         game
@@ -250,6 +258,8 @@ impl Game {
             && fair(self.reverie)
             && share(self.surge)
             && self.memories <= MEMORIES
+            && (!self.ended || self.can_wake())
+            && self.slept.is_none_or(fair)
             && self.foes.len() <= MAX_FOES
             && self.bag.len() <= BAG
             && self
@@ -338,8 +348,21 @@ impl Game {
         self.falls = old.falls;
         self.worn = old.worn;
         self.found = old.found;
+        self.ended = old.ended;
+        self.slept = old.slept;
         self.restore(1.0);
         true
+    }
+
+    /// Every memory is back, so the dreamer can wake for good.
+    pub fn can_wake(&self) -> bool {
+        self.memories >= MEMORIES
+    }
+
+    /// Ends the story. It takes nothing from the dream, which goes on where it was.
+    pub fn wake(&mut self) -> bool {
+        self.ended |= self.can_wake();
+        self.can_wake()
     }
 
     /// What the keepsake of this kind adds for a hero, as a share; zero without one.
@@ -457,6 +480,9 @@ impl Game {
     }
 
     fn tick(&mut self, events: &mut Vec<Event>) {
+        if let Some(slept) = &mut self.slept {
+            *slept += TICK;
+        }
         match self.phase {
             Phase::Sinking(left) if left > TICK => self.phase = Phase::Sinking(left - TICK),
             Phase::Sinking(_) => self.encounter(events),
@@ -914,6 +940,24 @@ mod tests {
     }
 
     #[test]
+    fn waking_needs_every_memory_and_takes_nothing() {
+        let mut game = Game::new(5);
+        play(&mut game, 180);
+        game.memories = MEMORIES - 1;
+        assert!(!game.wake());
+        assert!(!game.ended);
+        game.memories = MEMORIES;
+        let before = game.clone();
+        assert!(game.wake());
+        assert_eq!(game, Game { ended: true, ..before });
+        assert!(game.is_sound());
+        assert!(game.awaken());
+        assert!(game.ended, "an awakening does not forget the ending");
+        let slept = game.slept.expect("counted from the start");
+        assert!((slept - 180.0 * 60.0).abs() < 1.0, "{slept}");
+    }
+
+    #[test]
     fn awakening_needs_depth() {
         let mut game = Game::new(5);
         let before = game.clone();
@@ -966,7 +1010,7 @@ mod tests {
             fighting.advance(TICK, &mut Vec::new());
         }
         assert!(fighting.is_sound());
-        let breaks: [(&str, fn(&mut Game)); 12] = [
+        let breaks: [(&str, fn(&mut Game)); 14] = [
             ("endless sinking", |g| g.phase = Phase::Sinking(1e300)),
             ("endless fall", |g| g.phase = Phase::Fallen(1e300)),
             ("negative timer", |g| g.phase = Phase::Sinking(-1.0)),
@@ -977,6 +1021,8 @@ mod tests {
             ("foe that never acts", |g| g.foes[0].speed = 0.0),
             ("foe with endless turns", |g| g.foes[0].gauge = 1e300),
             ("hero with endless turns", |g| g.heroes[0].gauge = 1e300),
+            ("ending without its memories", |g| g.ended = true),
+            ("sleep without end", |g| g.slept = Some(f64::INFINITY)),
             ("unknown keepsake", |g| {
                 g.worn[0] = Some(Keepsake { kind: KEEPSAKE_KINDS, rarity: 0, depth: 1 })
             }),
