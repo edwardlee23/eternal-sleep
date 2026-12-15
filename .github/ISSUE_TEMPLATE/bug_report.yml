@@ -6,7 +6,7 @@ body:
     id: version
     attributes:
       label: Version
-      description: The commit, and your operating system
+      description: The version at the bottom of the settings page, and your operating system
     validations:
       required: true
   - type: textarea

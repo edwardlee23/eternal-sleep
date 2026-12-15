@@ -6,18 +6,20 @@ use crate::{
     save::{self, Loaded, Save},
     settings::Settings,
     sim::{Event, Game},
-    sound, stage,
+    sound, sprites, stage,
 };
 use bevy::{
     app::OnAppExitSystems,
     asset::AssetId,
+    ecs::system::NonSendMarker,
     prelude::*,
     render::view::screenshot::{Screenshot, ScreenshotCaptured, save_to_disk},
     time::Real,
-    window::WindowMode,
-    winit::{UpdateMode, WinitSettings},
+    window::{PrimaryWindow, WindowMode},
+    winit::{UpdateMode, WINIT_WINDOWS, WinitSettings},
 };
 use std::{fs::File, path::PathBuf, time::Duration};
+use winit::window::Icon;
 
 /// A gap in the clock this long (a sleeping computer) counts as time away.
 const AWAY_SECS: f64 = 60.0;
@@ -125,6 +127,7 @@ pub fn run() -> AppExit {
         .add_systems(
             Update,
             (
+                show_icon,
                 title_window.run_if(resource_changed::<Locale>),
                 fill_screen.run_if(resource_changed::<Settings>),
             ),
@@ -240,6 +243,32 @@ fn keep_save(
 
 fn title_window(locale: Res<Locale>, mut window: Single<&mut Window>) {
     window.title = locale.text(&Tr::new("game-title"));
+}
+
+/// Puts the icon on the window, once there is one. Bevy has no setting for it.
+fn show_icon(
+    window: Single<Entity, With<PrimaryWindow>>,
+    mut done: Local<bool>,
+    // Windows can only be reached from the main thread.
+    _main_thread: NonSendMarker,
+) {
+    const SCALE: usize = 4;
+    if *done {
+        return;
+    }
+    WINIT_WINDOWS.with_borrow(|windows| {
+        let Some(window) = windows.get_window(*window) else { return };
+        *done = true;
+        let side = (sprites::SIZE * SCALE) as u32;
+        match Icon::from_rgba(sprites::icon(SCALE), side, side) {
+            Ok(icon) => {
+                #[cfg(windows)]
+                winit::platform::windows::WindowExtWindows::set_taskbar_icon(&**window, Some(icon.clone()));
+                window.set_window_icon(Some(icon));
+            }
+            Err(error) => warn!("no window icon: {error}"),
+        }
+    });
 }
 
 fn window_mode(settings: &Settings) -> WindowMode {

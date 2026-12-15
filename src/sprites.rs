@@ -200,6 +200,14 @@ const KEEPSAKE_PALETTE: [(char, Rgb); 7] = [
     ('k', [62, 54, 92]),
 ];
 
+/// The moon, asleep.
+const ICON: [(char, Rgb); 4] =
+    [('n', [26, 24, 58]), ('m', [240, 236, 212]), ('k', [58, 50, 92]), ('r', [232, 170, 160])];
+const ICON_HALF: Half = [
+    "..nnnnnn", ".nnnnnnn", "nnnnnmmm", "nnnmmmmm", "nnnmmmmm", "nnmmmmmm", "nnmmmmmm", "nnmkmmkm",
+    "nnmmkkmm", "nnrrmmmm", "nnmmmmmm", "nnnmmmmk", "nnnmmmmm", "nnnnnmmm", ".nnnnnnn", "..nnnnnn",
+];
+
 fn paint(half: &Half, colour: impl Fn(char) -> Option<Rgb>) -> Vec<u8> {
     let mut pixels = vec![0; SIZE * SIZE * 4];
     for (y, row) in half.iter().enumerate() {
@@ -249,6 +257,18 @@ pub fn foe(kind: usize, stratum: usize) -> Image {
     image(SIZE, paint(&FOES[kind], |l| find(&FOE_PALETTES[stratum], l)))
 }
 
+/// The game's icon as RGBA, each pixel of the art drawn as a square of this size.
+pub fn icon(scale: usize) -> Vec<u8> {
+    let art = paint(&ICON_HALF, |l| find(&ICON, l));
+    let side = SIZE * scale;
+    (0..side * side)
+        .flat_map(|n| {
+            let at = (n / side / scale * SIZE + n % side / scale) * 4;
+            [art[at], art[at + 1], art[at + 2], art[at + 3]]
+        })
+        .collect()
+}
+
 pub fn keepsake(kind: usize) -> Image {
     image(SIZE, paint(&KEEPSAKES[kind], |l| find(&KEEPSAKE_PALETTE, l)))
 }
@@ -256,6 +276,47 @@ pub fn keepsake(kind: usize) -> Image {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The icon as a Windows .ico file with uncompressed pictures.
+    fn ico() -> Vec<u8> {
+        let scales = [1, 2, 3, 4, 8, 16];
+        let mut head = Vec::new();
+        let mut pictures = Vec::new();
+        for n in [0, 1, scales.len() as u16] {
+            head.extend(n.to_le_bytes());
+        }
+        for scale in scales {
+            let side = SIZE * scale;
+            let mask = side.div_ceil(32) * 4 * side;
+            let size = (40 + side * side * 4 + mask) as u32;
+            let at = (6 + 16 * scales.len() + pictures.len()) as u32;
+            // 256 is written as 0.
+            head.extend([side as u8, side as u8, 0, 0, 1, 0, 32, 0]);
+            head.extend(size.to_le_bytes());
+            head.extend(at.to_le_bytes());
+            // The height counts the mask as well.
+            for n in [40, side as u32, side as u32 * 2, 32 << 16 | 1, 0, 0, 0, 0, 0, 0] {
+                pictures.extend(n.to_le_bytes());
+            }
+            for row in icon(scale).chunks(side * 4).rev() {
+                pictures.extend(row.chunks(4).flat_map(|p| [p[2], p[1], p[0], p[3]]));
+            }
+            pictures.resize(pictures.len() + mask, 0);
+        }
+        head.extend(pictures);
+        head
+    }
+
+    #[test]
+    fn the_icon_file_is_drawn_from_the_art() {
+        assert!(include_bytes!("../assets/icon.ico") == ico().as_slice(), "run the test draw_icon");
+    }
+
+    #[test]
+    #[ignore = "writes assets/icon.ico"]
+    fn draw_icon() {
+        std::fs::write("assets/icon.ico", ico()).unwrap();
+    }
 
     #[test]
     fn every_figure_is_whole_and_coloured() {
@@ -275,6 +336,7 @@ mod tests {
                 check(half, palette);
             }
         }
+        check(&ICON_HALF, &ICON);
         for half in &KEEPSAKES {
             check(half, &KEEPSAKE_PALETTE);
         }

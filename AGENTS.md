@@ -15,6 +15,7 @@ Docs, comments and commits are in English.
 | Format | `cargo fmt` |
 | Lint | `cargo clippy --locked --all-targets -- -D warnings` |
 | Test | `cargo test --locked` |
+| Icon file, after changing its art | `cargo test draw_icon -- --ignored` |
 | Pacing table | `cargo test pacing_table -- --ignored --nocapture` |
 
 CI runs format (`cargo fmt --check`), lint and test as the job `check`.
@@ -60,6 +61,16 @@ Environment variables for development:
    The font is a subset of LXGW WenKai TC (Latin, punctuation and Big5), so
    another script needs a new subset or a further font.
 
+## Releasing
+
+1. In one pull request, raise `version` in `Cargo.toml` (and `Cargo.lock`) and turn
+   the changelog's *Unreleased* into that version.
+2. Try it without publishing: `gh workflow run Release`.
+3. Tag the merged commit `v<version>` and push the tag. The workflow tests and
+   builds on each system and publishes only when all have passed.
+
+A pull request that players will notice adds a line under *Unreleased*.
+
 ## Merging and dependency updates
 
 - Every change goes through a pull request, squashed, with `check` green.
@@ -76,7 +87,8 @@ Environment variables for development:
 - `src/sprites.rs`: pixel art as text. `src/stage.rs`: the 3D scene.
 - `src/sound.rs`: effects and music, made in code when the game starts.
 - `src/hud.rs`: the interface and story pages. `src/app.rs`: clock, window, wiring.
-- `assets/`: locales and the font, compiled into the program.
+- `assets/`: locales, the font and the icon, compiled into the program. `build.rs`
+  gives the icon to the Windows program.
 
 ## Status
 

@@ -16,6 +16,9 @@ updates:
     ignore:
       - dependency-name: bevy
         update-types: ["version-update:semver-minor", "version-update:semver-major"]
+      # It has to be the version that Bevy uses.
+      - dependency-name: winit
+        update-types: ["version-update:semver-minor", "version-update:semver-major"]
 
   - package-ecosystem: github-actions
     directory: /
