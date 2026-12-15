@@ -21,7 +21,19 @@ const SINK_SECS: f64 = 1.6;
 const FALL_SECS: f64 = 3.0;
 const RETREAT_DEPTHS: u32 = 3;
 const REST_HEAL: f64 = 0.35;
+/// Chance in percent that a plain strike of Whimsy's hits twice as hard.
+const TRUE_STRIKES: u32 = 30;
 const LUCIDITY_BONUS: f64 = 0.10;
+
+/// What the party can learn for Lucidity and keeps for good: one lesson for each
+/// hero, in their order, and one for all.
+pub const LESSONS: usize = HEROES + 1;
+pub const PARTY: usize = HEROES;
+pub const LESSON_RANKS: u32 = 5;
+/// For each lesson what one rank adds, in percent, the last in depths: less damage
+/// taken, a stronger art for each foe it strikes, health for the fallen, more true
+/// strikes, a deeper start.
+const LESSON_STEP: [u32; LESSONS] = [8, 5, 10, 8, 3];
 
 /// Keepsakes the party can carry besides those it wears.
 pub const BAG: usize = 6;
@@ -209,6 +221,9 @@ pub struct Game {
     /// The party deepens its bonds by itself, also while nobody watches.
     #[serde(default = "yes")]
     pub tends_bonds: bool,
+    /// Ranks learned; kept through awakenings.
+    #[serde(default)]
+    pub lessons: [u32; LESSONS],
 }
 
 fn yes() -> bool {
@@ -218,6 +233,11 @@ fn yes() -> bool {
 /// Reverie for the next bond of a hero who has this many.
 fn bond_price(bond: u32) -> f64 {
     (30.0 * 1.35f64.powf(f64::from(bond))).round()
+}
+
+/// Lucidity for all of this many ranks of one lesson: the n-th costs 3n.
+fn ranks_price(ranks: u32) -> u64 {
+    3 * u64::from(ranks) * (u64::from(ranks) + 1) / 2
 }
 
 impl Game {
@@ -251,6 +271,7 @@ impl Game {
             ended: false,
             slept: Some(0.0),
             tends_bonds: true,
+            lessons: [0; LESSONS],
         };
         game.restore(1.0);
         game
@@ -276,6 +297,8 @@ impl Game {
             && self.memories <= MEMORIES
             && (!self.ended || self.can_wake())
             && self.slept.is_none_or(fair)
+            && self.lessons.iter().all(|&rank| rank <= LESSON_RANKS)
+            && self.lucidity >= self.lucidity_spent()
             && self.foes.len() <= MAX_FOES
             && self.bag.len() <= BAG
             && self
@@ -349,6 +372,46 @@ impl Game {
         {}
     }
 
+    fn lucidity_spent(&self) -> u64 {
+        self.lessons.iter().map(|&ranks| ranks_price(ranks)).sum()
+    }
+
+    /// Lucidity that can still pay for lessons. Spending it takes nothing from its bonus.
+    pub fn lucidity_left(&self) -> u64 {
+        self.lucidity - self.lucidity_spent()
+    }
+
+    /// What the next rank costs; None when there is no more to learn.
+    pub fn lesson_price(&self, lesson: usize) -> Option<u64> {
+        let ranks = self.lessons[lesson];
+        (ranks < LESSON_RANKS).then(|| ranks_price(ranks + 1) - ranks_price(ranks))
+    }
+
+    /// Whether this much Lucidity pays for a rank of some lesson.
+    pub fn could_learn_with(&self, lucidity: u64) -> bool {
+        (0..LESSONS).filter_map(|l| self.lesson_price(l)).any(|price| price <= lucidity)
+    }
+
+    pub fn can_learn(&self, lesson: usize) -> bool {
+        self.lesson_price(lesson).is_some_and(|price| price <= self.lucidity_left())
+    }
+
+    pub fn learn(&mut self, lesson: usize) -> bool {
+        let can = self.can_learn(lesson);
+        self.lessons[lesson] += u32::from(can);
+        can
+    }
+
+    /// What this many ranks of a lesson do, in percent, or in depths for the party's.
+    pub fn lesson_effect(lesson: usize, ranks: u32) -> u32 {
+        LESSON_STEP[lesson] * ranks
+    }
+
+    /// What a lesson does now, as a share.
+    fn lesson(&self, lesson: usize) -> f64 {
+        f64::from(Self::lesson_effect(lesson, self.lessons[lesson])) / 100.0
+    }
+
     /// Lucidity an awakening would grant now; zero means it is not possible yet.
     pub fn awaken_gain(&self) -> u64 {
         if self.cleared < AWAKEN_DEPTH {
@@ -375,6 +438,8 @@ impl Game {
         self.ended = old.ended;
         self.slept = old.slept;
         self.tends_bonds = old.tends_bonds;
+        self.lessons = old.lessons;
+        self.depth = (1 + Self::lesson_effect(PARTY, self.lessons[PARTY])).min(self.best_depth);
         self.restore(1.0);
         true
     }
@@ -599,7 +664,11 @@ impl Game {
         if hero == MERCY {
             if art {
                 for h in 0..HEROES {
-                    self.heal(h, power * 2.0, events);
+                    if self.heroes[h].hp <= 0.0 {
+                        self.raise(h, events);
+                    } else {
+                        self.heal(h, power * 2.0, events);
+                    }
                 }
                 return;
             }
@@ -609,8 +678,10 @@ impl Game {
             }
         }
         if hero == REASON && art {
+            let struck = self.foes.iter().filter(|f| f.hp > 0.0).count() as f64;
+            let power = power * (1.2 + 1.2 * self.lesson(REASON) * struck);
             for f in 0..self.foes.len() {
-                self.hurt_foe(f, power * 1.2, false, events);
+                self.hurt_foe(f, power, false, events);
             }
             return;
         }
@@ -618,7 +689,11 @@ impl Game {
         let (scale, crit) = match (hero, art) {
             (VALOR, true) => (2.0, false),
             (WHIMSY, true) => (3.0, true),
-            (WHIMSY, false) if self.roll(100) < 30 => (2.0, true),
+            (WHIMSY, false)
+                if self.roll(100) < TRUE_STRIKES + Self::lesson_effect(WHIMSY, self.lessons[WHIMSY]) =>
+            {
+                (2.0, true)
+            }
             _ => (1.0, false),
         };
         self.hurt_foe(target, power * scale, crit, events);
@@ -702,11 +777,21 @@ impl Game {
         events.push(Event::Healed { unit: Unit::Hero(hero), amount });
     }
 
+    /// Brings a fallen hero back into the fight, for those who have learned it.
+    fn raise(&mut self, hero: usize, events: &mut Vec<Event>) {
+        let amount = self.max_hp(hero) * self.lesson(MERCY);
+        if amount > 0.0 {
+            self.heroes[hero].hp = amount;
+            events.push(Event::Healed { unit: Unit::Hero(hero), amount });
+        }
+    }
+
     fn hurt_hero(&mut self, hero: usize, amount: f64, events: &mut Vec<Event>) {
         if self.heroes[hero].hp <= 0.0 {
             return;
         }
-        let amount = amount * self.jitter();
+        let lesson = if hero == VALOR { self.lesson(VALOR) } else { 0.0 };
+        let amount = amount * (1.0 - lesson) * self.jitter();
         self.heroes[hero].hp = (self.heroes[hero].hp - amount).max(0.0);
         events.push(Event::Hurt { unit: Unit::Hero(hero), amount, crit: false });
     }
@@ -907,6 +992,114 @@ mod tests {
             (foe.hp, foe.max_hp, foe.atk) = (1e9, 1e9, 0.0);
         }
         game
+    }
+
+    #[test]
+    fn each_lesson_does_its_own_thing() {
+        let fight = |lesson: Option<usize>| {
+            let mut game = long_fight();
+            if let Some(lesson) = lesson {
+                game.lessons[lesson] = LESSON_RANKS;
+            }
+            for foe in &mut game.foes {
+                foe.atk = 0.01;
+            }
+            game.heroes[REASON].hp = 0.0;
+            let mut events = Vec::new();
+            game.advance(30.0, &mut events);
+            (game, events)
+        };
+        let count = |events: &[Event], what: fn(&Event) -> bool| events.iter().filter(|&e| what(e)).count();
+        let (_, plain) = fight(None);
+
+        // The same foes strike the same heroes, since no die falls differently.
+        let taken = |events: &[Event]| -> f64 {
+            let hurt = events.iter().filter_map(|e| match e {
+                Event::Hurt { unit: Unit::Hero(VALOR), amount, .. } => Some(*amount),
+                _ => None,
+            });
+            hurt.sum()
+        };
+        let (_, valor) = fight(Some(VALOR));
+        assert!(taken(&plain) > 0.0 && (taken(&valor) / taken(&plain) - 0.6).abs() < 1e-9);
+
+        let risen = |e: &Event| matches!(e, Event::Healed { unit: Unit::Hero(REASON), .. });
+        let (game, mercy) = fight(Some(MERCY));
+        assert!(count(&plain, risen) == 0 && count(&mercy, risen) > 0 && game.heroes[REASON].hp > 0.0);
+
+        let truly = |e: &Event| matches!(e, Event::Hurt { crit: true, .. });
+        assert!(count(&fight(Some(WHIMSY)).1, truly) > count(&plain, truly));
+
+        // Reason's art, with one foe and with four.
+        let art = |ranks: u32, foes: usize| {
+            let mut game = long_fight();
+            game.foes = vec![game.foes[0].clone(); foes];
+            game.lessons[REASON] = ranks;
+            game.heroes[REASON].actions = BASES[REASON].art_every - 1;
+            game.hero_acts(REASON, &mut Vec::new());
+            game.foes[0].max_hp - game.foes[0].hp
+        };
+        assert!((art(5, 1) / art(0, 1) - 1.25).abs() < 1e-6);
+        assert!((art(5, 4) / art(0, 4) - 2.0).abs() < 1e-6);
+    }
+
+    #[test]
+    fn lessons_are_paid_for_and_kept() {
+        let mut game = Game::new(5);
+        assert!(!game.learn(VALOR), "there is no Lucidity yet");
+        play(&mut game, 180);
+        assert!(game.awaken());
+        let (lucidity, strength) = (game.lucidity, game.attack(VALOR));
+        assert!(game.learn(PARTY));
+        assert_eq!((game.lucidity, game.lucidity_left()), (lucidity, lucidity - 3));
+        assert_eq!(game.attack(VALOR), strength, "spending keeps the bonus");
+        while (0..LESSONS).any(|l| game.learn(l)) {}
+        assert!(!game.could_learn_with(game.lucidity_left()) && game.is_sound());
+
+        let lessons = game.lessons;
+        play(&mut game, 240);
+        assert!(game.awaken());
+        assert_eq!(game.lessons, lessons);
+        assert_eq!(game.depth, 1 + 3 * lessons[PARTY]);
+        assert!(game.depth > 1 && game.is_sound());
+
+        game.lucidity = game.lucidity_spent() - 1;
+        assert!(!game.is_sound(), "it could not have paid for them");
+        game.lucidity = 1000;
+        assert!(game.is_sound());
+        while (0..LESSONS).any(|l| game.learn(l)) {}
+        assert_eq!((game.lessons, game.lucidity_left()), ([LESSON_RANKS; LESSONS], 1000 - 225));
+        assert_eq!(game.lesson_price(VALOR), None);
+        game.lessons[VALOR] += 1;
+        assert!(!game.is_sound(), "there is no such rank");
+    }
+
+    /// A day of a player who awakens every few hours; the memories found.
+    fn day_of_awakenings(seed: u64, hours: u32, learns: bool) -> u32 {
+        let mut game = Game::new(seed);
+        for _ in 0..24 / hours {
+            play(&mut game, hours * 60);
+            game.awaken();
+            while learns
+                && let Some(next) =
+                    (0..LESSONS).filter(|&l| game.can_learn(l)).min_by_key(|&l| game.lessons[l])
+            {
+                game.learn(next);
+            }
+        }
+        game.memories
+    }
+
+    #[test]
+    fn lessons_do_not_end_the_story_in_a_day() {
+        for seed in [1, 99, 12345] {
+            for hours in [2, 4, 8] {
+                let (with, without) =
+                    (day_of_awakenings(seed, hours, true), day_of_awakenings(seed, hours, false));
+                println!("seed {seed}, every {hours} h: {with} memories, {without} without lessons");
+                assert!(with < MEMORIES, "seed {seed}, every {hours} h: the story is over in a day");
+            }
+        }
     }
 
     #[test]
