@@ -49,6 +49,7 @@ motion-calm = calm
 setting-screen = Screen · { $value }
 screen-window = window
 screen-full = full
+version = Version { $number }
 
 intro-title = You are asleep
 intro-text = You do not remember lying down. Four figures wait in the dark, and each of them has your face. "Down," says the bravest one. "What we lost is further down."

@@ -49,6 +49,7 @@ motion-calm = 平靜
 setting-screen = 畫面 · { $value }
 screen-window = 視窗
 screen-full = 全螢幕
+version = 版本 { $number }
 
 intro-title = 你睡著了
 intro-text = 你不記得自己是何時躺下的。黑暗中有四個人影在等你，每一個都有你的臉。「往下走，」最勇敢的那個說，「我們弄丟的東西，在更深的地方。」

@@ -1,0 +1,124 @@
+name: Release
+
+# A version tag publishes a release. Started by hand, it builds and tests the same
+# archives and publishes nothing.
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+concurrency:
+  group: release-${{ github.ref }}
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: 0
+
+jobs:
+  version:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      version: ${{ steps.read.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: read
+        name: Compare the tag, Cargo.toml and the changelog
+        run: |
+          version=$(sed -n 's/^version = "\(.*\)"$/\1/p' Cargo.toml | head -n 1)
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          awk -v heading="## $version" '
+            index($0, "## ") == 1 { on = ($0 == heading || index($0, heading " ") == 1); next }
+            on { print }
+          ' CHANGELOG.md > notes.md
+          if [ "$GITHUB_REF_TYPE" = tag ]; then
+            if [ "$GITHUB_REF_NAME" != "v$version" ]; then
+              echo "::error::The tag is $GITHUB_REF_NAME, but Cargo.toml says $version."
+              exit 1
+            fi
+            if ! grep -q '[^[:space:]]' notes.md; then
+              echo "::error::CHANGELOG.md has nothing under $version."
+              exit 1
+            fi
+          fi
+          cat notes.md
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: notes
+          path: notes.md
+
+  build:
+    needs: version
+    strategy:
+      matrix:
+        include:
+          - { system: windows-x64, runner: windows-latest }
+          # An older Ubuntu, so that the program also starts on older systems.
+          - { system: linux-x64, runner: ubuntu-22.04 }
+          - { system: macos-arm64, runner: macos-latest }
+    name: ${{ matrix.system }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 90
+    defaults:
+      run:
+        shell: bash
+    env:
+      NAME: eternal-sleep-${{ needs.version.outputs.version }}-${{ matrix.system }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install Bevy's system packages
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install --no-install-recommends -y \
+            pkg-config libasound2-dev libx11-dev libudev-dev libwayland-dev libxkbcommon-dev libxkbcommon-x11-0
+      - name: Install Rust
+        run: |
+          rustup toolchain install stable --profile minimal
+          rustup default stable
+      # The tests run on what is shipped: optimised, and on its own system.
+      - run: cargo test --release --locked
+      - run: cargo build --release --locked
+      - name: Pack
+        run: |
+          mkdir "$NAME"
+          cp LICENSE assets/fonts/OFL.txt "$NAME"
+          if [ "$RUNNER_OS" = Windows ]; then
+            cp target/release/eternal-sleep.exe "$NAME"
+            7z a "$NAME.zip" "$NAME"
+          else
+            cp target/release/eternal-sleep "$NAME"
+            tar -czf "$NAME.tar.gz" "$NAME"
+          fi
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ matrix.system }}
+          path: eternal-sleep-*.*z*
+          if-no-files-found: error
+
+  publish:
+    if: github.ref_type == 'tag'
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          merge-multiple: true
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          sha256sum eternal-sleep-*z* | tee SHA256SUMS.txt
+          gh release create "$GITHUB_REF_NAME" --verify-tag --title "$GITHUB_REF_NAME" \
+            --notes-file notes.md eternal-sleep-*z* SHA256SUMS.txt

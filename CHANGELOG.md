@@ -1,0 +1,24 @@
+# Changelog
+
+What players notice, newest first. The section of a version becomes the notes of
+its release.
+
+## Unreleased
+
+- Programs for Windows, Linux and macOS, ready to download.
+- Keepsakes: Nightmares leave things behind that change how the hero who wears
+  them fights. Worn ones stay through an awakening.
+- An ending, for whoever finds all ten memories. The dream goes on after it.
+- Sound effects and music.
+- A settings page: language, volumes, text size, calm motion, full screen.
+- Every button can be reached from the keyboard.
+- The game draws at most 60 frames a second, and 10 behind other windows, so it
+  uses less power.
+- Damage and healing numbers no longer cover each other.
+- Several gaps in a row are told in one journal.
+- A save in a state the game could never reach is set aside instead of loaded.
+
+## 0.1.0
+
+The first playable version, only as source: battle, growth, time away, ten
+memories and awakening, in English and Traditional Chinese.

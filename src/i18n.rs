@@ -57,6 +57,8 @@ pub enum Arg {
     Amount(f64),
     /// Another message.
     Message(Cow<'static, str>),
+    /// The same in every language, such as a version.
+    Text(&'static str),
 }
 
 /// A message id with its arguments.
@@ -79,6 +81,11 @@ impl Tr {
 
     pub fn amount(mut self, name: &'static str, value: f64) -> Self {
         self.args.push((name, Arg::Amount(value)));
+        self
+    }
+
+    pub fn text(mut self, name: &'static str, value: &'static str) -> Self {
+        self.args.push((name, Arg::Text(value)));
         self
     }
 
@@ -116,6 +123,7 @@ impl Locale {
             let value = match arg {
                 Arg::Count(n) => FluentValue::from(*n as f64),
                 Arg::Amount(n) => FluentValue::from(short_number(*n, self.language)),
+                Arg::Text(text) => FluentValue::from(*text),
                 Arg::Message(id) => FluentValue::from(self.text(&Tr::new(id.clone()))),
             };
             args.set(*name, value);

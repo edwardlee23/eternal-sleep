@@ -782,6 +782,10 @@ fn fill_bars(dream: Res<Dream>, mut bars: Query<(&Bar, &mut Node)>) {
     }
 }
 
+fn version() -> Tr {
+    Tr::new("version").text("number", env!("CARGO_PKG_VERSION"))
+}
+
 fn keepsake(keepsake: &Keepsake) -> Tr {
     Tr::new(format!("keepsake-{}", keepsake.kind))
         .message("rarity", format!("rarity-{}", keepsake.rarity))
@@ -1014,6 +1018,9 @@ fn show_page(
                                 let count = Tr::new("page-count").count("at", at).count("total", total);
                                 row.spawn((count, text(16.0, MUTED)));
                             }
+                            if !page.choices.is_empty() {
+                                row.spawn((version(), text(16.0, MUTED)));
+                            }
                             let way_out = if page.confirm.is_some() { "cancel" } else { "continue" };
                             let turn =
                                 row.spawn(button(Action::TurnPage, auto(), 18.0, Tr::new(way_out))).id();
@@ -1134,6 +1141,7 @@ mod tests {
             .iter()
             .flat_map(|&g| kinds.iter().map(|&k| label(g, &settings, k)).collect::<Vec<_>>())
             .collect();
+        texts.push(version());
         let mut ended = game.clone();
         (ended.ended, ended.found) = (true, 3);
         texts.push(label(&ended, &settings, Label::Wake));

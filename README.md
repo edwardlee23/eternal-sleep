@@ -27,6 +27,20 @@ away. Every tenth depth a Nightmare guards one of the memories you lost.
 
 ## Play
 
+Download the archive for your system from the
+[latest release](https://github.com/edwardlee23/eternal-sleep/releases/latest),
+unpack it and start `eternal-sleep`. The programs are not signed, so the system
+warns the first time:
+
+- **Windows** (x64): choose *More info*, then *Run anyway*.
+- **macOS** (Apple silicon): open it once, then allow it under *System Settings*,
+  *Privacy & Security*, *Open Anyway*.
+- **Linux** (x64): needs a Vulkan driver and ALSA, which desktop systems have.
+
+`SHA256SUMS.txt` on the release page has the checksum of each archive.
+
+### From source
+
 You need [Rust](https://rustup.rs) 1.100 or later. Linux also needs
 [Bevy's system packages](https://github.com/bevyengine/bevy/blob/main/docs/linux_dependencies.md).
 
@@ -35,6 +49,8 @@ git clone https://github.com/edwardlee23/eternal-sleep
 cd eternal-sleep
 cargo run --release
 ```
+
+### Keys
 
 | Key | Action |
 |---|---|
