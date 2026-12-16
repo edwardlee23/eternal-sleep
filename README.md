@@ -31,8 +31,9 @@ away. Every tenth depth a Nightmare guards one of the memories you lost.
 - **Sound**: effects and a music box, made by the game itself. The tune is missing
   its last bar, as long as a memory is, and each place plays it in its own way. It is
   silent behind other windows.
-- **Languages**: English and Traditional Chinese (繁體中文). The game follows the
-  system until you pick another in the settings.
+- **Languages**: English, Spanish (Español, a draft) and Traditional Chinese (繁體中文).
+  The game follows the system until you pick another in the settings. A draft is a
+  translation that no fluent reader has checked yet: corrections are welcome.
 
 ## Play
 

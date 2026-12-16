@@ -61,7 +61,8 @@ Environment variables for development:
 
 1. Copy `assets/locales/en.ftl` to the new tag and translate it.
 2. Add a variant to `Language` in `src/i18n.rs`, to `ALL` and to each match, and
-   its number units to `short_number`.
+   its number units to `short_number`. Until a fluent reader has checked every text,
+   `is_draft` says so, and the list of languages shows it.
 3. Run the tests: they check ids, variables and that the font has every glyph.
    The font is a subset of LXGW WenKai TC (Latin, punctuation and Big5), so
    another script needs a new subset or a further font.
@@ -107,6 +108,6 @@ A pull request that players will notice adds a line under *Unreleased*.
 
 ## Status
 
-Playable: battle, growth, offline progress, ten memories, an ending, awakening, English and
-Traditional Chinese, sound, keepsakes (equipment), lessons for Lucidity, a
+Playable: battle, growth, offline progress, ten memories, an ending, awakening, English,
+Spanish (a draft) and Traditional Chinese, sound, keepsakes (equipment), lessons for Lucidity, a
 book with goals, vows after the ending, a web version that can be installed.
