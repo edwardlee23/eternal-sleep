@@ -121,9 +121,34 @@ rarity-0 = Faded
 rarity-1 = Clear
 rarity-2 = Vivid
 
+lessons-title = Lessons
+lessons-hint = What is learned stays through every awakening. Lucidity spent here goes on making the party stronger.
+lessons-left = Lucidity to spend · { $left } of { $all }
+lesson-0 = { $hero } { $rank }/{ $ranks } · takes { $effect }% less damage · { $price ->
+        [0] learned
+       *[other] { $price } Lucidity
+    }
+lesson-1 = { $hero } { $rank }/{ $ranks } · art +{ $effect }% for each foe it strikes · { $price ->
+        [0] learned
+       *[other] { $price } Lucidity
+    }
+lesson-2 = { $hero } { $rank }/{ $ranks } · art raises the fallen with { $effect }% health · { $price ->
+        [0] learned
+       *[other] { $price } Lucidity
+    }
+lesson-3 = { $hero } { $rank }/{ $ranks } · strikes true { $effect }% more often · { $price ->
+        [0] learned
+       *[other] { $price } Lucidity
+    }
+lesson-4 = Everyone { $rank }/{ $ranks } · a new sleep begins { $effect } depths deeper · { $price ->
+        [0] learned
+       *[other] { $price } Lucidity
+    }
+
 awaken-title = Open your eyes?
 awaken-text = For a moment you will see the room. Then sleep takes you back to the surface: depth, levels, bonds, Reverie and the bag are gone. Your memories and what you wear stay, and you gain { $amount } Lucidity.
 awaken-hint = Each point of Lucidity makes the party 10% stronger, and so is all they earn.
+awaken-lesson = It will be enough to learn something: press Lucidity, at the top, when you are asleep again.
 
 wake = Wake up
 wake-again = The ending

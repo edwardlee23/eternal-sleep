@@ -5,6 +5,8 @@ its release.
 
 ## Unreleased
 
+- Spend Lucidity on lessons: one for each of the four and one for all, kept for good.
+  The Lucidity you have already counts, and spending it leaves its bonus.
 - Take your save along: *Copy save* and *Paste save* in the settings move a dream
   between browsers, the programs and computers.
 - The web version fits phones, upright and on their side, and small windows have

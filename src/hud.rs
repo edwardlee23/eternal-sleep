@@ -5,7 +5,10 @@ use crate::{
     i18n::{Locale, Tr, short_number},
     save::{self, Refused, Save},
     settings::Settings,
-    sim::{AWAKEN_DEPTH, BAG, Event, Game, HEROES, Journal, Keepsake, MEMORIES, Phase, Unit},
+    sim::{
+        AWAKEN_DEPTH, BAG, Event, Game, HEROES, Journal, Keepsake, LESSON_RANKS, LESSONS, MEMORIES, Phase,
+        Unit,
+    },
     stage::{Actor, KeepsakeArt, Portraits},
 };
 use bevy::{
@@ -141,6 +144,9 @@ enum Action {
     Wear(usize, Keepsake),
     TakeOff(usize),
     LetGo(Keepsake),
+    /// Opens what can be learned for Lucidity.
+    Lessons,
+    Learn(usize),
     Settings,
     Change(Choice),
     /// Puts the save on the clipboard, or looks for one there.
@@ -220,6 +226,8 @@ pub struct Page {
     place: Option<(u32, u32)>,
     /// The hero whose keepsakes are chosen here.
     wearer: Option<usize>,
+    /// What can be learned for Lucidity is chosen here.
+    teaches: bool,
     /// Offers to take the save along.
     moves_save: bool,
     /// Takes place in the room, which the stage then lights.
@@ -243,6 +251,7 @@ impl Page {
             choices: Vec::new(),
             place: None,
             wearer: None,
+            teaches: false,
             moves_save: false,
             awake: false,
         }
@@ -309,6 +318,10 @@ impl Page {
         Self { wearer: Some(hero), ..Self::titled(title, vec![Tr::new("keepsakes-hint")]) }
     }
 
+    fn lessons() -> Self {
+        Self { teaches: true, ..Self::new("lessons-title", [Tr::new("lessons-hint")]) }
+    }
+
     fn settings() -> Self {
         Self {
             choices: Choice::ALL.to_vec(),
@@ -366,13 +379,15 @@ impl Page {
         Self { journal: Some(*journal), ..Self::new("journal-title", lines) }
     }
 
-    fn awaken(gain: u64) -> Self {
+    fn awaken(game: &Game) -> Self {
+        let gain = game.awaken_gain();
+        let mut lines = vec![Tr::new("awaken-text").amount("amount", gain as f64), Tr::new("awaken-hint")];
+        if game.could_learn_with(game.lucidity_left() + gain) {
+            lines.push(Tr::new("awaken-lesson"));
+        }
         Self {
             confirm: Some((Tr::new("awaken").amount("amount", gain as f64), Action::Awaken)),
-            ..Self::new(
-                "awaken-title",
-                [Tr::new("awaken-text").amount("amount", gain as f64), Tr::new("awaken-hint")],
-            )
+            ..Self::new("awaken-title", lines)
         }
     }
 }
@@ -576,7 +591,7 @@ fn build(mut commands: Commands, portraits: Res<Portraits>) {
                     Node { column_gap: px(18), row_gap: px(8), align_items: AlignItems::Center, ..default() };
                 top.spawn((Part::Counters, counters)).with_children(|right| {
                     right.spawn((Label::Reverie, text(21.0, LAMP), TextShadow::default()));
-                    right.spawn((Label::Lucidity, text(21.0, MOONLIGHT), TextShadow::default()));
+                    right.spawn(button(Action::Lessons, auto(), 16.0, Label::Lucidity));
                     right.spawn(button(Action::Memories, auto(), 16.0, Label::Memories));
                     right.spawn(button(Action::Settings, auto(), 16.0, Tr::new("settings")));
                 });
@@ -707,7 +722,7 @@ fn perform(
         }
         Action::AskAwaken => {
             if pages.0.is_empty() && game.awaken_gain() > 0 {
-                pages.push(Page::awaken(game.awaken_gain()));
+                pages.push(Page::awaken(game));
             }
         }
         Action::Awaken => {
@@ -750,6 +765,17 @@ fn perform(
         }
         Action::LetGo(keepsake) => {
             game.let_go(keepsake);
+        }
+        Action::Lessons => {
+            if pages.0.is_empty() && game.lucidity > 0 {
+                pages.push(Page::lessons());
+            }
+        }
+        Action::Learn(lesson) => {
+            if game.learn(lesson) {
+                // Drawn again, with what it costs to go on.
+                pages.set_changed();
+            }
         }
         Action::Settings => {
             if pages.0.is_empty() {
@@ -966,6 +992,8 @@ fn enable_buttons(
             Action::Keepsakes(hero) => game.worn[hero].is_some() || !game.bag.is_empty(),
             Action::TakeOff(_) => game.bag.len() < BAG,
             Action::Wear(..) | Action::LetGo(_) => true,
+            Action::Lessons => game.lucidity > 0,
+            Action::Learn(lesson) => game.can_learn(lesson),
             Action::Settings | Action::Change(_) | Action::TurnPage | Action::ClosePage => true,
             Action::Copy | Action::Paste | Action::Replace => true,
         };
@@ -1042,6 +1070,18 @@ fn keepsake(keepsake: &Keepsake) -> Tr {
     Tr::new(format!("keepsake-{}", keepsake.kind))
         .message("rarity", format!("rarity-{}", keepsake.rarity))
         .count("percent", keepsake.percent().round() as u64)
+}
+
+/// What the next rank of a lesson does and costs, or what all of them do.
+fn lesson(game: &Game, lesson: usize) -> Tr {
+    let ranks = game.lessons[lesson];
+    let price = game.lesson_price(lesson);
+    let told = Tr::new(format!("lesson-{lesson}"))
+        .count("rank", ranks)
+        .count("ranks", LESSON_RANKS)
+        .count("effect", Game::lesson_effect(lesson, (ranks + 1).min(LESSON_RANKS)))
+        .count("price", price.unwrap_or(0));
+    if lesson < HEROES { told.message("hero", format!("hero-{lesson}")) } else { told }
 }
 
 fn show_wake(dream: Res<Dream>, mut button: Single<&mut Node, With<WakeButton>>) {
@@ -1222,7 +1262,11 @@ fn show_page(
             shade
                 .spawn((
                     Node {
-                        width: px(if page.wearer.is_some() || !page.choices.is_empty() { 760 } else { 620 }),
+                        width: px(if page.wearer.is_some() || page.teaches || !page.choices.is_empty() {
+                            760
+                        } else {
+                            620
+                        }),
                         max_width: percent(94),
                         max_height: percent(96),
                         padding: UiRect::axes(px(if upright { 22 } else { 34 }), px(28)),
@@ -1246,8 +1290,8 @@ fn show_page(
                         overflow: Overflow::scroll_y(),
                         ..default()
                     };
-                    // A page of keepsakes drawn again stays where the player had moved it.
-                    let at = scrolled.iter().next().filter(|_| page.wearer.is_some());
+                    // A page drawn again after a choice stays where the player had moved it.
+                    let at = scrolled.iter().next().filter(|_| page.wearer.is_some() || page.teaches);
                     frame.spawn((ScrollArea, at.cloned().unwrap_or_default(), body)).with_children(|panel| {
                         panel.spawn((page.title.clone(), text(30.0, LAMP)));
                         for line in &page.lines {
@@ -1276,6 +1320,19 @@ fn show_page(
                                     reach(action, row.spawn(one).id());
                                 }
                             });
+                        }
+                        if page.teaches {
+                            let left = Tr::new("lessons-left")
+                                .amount("left", dream.0.lucidity_left() as f64)
+                                .amount("all", dream.0.lucidity as f64);
+                            panel.spawn((left, text(16.0, MUTED)));
+                            for of in 0..LESSONS {
+                                let row = button(Action::Learn(of), percent(100), 16.0, lesson(&dream.0, of));
+                                let row = panel.spawn(row).id();
+                                if dream.0.can_learn(of) {
+                                    reach(Action::Learn(of), row);
+                                }
+                            }
                         }
                         if let Some(hero) = page.wearer {
                             if let Some(worn) = &dream.0.worn[hero] {
@@ -1445,8 +1502,13 @@ mod tests {
         let mut ended = game.clone();
         (ended.ended, ended.found) = (true, 3);
         texts.push(label(&ended, &settings, Label::Wake));
-        let pages =
-            [Page::journal(&journal), Page::awaken(3), Page::settings(), Page::keepsakes(1), Page::wake()];
+        let pages = [
+            Page::journal(&journal),
+            Page::awaken(&game),
+            Page::settings(),
+            Page::keepsakes(1),
+            Page::wake(),
+        ];
         let refusals = [Refused::NotASave, Refused::Damaged, Refused::Newer].map(Page::refused);
         let moves = refusals.into_iter().chain([Page::replace(&game, &fresh)]);
         texts.extend(["save-copy", "save-paste", "copy-title", "copy-done", "copy-failed"].map(Tr::new));
@@ -1455,6 +1517,11 @@ mod tests {
             texts.extend(page.lines);
             texts.extend(page.confirm.map(|(label, _)| label));
         }
+        texts.extend([Page::lessons().title, Page::lessons().lines.remove(0)]);
+        texts.push(Tr::new("lessons-left").amount("left", 3.0).amount("all", 8.0));
+        let mut wise = game.clone();
+        wise.lessons = [LESSON_RANKS; LESSONS];
+        texts.extend((0..LESSONS).flat_map(|l| [lesson(&game, l), lesson(&wise, l)]));
         for kind in 0..KEEPSAKE_KINDS {
             texts.extend((0..RARITIES).map(|rarity| keepsake(&Keepsake { kind, rarity, depth: 30 })));
         }
@@ -1760,6 +1827,32 @@ mod tests {
         assert_eq!(focused(&app), Some(Action::LetGo(second)));
         press(&mut app, KeyCode::Enter);
         assert_eq!((game(&app).reverie, game(&app).bag), (second.worth(), vec![first]));
+    }
+
+    #[test]
+    fn lessons_are_bought_on_their_page() {
+        let game = |app: &App| app.world().resource::<Dream>().0.clone();
+        let mut start = Game::new(4);
+        let mut app = keyboard(start.clone());
+        press(&mut app, KeyCode::Tab);
+        assert_eq!(focused(&app), Some(Action::Settings), "without Lucidity there is nothing to open");
+
+        start.lucidity = 12;
+        let mut app = keyboard(start);
+        press(&mut app, KeyCode::Tab);
+        assert_eq!(focused(&app), Some(Action::Lessons));
+        press(&mut app, KeyCode::Enter);
+        assert_eq!(focused(&app), Some(Action::Learn(0)));
+        press(&mut app, KeyCode::Enter);
+        assert_eq!((game(&app).lessons, game(&app).lucidity_left()), ([1, 0, 0, 0, 0], 9));
+        assert_eq!(focused(&app), Some(Action::Learn(0)), "it stays there for the next rank");
+        press(&mut app, KeyCode::Enter);
+        assert_eq!(focused(&app), Some(Action::Learn(1)), "the third rank costs too much");
+        press(&mut app, KeyCode::Enter);
+        assert_eq!((game(&app).lessons, game(&app).lucidity_left()), ([2, 1, 0, 0, 0], 0));
+        assert_eq!(focused(&app), Some(Action::TurnPage), "nothing is left to spend");
+        press(&mut app, KeyCode::Enter);
+        assert_eq!((pages(&app), focused(&app)), (0, Some(Action::Lessons)));
     }
 
     #[test]
