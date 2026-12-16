@@ -70,7 +70,8 @@ Environment variables for development:
 
 1. In one pull request, raise `version` in `Cargo.toml` (and `Cargo.lock`) and turn
    the changelog's *Unreleased* into that version.
-2. Try it without publishing: `gh workflow run Release`.
+2. Try it without publishing: `gh workflow run Release`. It also starts each program
+   and opens the web version; look at the pictures it leaves (`gh run download`).
 3. Tag the merged commit `v<version>` and push the tag. The workflow tests and
    builds on each system, publishes only when all have passed, and then puts the
    web version on GitHub Pages.
