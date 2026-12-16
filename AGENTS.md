@@ -95,7 +95,7 @@ A pull request that players will notice adds a line under *Unreleased*.
 - `src/sprites.rs`: pixel art as text. `src/stage.rs`: the 3D scene.
 - `src/sound.rs`: effects and music, made in code when the game starts.
 - `src/hud/`: the interface. `mod.rs` has the cards and what each button does, `pages.rs`
-  the pages and what can be chosen on them, `labels.rs` the texts that follow the game,
+  the pages and what can be chosen on them, `book.rs` the book, `labels.rs` the texts that follow the game,
   `layout.rs` the shapes for phones. `src/app.rs`: clock, window, wiring.
 - `web/`: the page, the worker that keeps the game for playing offline, and their test,
   `smoke.cjs`.
@@ -105,4 +105,5 @@ A pull request that players will notice adds a line under *Unreleased*.
 ## Status
 
 Playable: battle, growth, offline progress, ten memories, an ending, awakening, English and
-Traditional Chinese, sound, keepsakes (equipment), lessons for Lucidity, a web version.
+Traditional Chinese, sound, keepsakes (equipment), lessons for Lucidity, a
+book with goals, a web version that can be installed.

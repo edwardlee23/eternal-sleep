@@ -44,6 +44,9 @@ pub const RARITIES: u32 = 3;
 /// Chance in percent that a fight with no Nightmare leaves a keepsake.
 const FIND_CHANCE: u32 = 2;
 
+/// What the book asks for. It gives nothing but itself.
+pub const GOALS: usize = 12;
+
 pub const VALOR: usize = 0;
 pub const REASON: usize = 1;
 pub const MERCY: usize = 2;
@@ -256,6 +259,18 @@ impl Journal {
     }
 }
 
+/// What the party met, found and did in all sleeps, for the book.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct Tally {
+    /// Foes laid to rest, by kind.
+    pub foes: [u64; FOE_KINDS as usize],
+    pub nightmares: [u64; STRATA as usize],
+    /// Arts that a Surge broke, by Nightmare.
+    pub broken: [u64; STRATA as usize],
+    /// Keepsakes found, by kind and rarity.
+    pub keepsakes: [[u64; RARITIES as usize]; KEEPSAKE_KINDS as usize],
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Game {
     rng: u64,
@@ -297,6 +312,12 @@ pub struct Game {
     /// Ranks learned; kept through awakenings.
     #[serde(default)]
     pub lessons: [u32; LESSONS],
+    /// Counted since 0.4.0; kept through awakenings.
+    #[serde(default)]
+    pub tally: Tally,
+    /// Goals the player has heard about, one bit each.
+    #[serde(default)]
+    pub goals_told: u32,
 }
 
 fn yes() -> bool {
@@ -345,6 +366,8 @@ impl Game {
             slept: Some(0.0),
             tends_bonds: true,
             lessons: [0; LESSONS],
+            tally: Tally::default(),
+            goals_told: 0,
         };
         game.restore(1.0);
         game
@@ -513,9 +536,58 @@ impl Game {
         self.slept = old.slept;
         self.tends_bonds = old.tends_bonds;
         self.lessons = old.lessons;
+        self.tally = old.tally;
+        self.goals_told = old.goals_told;
         self.depth = (1 + Self::lesson_effect(PARTY, self.lessons[PARTY])).min(self.best_depth);
         self.restore(1.0);
         true
+    }
+
+    /// How often this Nightmare was laid to rest. Each of the first memories was won from
+    /// one, also before they were counted.
+    pub fn nightmares_rested(&self, stratum: usize) -> u64 {
+        self.tally.nightmares[stratum].max(u64::from(self.memories as usize > stratum))
+    }
+
+    /// How many such keepsakes the party has found; at least those that it carries, which
+    /// may be from before they were counted.
+    pub fn keepsakes_found(&self, kind: u32, rarity: u32) -> u64 {
+        let carried = self.worn.iter().flatten().chain(&self.bag);
+        let carried = carried.filter(|k| (k.kind, k.rarity) == (kind, rarity)).count();
+        self.tally.keepsakes[kind as usize][rarity as usize].max(carried as u64)
+    }
+
+    /// How far a goal is, and how far it goes.
+    pub fn goal(&self, goal: usize) -> (u64, u64) {
+        let many = |counts: &[u64], enough: u64| counts.iter().filter(|&&n| n >= enough).count() as u64;
+        let kinds = (0..KEEPSAKE_KINDS).flat_map(|k| (0..RARITIES).map(move |r| (k, r)));
+        let (done, all) = match goal {
+            0 => (u64::from(self.best_depth - 1), 50),
+            1 => (u64::from(self.best_depth - 1), 75),
+            2 => (u64::from(self.best_depth - 1), 120),
+            3 => (u64::from(self.awakenings), 5),
+            4 => (u64::from(self.awakenings), 20),
+            5 => (u64::from(self.memories), u64::from(MEMORIES)),
+            6 => (u64::from(self.ended), 1),
+            7 => (many(&self.tally.broken, 1), u64::from(STRATA)),
+            8 => (many(&self.tally.foes, 100), u64::from(FOE_KINDS)),
+            9 => ((0..STRATA as usize).map(|stratum| self.nightmares_rested(stratum)).sum(), 50),
+            10 => {
+                let known = kinds.filter(|&(kind, rarity)| self.keepsakes_found(kind, rarity) > 0).count();
+                (known as u64, u64::from(KEEPSAKE_KINDS * RARITIES))
+            }
+            _ => (self.lessons.iter().map(|&r| u64::from(r)).sum(), LESSONS as u64 * u64::from(LESSON_RANKS)),
+        };
+        (done.min(all), all)
+    }
+
+    /// The goals reached that the player has not heard about.
+    pub fn new_goals(&self) -> Vec<usize> {
+        let new = |&goal: &usize| {
+            let (done, all) = self.goal(goal);
+            done == all && self.goals_told >> goal & 1 == 0
+        };
+        (0..GOALS).filter(new).collect()
     }
 
     /// Every memory is back, so the dreamer can wake for good.
@@ -583,6 +655,7 @@ impl Game {
         let rarity = u32::from(luck < rare) + u32::from(luck < rarer);
         let keepsake = Keepsake { kind: self.roll(KEEPSAKE_KINDS), rarity, depth: self.depth };
         self.found += 1;
+        self.tally.keepsakes[keepsake.kind as usize][keepsake.rarity as usize] += 1;
         events.push(Event::KeepsakeFound(keepsake));
         self.put_in_bag(keepsake);
     }
@@ -603,6 +676,7 @@ impl Game {
             if self.foes[foe].gathers() {
                 // The art is lost, and the Nightmare begins again.
                 self.foes[foe].actions += 1;
+                self.tally.broken[self.stratum() as usize] += 1;
             }
             self.hurt_foe(foe, power * 2.0, true, events);
         }
@@ -850,6 +924,11 @@ impl Game {
         }
         events.push(Event::Victory);
         self.victories += 1;
+        let stratum = self.stratum() as usize;
+        for foe in &self.foes {
+            let count = self.tally.foes.get_mut(foe.kind as usize);
+            *count.unwrap_or(&mut self.tally.nightmares[stratum]) += 1;
+        }
         let depth = f64::from(self.depth - 1);
         let boss = Self::is_boss_depth(self.depth);
         let bonus = if boss { 5.0 } else { 1.0 };
@@ -1254,6 +1333,7 @@ mod tests {
         let mut game = before_the_art(1);
         assert!(game.unleash_surge(&mut Vec::new()));
         assert!(!game.foes[0].gathers());
+        assert_eq!(game.tally.broken, [0, 1, 0, 0, 0]);
         let mut events = Vec::new();
         game.foe_acts(0, &mut events);
         assert!(events.contains(&Event::Act { unit: Unit::Foe(0), art: false }));
@@ -1261,7 +1341,7 @@ mod tests {
         let mut game = before_the_art(1);
         game.foes[0].actions = 1;
         assert!(game.unleash_surge(&mut Vec::new()));
-        assert_eq!(game.foes[0].actions, 1);
+        assert_eq!((game.foes[0].actions, game.tally.broken), (1, [0; STRATA as usize]));
     }
 
     #[test]
@@ -1569,6 +1649,57 @@ mod tests {
             break_it(&mut game);
             assert!(!game.is_sound(), "{name}");
         }
+    }
+
+    #[test]
+    fn the_book_counts_the_same_watched_and_away() {
+        let mut watched = Game::new(5);
+        let mut away = watched.clone();
+        for _ in 0..7200 {
+            watched.advance(1.0, &mut Vec::new());
+        }
+        away.fast_forward(7200.0);
+        assert_eq!(watched.tally, away.tally);
+        let tally = &away.tally;
+        assert!(tally.foes.iter().all(|&n| n > 0) && tally.nightmares[0] > 0, "{tally:?}");
+        assert_eq!(tally.keepsakes.iter().flatten().sum::<u64>(), away.found);
+        // Every fight at a Nightmare's depth has one, every other one to four foes.
+        let nightmares: u64 = tally.nightmares.iter().sum();
+        let foes: u64 = tally.foes.iter().sum();
+        let fights = away.victories - nightmares;
+        assert!((fights..=fights * MAX_FOES as u64).contains(&foes), "{foes} in {fights} fights");
+
+        (away.cleared, away.best_depth) = (AWAKEN_DEPTH, AWAKEN_DEPTH + 1);
+        (away.depth, away.goals_told) = (1, 5);
+        let before = away.tally.clone();
+        assert!(away.awaken());
+        assert_eq!((&away.tally, away.goals_told), (&before, 5));
+    }
+
+    #[test]
+    fn every_goal_can_be_reached_and_is_told_once() {
+        let mut game = Game::new(1);
+        assert!(game.new_goals().is_empty());
+        for goal in 0..GOALS {
+            let (done, all) = game.goal(goal);
+            assert!(done < all, "goal {goal} is there from the start");
+        }
+        game.best_depth = 121;
+        (game.awakenings, game.memories, game.ended) = (20, MEMORIES, true);
+        game.lessons = [LESSON_RANKS; LESSONS];
+        game.tally.foes = [100; FOE_KINDS as usize];
+        game.tally.nightmares = [10; STRATA as usize];
+        game.tally.broken = [1; STRATA as usize];
+        game.tally.keepsakes = [[1; RARITIES as usize]; KEEPSAKE_KINDS as usize];
+        assert_eq!(game.new_goals(), (0..GOALS).collect::<Vec<_>>());
+        game.tally.keepsakes[4][2] = 0;
+        game.goals_told = 1;
+        assert_eq!(game.new_goals().len(), GOALS - 2);
+        // One that the party still carries is known as well.
+        game.bag = vec![Keepsake { kind: 4, rarity: 2, depth: 3 }];
+        assert_eq!(game.goal(10), (15, 15));
+        // It has a bit for each.
+        const { assert!(GOALS <= u32::BITS as usize) };
     }
 
     /// A party that no play could make, at the bottom of everything.

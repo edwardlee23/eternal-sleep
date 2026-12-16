@@ -4,7 +4,7 @@ use crate::{
     app::{Dream, Happened},
     hud::{Layout, Pages, Shape},
     settings::Settings,
-    sim::{Event, Foe, HEROES, KEEPSAKE_KINDS, Phase, STRATA, Unit},
+    sim::{Event, FOE_KINDS, Foe, HEROES, KEEPSAKE_KINDS, Phase, STRATA, Unit},
     sprites,
 };
 use bevy::{
@@ -109,6 +109,13 @@ struct Art {
 #[derive(Resource)]
 pub struct Portraits(pub [Handle<Image>; HEROES]);
 
+/// Pictures of the foes by kind, and of the Nightmares by stratum, for the book.
+#[derive(Resource)]
+pub struct FoeArt {
+    pub foes: [Handle<Image>; FOE_KINDS as usize],
+    pub nightmares: [Handle<Image>; STRATA as usize],
+}
+
 /// Pictures of the keepsakes, by kind, for the HUD.
 #[derive(Resource)]
 pub struct KeepsakeArt(pub [Handle<Image>; KEEPSAKE_KINDS as usize]);
@@ -178,13 +185,14 @@ fn load_art(
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
 ) {
+    let foes: Vec<Vec<Handle<Image>>> = (0..STRATA as usize)
+        .map(|s| (0..=FOE_KINDS as usize).map(|k| images.add(sprites::foe(k, s))).collect())
+        .collect();
     let flat = |colour: Color| StandardMaterial { base_color: colour, unlit: true, ..default() };
     commands.insert_resource(Art {
         card: meshes.add(Rectangle::new(1.0, 1.0)),
         cube: meshes.add(Cuboid::new(1.0, 1.0, 1.0)),
-        foes: (0..STRATA as usize)
-            .map(|s| (0..=crate::sim::FOE_KINDS as usize).map(|k| images.add(sprites::foe(k, s))).collect())
-            .collect(),
+        foes: foes.clone(),
         ground: materials.add(StandardMaterial {
             base_color_texture: Some(images.add(paving())),
             perceptual_roughness: 1.0,
@@ -194,6 +202,10 @@ fn load_art(
         glow: materials.add(StandardMaterial { base_color: Color::BLACK, ..default() }),
         bar_back: materials.add(flat(Color::srgb(0.06, 0.05, 0.10))),
         bar_fill: materials.add(flat(Color::srgb(0.90, 0.34, 0.40))),
+    });
+    commands.insert_resource(FoeArt {
+        foes: std::array::from_fn(|kind| foes[0][kind].clone()),
+        nightmares: std::array::from_fn(|stratum| foes[stratum][FOE_KINDS as usize].clone()),
     });
     commands.insert_resource(KeepsakeArt(std::array::from_fn(|k| images.add(sprites::keepsake(k)))));
     commands.insert_resource(Portraits(std::array::from_fn(|h| images.add(sprites::hero(h)))));

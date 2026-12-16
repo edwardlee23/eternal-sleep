@@ -11,7 +11,7 @@ use bevy::{
     input_focus::{FocusCause, InputFocus, InputFocusVisible},
     prelude::*,
     ui::InteractionDisabled,
-    ui_widgets::{Button, ScrollIntoView},
+    ui_widgets::{Button, ScrollArea, ScrollIntoView},
 };
 
 pub(super) fn press_keys(
@@ -40,6 +40,8 @@ pub(super) fn press_keys(
         return;
     } else if keys.just_pressed(KeyCode::KeyM) {
         Action::Memories
+    } else if keys.just_pressed(KeyCode::KeyJ) {
+        Action::Book
     } else if keys.just_pressed(KeyCode::KeyB) {
         Action::Change(Choice::Bonds)
     } else if keys.just_pressed(KeyCode::KeyO) {
@@ -50,6 +52,27 @@ pub(super) fn press_keys(
         return;
     };
     commands.run_system_cached_with(perform, action);
+}
+
+/// The arrows, Page Up and Page Down move a page that is longer than the window.
+pub(super) fn scroll_page(
+    keys: Res<ButtonInput<KeyCode>>,
+    time: Res<Time>,
+    mut pages: Query<(&ComputedNode, &mut ScrollPosition), With<ScrollArea>>,
+) {
+    let held = |key| f32::from(u8::from(keys.pressed(key)));
+    let pressed = |key| f32::from(u8::from(keys.just_pressed(key)));
+    let lines = (held(KeyCode::ArrowDown) - held(KeyCode::ArrowUp)) * time.delta_secs() * 600.0;
+    let whole = pressed(KeyCode::PageDown) - pressed(KeyCode::PageUp);
+    if lines == 0.0 && whole == 0.0 {
+        return;
+    }
+    for (node, mut at) in &mut pages {
+        let scale = node.inverse_scale_factor();
+        let (seen, room) = (node.size().y * scale, (node.content_size().y - node.size().y) * scale);
+        let to = (at.y + lines + whole * seen * 0.8).clamp(0.0, room.max(0.0));
+        at.y = to;
+    }
 }
 
 /// Tab goes to the next button in use, Shift+Tab to the one before; while a page

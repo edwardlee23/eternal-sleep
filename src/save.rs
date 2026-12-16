@@ -116,6 +116,7 @@ pub fn store(path: &Path, save: &Save) -> io::Result<()> {
 mod tests {
     use super::*;
     use crate::sim::Phase;
+    use crate::sim::Tally;
     use std::{fs, path::PathBuf};
 
     fn folder(name: &str) -> PathBuf {
@@ -177,6 +178,18 @@ mod tests {
         assert_eq!((game.found, game.bag.len(), game.worn.iter().flatten().count()), (40, 6, 4));
         assert!(!game.ended && game.slept.is_some() && game.tends_bonds);
         assert!(game.fast_forward(3600.0).victories > 0);
+
+        // With lessons, and before the book counted anything.
+        fs::write(&path, include_str!("../tests/saves/0.3.0.json")).unwrap();
+        let Loaded::Save(save) = load(&path).unwrap() else { panic!("the save was set aside") };
+        let mut game = save.game;
+        assert_eq!((game.lessons, game.lucidity_left()), ([1, 0, 1, 0, 1], 5));
+        assert_eq!(game.tally, Tally::default());
+        // What the save tells all the same: five memories, and what the party carries.
+        assert!((0..5).all(|stratum| game.nightmares_rested(stratum) == 1));
+        assert_eq!((game.goal(5), game.goal(10), game.new_goals()), ((5, 10), (5, 15), vec![0]));
+        assert!(game.fast_forward(3600.0).victories > 0);
+        assert!(game.tally.foes.iter().sum::<u64>() > 0);
         fs::remove_dir_all(folder).unwrap();
     }
 

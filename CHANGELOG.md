@@ -5,6 +5,10 @@ its release.
 
 ## Unreleased
 
+- A book, opened at the top or with J: the foes and Nightmares you have met, the keepsakes
+  you have found, and twelve goals. It counts from now on; what your save already tells
+  is in it.
+- The arrow keys, Page Up and Page Down move a long page.
 - Each of the five Nightmares has a figure of its own, and two of them move while they
   gather themselves.
 - The web version is a third smaller to download, and the programs are smaller too.
