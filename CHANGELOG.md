@@ -9,6 +9,7 @@ its release.
 - The game also starts in a browser that has no sound.
 - When the dreamer awakens by itself, the question whether to awaken goes away if it is open,
   and it is told also after a moment away.
+- The book no longer forgets keepsakes that were found before version 0.4.0.
 
 ## 0.5.0 - 2026-12-16
 

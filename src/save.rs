@@ -62,7 +62,12 @@ pub fn load(path: &Path) -> io::Result<Loaded> {
 }
 
 fn usable(json: &[u8]) -> Option<Save> {
-    serde_json::from_slice(json).ok().filter(|save: &Save| save.version == VERSION && save.game.is_sound())
+    let mut save: Save = serde_json::from_slice(json).ok()?;
+    if save.version != VERSION || !save.game.is_sound() {
+        return None;
+    }
+    save.game.count_what_shows();
+    Some(save)
 }
 
 /// What a save taken along as text begins with.
@@ -116,7 +121,6 @@ pub fn store(path: &Path, save: &Save) -> io::Result<()> {
 mod tests {
     use super::*;
     use crate::sim::Phase;
-    use crate::sim::Tally;
     use std::{fs, path::PathBuf};
 
     fn folder(name: &str) -> PathBuf {
@@ -184,12 +188,22 @@ mod tests {
         let Loaded::Save(save) = load(&path).unwrap() else { panic!("the save was set aside") };
         let mut game = save.game;
         assert_eq!((game.lessons, game.lucidity_left()), ([1, 0, 1, 0, 1], 5));
-        assert_eq!(game.tally, Tally::default());
         // What the save tells all the same: five memories, and what the party carries.
+        assert_eq!(game.tally.nightmares, [1; 5]);
         assert!((0..5).all(|stratum| game.nightmares_rested(stratum) == 1));
         assert_eq!((game.goal(5), game.goal(10), game.new_goals()), ((5, 10), (5, 15), vec![0]));
         assert!(game.fast_forward(3600.0).victories > 0);
         assert!(game.tally.foes.iter().sum::<u64>() > 0);
+        // The book goes on from there, and forgets nothing.
+        let (known, _) = game.goal(10);
+        while let Some(&keepsake) = game.bag.first() {
+            game.let_go(keepsake);
+        }
+        assert!(known >= 5 && game.goal(10).0 == known);
+        while game.tally.nightmares == [1; 5] {
+            game.fast_forward(60.0);
+        }
+        assert!(game.goal(9).0 > 5);
 
         // With the book and vows, and before the dreamer could awaken by itself.
         fs::write(&path, include_str!("../tests/saves/0.4.0.json")).unwrap();
