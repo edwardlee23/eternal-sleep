@@ -43,9 +43,17 @@ impl Language {
         Self::for_locale(&sys_locale::get_locale().unwrap_or_default())
     }
 
-    pub fn next(self) -> Self {
-        let at = Self::ALL.iter().position(|&l| l == self).unwrap_or(0);
-        Self::ALL[(at + 1) % Self::ALL.len()]
+    /// None for a language that this version does not know.
+    pub fn of_tag(tag: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|language| language.tag() == tag)
+    }
+
+    /// What it calls itself, for those who cannot read the language the game is in.
+    pub fn name(self) -> &'static str {
+        self.source()
+            .lines()
+            .find_map(|line| line.strip_prefix("language-name = "))
+            .expect("a language names itself")
     }
 }
 
@@ -346,6 +354,15 @@ mod tests {
         assert_eq!(zh(9_999.0), "9999");
         assert_eq!(zh(12_345.0), "1.23萬");
         assert_eq!(zh(2.5e8), "2.50億");
+    }
+
+    #[test]
+    fn languages_have_a_tag_and_a_name() {
+        for language in Language::ALL {
+            assert_eq!(Language::of_tag(language.tag()), Some(language));
+        }
+        assert_eq!(Language::of_tag("tlh"), None);
+        assert_eq!(Language::ALL.map(Language::name)[..2], ["English", "繁體中文"]);
     }
 
     #[test]

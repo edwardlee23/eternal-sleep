@@ -15,7 +15,7 @@ use crate::{
 };
 use bevy::prelude::*;
 
-/// One row of the settings page; its button goes on to the next value.
+/// One row of the settings page; its button goes on to the next value, or opens a list of them.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(super) enum Choice {
     Bonds,

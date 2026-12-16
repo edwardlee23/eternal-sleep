@@ -50,14 +50,19 @@ impl Settings {
 
     /// The language to start in: that of the system, which may have changed since the save,
     /// unless the player wants another.
-    pub fn language(&mut self, saved: Language, system: Language) -> Language {
+    pub fn language(&mut self, saved: Option<Language>, system: Language) -> Language {
+        let Some(saved) = saved else {
+            // Nothing that this version can speak.
+            self.own_language = Some(false);
+            return system;
+        };
         let own = *self.own_language.get_or_insert(saved != system);
         if own { saved } else { system }
     }
 
-    /// The player picked this language. That of the system is followed from then on.
-    pub fn pick_language(&mut self, language: Language, system: Language) {
-        self.own_language = Some(language != system);
+    /// The player picked a language of their own, or that of the system, whatever it will be.
+    pub fn pick_language(&mut self, own: bool) {
+        self.own_language = Some(own);
     }
 
     pub fn follows_system(&self) -> bool {
@@ -112,18 +117,23 @@ mod tests {
         use Language::{English, TraditionalChinese as Chinese};
         // A new game, then one whose system has changed.
         let mut settings = Settings::default();
-        assert_eq!(settings.language(English, English), English);
+        assert_eq!(settings.language(Some(English), English), English);
         assert!(settings.follows_system());
-        assert_eq!(settings.language(English, Chinese), Chinese);
+        assert_eq!(settings.language(Some(English), Chinese), Chinese);
 
-        settings.pick_language(English, Chinese);
+        settings.pick_language(true);
         assert!(!settings.follows_system());
-        assert_eq!(settings.language(English, Chinese), English);
-        settings.pick_language(Chinese, Chinese);
-        assert_eq!(settings.language(Chinese, English), English);
+        assert_eq!(settings.language(Some(English), Chinese), English);
+        settings.pick_language(false);
+        assert_eq!(settings.language(Some(Chinese), English), English);
 
         // A save from before: another language than the system's was picked.
-        assert_eq!(Settings::default().language(Chinese, English), Chinese);
+        assert_eq!(Settings::default().language(Some(Chinese), English), Chinese);
+
+        // One that a later version speaks.
+        settings.pick_language(true);
+        assert_eq!(settings.language(None, Chinese), Chinese);
+        assert!(settings.follows_system());
     }
 
     #[test]

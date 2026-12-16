@@ -67,7 +67,7 @@ fn labels_and_pages_fill_every_variable() {
         .collect();
     texts.push(version());
     let mut following = Settings::default();
-    following.language(Language::English, Language::English);
+    following.pick_language(false);
     texts.push(label(&game, &following, Label::Choice(Choice::Language)));
     assert_eq!(texts.last().unwrap().id, "setting-language-system");
     let mut ended = game.clone();
@@ -216,7 +216,8 @@ fn buttons_do_what_they_say() {
         .add_observer(activate);
     app.world_mut().resource_mut::<Pages>().push(Page::memory(0));
     let change = [Choice::Language, Choice::TextSize, Choice::Motion, Choice::Screen].map(Action::Change);
-    for action in change.into_iter().chain([Action::Bond(2), Action::TurnPage, Action::AskAwaken]) {
+    let chinese = Action::Speak(Some(Language::TraditionalChinese));
+    for action in change.into_iter().chain([chinese, Action::Bond(2), Action::TurnPage, Action::AskAwaken]) {
         let entity = app.world_mut().spawn(action).id();
         app.world_mut().trigger(Activate { entity });
         app.update();
@@ -304,6 +305,35 @@ fn focused(app: &App) -> Option<Action> {
 
 fn pages(app: &App) -> usize {
     app.world().resource::<Pages>().0.len()
+}
+
+#[test]
+fn a_language_is_picked_from_the_list_over_what_is_read() {
+    let mut app = keyboard(Game::new(4));
+    let spoken = |app: &App| {
+        let settings = app.world().resource::<Settings>();
+        (settings.follows_system(), app.world().resource::<Locale>().language())
+    };
+    press(&mut app, KeyCode::Tab);
+    app.world_mut().resource_mut::<Pages>().push(Page::memory(0));
+    app.update();
+    press(&mut app, KeyCode::KeyL);
+    press(&mut app, KeyCode::KeyL);
+    assert_eq!((pages(&app), focused(&app)), (2, Some(Action::Speak(None))), "it opens once");
+    let chosen = |app: &mut App| {
+        let texts = app.world_mut().query::<&Tr>().iter(app.world()).cloned().collect::<Vec<_>>();
+        let rows = texts.iter().filter(|tr| tr.id == "language-system" || tr.id == "language-one");
+        rows.map(|tr| tr.args[1].1 == crate::i18n::Arg::Count(1)).collect::<Vec<_>>()
+    };
+    assert_eq!(chosen(&mut app).len(), 1 + Language::ALL.len());
+    press(&mut app, KeyCode::Tab);
+    press(&mut app, KeyCode::Tab);
+    press(&mut app, KeyCode::Enter);
+    assert_eq!((pages(&app), spoken(&app)), (1, (false, Language::ALL[1])));
+    press(&mut app, KeyCode::KeyL);
+    assert_eq!(chosen(&mut app).iter().position(|&now| now), Some(2));
+    press(&mut app, KeyCode::Enter);
+    assert_eq!((pages(&app), spoken(&app)), (1, (true, Language::of_system())));
 }
 
 /// A game far enough to awaken, with a full Surge and a fight to use it in.

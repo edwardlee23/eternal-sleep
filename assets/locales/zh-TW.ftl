@@ -51,7 +51,7 @@ cancel = 再等等
 page-count = { $at } / { $total }
 
 settings = 設定
-settings-keys = Tab 與 Enter 可以操作每個按鈕。1 到 4 加深羈絆，B 切換羈絆的加深方式，空白鍵釋放夢湧，M 翻閱記憶，J 打開夢之書，O 開啟設定，L 切換語言，F11 切換全螢幕。
+settings-keys = Tab 與 Enter 可以操作每個按鈕。1 到 4 加深羈絆，B 切換羈絆的加深方式，空白鍵釋放夢湧，M 翻閱記憶，J 打開夢之書，O 開啟設定，L 選擇語言，F11 切換全螢幕。
 setting-bonds = 羈絆 · { $value }
 bonds-themselves = 自己加深
 bonds-by-hand = 只由你加深
@@ -61,6 +61,15 @@ awakening-by-hand = 只由你決定
 awakening-itself = 受困 { $hours } 小時後自動
 setting-language = 語言 · { $value }
 setting-language-system = 語言 · { $value }，跟隨系統
+languages-title = 語言
+language-system = 跟隨系統 · { $name }{ $chosen ->
+        [0] {""}
+       *[other] { " " }· 使用中
+    }
+language-one = { $name }{ $chosen ->
+        [0] {""}
+       *[other] { " " }· 使用中
+    }
 setting-music = 音樂 · { $percent ->
         [0] 關閉
        *[other] { $percent }%

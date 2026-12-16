@@ -9,8 +9,9 @@ use super::{
 };
 use crate::{
     app::Dream,
-    i18n::Tr,
+    i18n::{Language, Locale, Tr},
     save::Refused,
+    settings::Settings,
     sim::{BAG, Game, HEROES, Journal, Keepsake, LESSONS, VOWS},
     stage::{FoeArt, KeepsakeArt},
 };
@@ -41,6 +42,7 @@ pub(super) enum Offer {
     Nothing,
     /// The settings, and taking the save along.
     Settings,
+    Languages,
     /// What can be learned for Lucidity.
     Lessons,
     /// What this hero can wear.
@@ -165,6 +167,10 @@ impl Page {
 
     pub(super) fn settings() -> Self {
         Self { offer: Offer::Settings, ..Self::new("settings", [Tr::new("settings-keys")]) }
+    }
+
+    pub(super) fn languages() -> Self {
+        Self { offer: Offer::Languages, ..Self::new("languages-title", []) }
     }
 
     /// Asks before a pasted save takes the place of this one.
@@ -368,17 +374,19 @@ pub(super) fn show_page(
     mut focus: ResMut<InputFocus>,
     visible: Res<InputFocusVisible>,
     layout: Res<Layout>,
+    (locale, settings): (Res<Locale>, Res<Settings>),
     foe_art: Res<FoeArt>,
     keepsake_art: Res<KeepsakeArt>,
     scrolled: Query<&ScrollPosition, With<ScrollArea>>,
     // The button the keyboard was on when the first page opened.
     mut before: Local<Option<Entity>>,
-    mut drawn: Local<Shape>,
+    mut drawn: Local<(Shape, Option<Offer>)>,
 ) {
-    if !pages.is_changed() && *drawn == layout.shape {
+    if !pages.is_changed() && drawn.0 == layout.shape {
         return;
     }
-    *drawn = layout.shape;
+    let offer = pages.0.front().map(|page| page.offer);
+    let before_this = std::mem::replace(&mut *drawn, (layout.shape, offer)).1;
     let upright = layout.shape == Shape::Upright;
     if roots.is_empty() {
         *before = focus.get();
@@ -393,8 +401,14 @@ pub(super) fn show_page(
         }
         return;
     };
-    let mut reach =
-        Reach { in_use: focus.get().and_then(|e| actions.get(e).ok()).copied(), first: None, same: None };
+    let in_use = match focus.get().and_then(|e| actions.get(e).ok()).copied() {
+        // From the list back to what opened it.
+        Some(Action::Speak(_)) if before_this != offer => Some(Action::Change(Choice::Language)),
+        // Every page has a way out, but that is not where another one starts.
+        Some(Action::TurnPage) if before_this != offer => None,
+        action => action,
+    };
+    let mut reach = Reach { in_use, first: None, same: None };
     commands
         .spawn((
             PageRoot,
@@ -448,6 +462,10 @@ pub(super) fn show_page(
                         match page.offer {
                             Offer::Nothing => {}
                             Offer::Settings => offer_settings(panel, upright, &mut reach),
+                            Offer::Languages => {
+                                let now = (!settings.follows_system()).then(|| locale.language());
+                                offer_languages(panel, now, &mut reach);
+                            }
                             Offer::Lessons => offer_lessons(panel, &dream.0, &mut reach),
                             Offer::Vows => offer_vows(panel, &dream.0, &mut reach),
                             Offer::Keepsakes(hero) => {
@@ -512,6 +530,18 @@ fn offer_settings(panel: &mut ChildSpawnerCommands, upright: bool, reach: &mut R
             reach.add(action, row.spawn(one).id());
         }
     });
+}
+
+/// Every language by its own name, after that of the system.
+fn offer_languages(panel: &mut ChildSpawnerCommands, now: Option<Language>, reach: &mut Reach) {
+    for of in std::iter::once(None).chain(Language::ALL.map(Some)) {
+        let name = of.unwrap_or_else(Language::of_system).name();
+        let label = Tr::new(if of.is_none() { "language-system" } else { "language-one" })
+            .text("name", name)
+            .count("chosen", u32::from(of == now));
+        let row = panel.spawn(button(Action::Speak(of), percent(100), 16.0, label)).id();
+        reach.add(Action::Speak(of), row);
+    }
 }
 
 fn offer_lessons(panel: &mut ChildSpawnerCommands, game: &Game, reach: &mut Reach) {
