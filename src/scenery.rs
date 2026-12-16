@@ -2,7 +2,7 @@
 //! simple shapes. One mesh holds all that stands still in a place, which costs the browser
 //! less than one for each piece.
 
-use crate::{app::Dream, settings::Settings, sim::STRATA, stage::scatter};
+use crate::{app::Dream, matter::Matter, settings::Settings, sim::STRATA, stage::scatter};
 use bevy::{math::ops, prelude::*};
 
 /// All that stands in one place. The one the party is in stands on the floor, and the
@@ -257,8 +257,8 @@ fn gap() -> Pile {
 pub fn build(
     commands: &mut Commands,
     meshes: &mut Assets<Mesh>,
-    ground: &Handle<StandardMaterial>,
-    glow: &Handle<StandardMaterial>,
+    ground: &Handle<Matter>,
+    glow: &Handle<Matter>,
 ) -> Flotsam {
     let mut made = |pile: Pile| meshes.add(pile.0.expect("every place has something in it"));
     let wheel = made(wheel());

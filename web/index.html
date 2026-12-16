@@ -134,6 +134,8 @@
           // winit leaves the start function by throwing this.
           if (!String(error).includes("Using exceptions for control flow")) throw error;
         });
+        // The page stands still while the browser works on the shaders, in the first frames.
+        for (let frame = 0; frame < 10; frame++) await new Promise(requestAnimationFrame);
         document.getElementById("loading").hidden = true;
         document.getElementById("game").focus();
         // To play without a connection, and to have the browser keep the save. The game

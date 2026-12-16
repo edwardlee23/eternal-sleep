@@ -3,6 +3,10 @@
 What players notice, newest first. The section of a version becomes the notes of
 its release.
 
+## Unreleased
+
+- In a browser, the first visit no longer stands still for seconds after the loading screen.
+
 ## 0.5.0 - 2026-12-16
 
 - The dreamer can awaken without you. After the first awakening the settings offer it: a
