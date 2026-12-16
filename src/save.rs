@@ -34,7 +34,7 @@ impl Save {
     pub fn new(game: Game, language: Language, settings: Settings, saved_at: f64) -> Self {
         let spoken = Some(language.tag().to_owned());
         let language = match language {
-            Language::TraditionalChinese => language,
+            Language::SimplifiedChinese | Language::TraditionalChinese => Language::TraditionalChinese,
             _ => Language::English,
         };
         Self { version: VERSION, saved_at, language, spoken, settings, game }

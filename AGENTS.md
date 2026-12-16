@@ -112,6 +112,6 @@ A pull request that players will notice adds a line under *Unreleased*.
 ## Status
 
 Playable: battle, growth, offline progress, ten memories, an ending, awakening, English,
-Traditional Chinese, drafts of Spanish and Japanese, sound, keepsakes (equipment),
-lessons for Lucidity, a book with goals, vows after the ending, a web version that can be
-installed.
+Traditional Chinese, drafts of Spanish, Japanese and Simplified Chinese, sound,
+keepsakes (equipment), lessons for Lucidity, a book with goals, vows after the ending, a web
+version that can be installed.
