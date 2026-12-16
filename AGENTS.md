@@ -92,7 +92,8 @@ A pull request that players will notice adds a line under *Unreleased*.
 - `src/sim.rs`: the rules. `src/save.rs`: the save, also as text to take along, kept in files by `src/disk.rs` and
   in the browser by `src/browser.rs`. `src/i18n.rs`: languages.
   `src/settings.rs`: what the player can change.
-- `src/sprites.rs`: pixel art as text. `src/stage.rs`: the 3D scene.
+- `src/sprites.rs`: pixel art as text. `src/stage.rs`: the 3D scene. `src/scenery.rs`:
+  what stands around the floor in each place.
 - `src/sound.rs`: effects and music, made in code when the game starts.
 - `src/hud/`: the interface. `mod.rs` has the cards and what each button does, `pages.rs`
   the pages and what can be chosen on them, `book.rs` the book, `labels.rs` the texts that follow the game,

@@ -6,6 +6,7 @@ mod disk;
 pub mod hud;
 pub mod i18n;
 pub mod save;
+mod scenery;
 pub mod settings;
 pub mod sim;
 pub mod sound;

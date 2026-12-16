@@ -3,6 +3,7 @@
 use crate::{
     app::{Dream, Happened},
     hud::{Layout, Pages, Shape},
+    scenery::{self, Flotsam},
     settings::Settings,
     sim::{Event, FOE_KINDS, Foe, HEROES, KEEPSAKE_KINDS, Phase, STRATA, Unit},
     sprites,
@@ -27,7 +28,19 @@ const DRIFT_BOTTOM: f32 = -7.0;
 pub fn plugin(app: &mut App) {
     app.init_resource::<Mood>().add_systems(Startup, (load_art, build).chain()).add_systems(
         Update,
-        (frame_scene, change_mood, sync_foes, react, animate_actors, show_health, drift, fly_sparks).chain(),
+        (
+            frame_scene,
+            change_mood,
+            scenery::raise_places,
+            scenery::turn_wheels,
+            sync_foes,
+            react,
+            animate_actors,
+            show_health,
+            drift,
+            fly_sparks,
+        )
+            .chain(),
     );
 }
 
@@ -154,6 +167,10 @@ struct HealthFill(usize);
 struct Drifting {
     speed: f32,
     spin: Vec3,
+    /// How large a piece of the place it is; lanterns are the same everywhere.
+    size: Option<f32>,
+    /// The place it belongs to, from the first frame on.
+    from: Option<u32>,
 }
 
 #[derive(Component)]
@@ -174,7 +191,7 @@ fn glowing(v: Vec3, strength: f32) -> LinearRgba {
 }
 
 /// Positions are fixed, so the scene looks the same each time.
-fn scatter(n: u32) -> f32 {
+pub fn scatter(n: u32) -> f32 {
     let x = ops::sin(n as f32 * 12.9898 + 4.1414) * 43_758.547;
     x - x.floor()
 }
@@ -296,17 +313,8 @@ fn build(
         MeshMaterial3d(art.ground.clone()),
         Transform::from_xyz(0.0, -0.25, 0.0),
     ));
-    for n in 0..9u8 {
-        let angle = 0.35 + f32::from(n) * 0.305;
-        let height = 0.7 + scatter(u32::from(n) + 50) * 2.8;
-        commands.spawn((
-            Mesh3d(art.cube.clone()),
-            MeshMaterial3d(art.ground.clone()),
-            Transform::from_xyz(ops::cos(angle) * 5.9, height / 2.0, -ops::sin(angle) * 5.2)
-                .with_scale(Vec3::new(0.55, height, 0.55))
-                .with_rotation(Quat::from_rotation_y(scatter(u32::from(n)) * 1.5)),
-        ));
-    }
+    let flotsam = scenery::build(&mut commands, &mut meshes, &art.ground, &art.glow);
+    commands.insert_resource(flotsam);
 
     commands.spawn((
         Moon,
@@ -331,8 +339,8 @@ fn build(
             if z < -7.0 { (scatter(n + 100) - 0.5) * 26.0 } else { side * (7.2 + scatter(n + 100) * 6.0) };
         let y = DRIFT_BOTTOM + scatter(n + 200) * (DRIFT_TOP - DRIFT_BOTTOM);
         let size = if lantern { 0.10 + scatter(n + 300) * 0.12 } else { 0.3 + scatter(n + 300) * 0.9 };
-        let shape =
-            if lantern { Vec3::new(size, size * 1.4, size) } else { Vec3::new(size, size * 0.5, size * 0.8) };
+        // What is not a lantern gets its shape from the place.
+        let shape = Vec3::new(size, size * 1.4, size);
         commands.spawn((
             Drifting {
                 speed: 0.14 + scatter(n + 400) * 0.3,
@@ -341,6 +349,8 @@ fn build(
                 } else {
                     Vec3::new(scatter(n + 500), scatter(n + 600), 0.2) * 0.3
                 },
+                size: (!lantern).then_some(size),
+                from: None,
             },
             Mesh3d(art.cube.clone()),
             MeshMaterial3d(if lantern { art.glow.clone() } else { art.ground.clone() }),
@@ -663,16 +673,24 @@ fn drift(
     dream: Res<Dream>,
     settings: Res<Settings>,
     mut pace: Local<f32>,
-    mut drifting: Query<(&Drifting, &mut Transform)>,
+    flotsam: Res<Flotsam>,
+    mut drifting: Query<(&mut Drifting, &mut Transform, &mut Mesh3d)>,
 ) {
+    let here = dream.0.stratum();
     let dt = time.delta_secs();
     let rushing = matches!(dream.0.phase, Phase::Sinking(_)) && !settings.calm;
     let target = if rushing { 9.0 } else { 1.0 };
     *pace += (target - *pace) * (1.0 - ops::exp(-dt * 3.0));
-    for (d, mut transform) in &mut drifting {
+    for (mut d, mut transform, mut mesh) in &mut drifting {
         transform.translation.y += d.speed * *pace * dt;
         if transform.translation.y > DRIFT_TOP {
             transform.translation.y -= DRIFT_TOP - DRIFT_BOTTOM;
+            d.from = None;
+        }
+        if let (Some(size), None) = (d.size, d.from) {
+            d.from = Some(here);
+            mesh.0 = flotsam.mesh(here);
+            transform.scale = Flotsam::scale(here, size);
         }
         transform.rotate(Quat::from_scaled_axis(d.spin * dt));
     }
