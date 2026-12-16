@@ -1,6 +1,6 @@
 // Opens the built page in a browser without a window, and fails unless the game starts,
 // saves, counts time away after a reload, leaves the save alone in a second tab, can be
-// installed, and starts again without a connection.
+// installed, and starts again without a connection, or in a browser without sound.
 //   node web/smoke.cjs dist picture.png
 // It needs the npm package playwright-core and an installed Chrome.
 const fs = require("node:fs");
@@ -35,8 +35,8 @@ const check = (holds, what) => {
 
 const run = async (browser, address) => {
   const context = await browser.newContext({ viewport: { width: 1280, height: 720 } });
-  const open = async () => {
-    const page = await context.newPage();
+  const open = async (where = context) => {
+    const page = await where.newPage();
     page.on("pageerror", (error) => console.log(`page: ${error}`));
     page.on("console", (line) => line.type() === "error" && console.log(`page: ${line.text()}`));
     await page.goto(address);
@@ -86,6 +86,13 @@ const run = async (browser, address) => {
   check(missing.length === 0, `it can be installed ${JSON.stringify(missing)}`);
   await again.evaluate(() => navigator.serviceWorker.ready.then(() => undefined));
   await again.close();
+
+  const silent = await browser.newContext();
+  await silent.addInitScript(() => delete window.AudioContext);
+  const quiet = await open(silent);
+  check(await quiet.evaluate(() => !window.AudioContext), "and that without sound");
+  await silent.close();
+
   server.close();
   server.closeAllConnections();
   const last = Date.now() / 1000;
