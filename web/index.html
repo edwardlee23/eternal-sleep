@@ -67,15 +67,17 @@
       const NAME = "{{NAME}}";
       const SIZE = Number("{{SIZE}}");
 
-      // Browsers keep sound off until the player touches the page.
+      // Browsers keep sound off until the player touches the page, and some have none.
       const sounds = [];
-      window.AudioContext = new Proxy(window.AudioContext, {
+      const Sound = window.AudioContext;
+      const waking = {
         construct(target, args) {
           const sound = new target(...args);
           sounds.push(sound);
           return sound;
         },
-      });
+      };
+      if (Sound) window.AudioContext = new Proxy(Sound, waking);
       for (const touch of ["pointerup", "keydown"]) {
         const wake = () => sounds.filter((s) => s.state === "suspended").forEach((s) => s.resume());
         window.addEventListener(touch, wake, { capture: true });
