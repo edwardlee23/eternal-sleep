@@ -1,5 +1,6 @@
 //! The interface: status and the party's cards, and what each button does.
 
+mod book;
 mod keys;
 mod labels;
 mod layout;
@@ -26,7 +27,8 @@ use bevy::{
     ui::InteractionDisabled,
     ui_widgets::Activate,
 };
-use keys::{press_keys, walk_buttons};
+use book::{GoalLine, tell_goals};
+use keys::{press_keys, scroll_page, walk_buttons};
 use labels::{Choice, Label, show_foe, write_labels};
 use layout::{Part, arrange, fit_window};
 use numbers::{float_numbers, spawn_numbers};
@@ -44,6 +46,7 @@ pub fn plugin(app: &mut App) {
             (
                 press_keys,
                 walk_buttons,
+                scroll_page,
                 fit_window,
                 read_paste,
                 enable_buttons,
@@ -53,6 +56,7 @@ pub fn plugin(app: &mut App) {
                 show_worn,
                 show_wake,
                 show_foe,
+                tell_goals,
                 follow_bag,
                 show_page,
                 arrange,
@@ -71,6 +75,8 @@ enum Action {
     AskAwaken,
     Awaken,
     Memories,
+    /// Opens what the party met, found and did.
+    Book,
     /// Asks before the ending the first time, and opens it again later.
     AskWake,
     Wake,
@@ -177,9 +183,25 @@ fn build(mut commands: Commands, portraits: Res<Portraits>) {
                     right.spawn((Label::Reverie, text(21.0, LAMP), TextShadow::default()));
                     right.spawn(button(Action::Lessons, auto(), 16.0, Label::Lucidity));
                     right.spawn(button(Action::Memories, auto(), 16.0, Label::Memories));
+                    right.spawn(button(Action::Book, auto(), 16.0, Tr::new("book")));
                     right.spawn(button(Action::Settings, auto(), 16.0, Tr::new("settings")));
                 });
             });
+
+            root.spawn((
+                GoalLine::default(),
+                Tr::new("foe-none"),
+                text(18.0, LAMP),
+                TextShadow::default(),
+                Visibility::Hidden,
+                // Right above the cards, whether or not it says anything.
+                Node {
+                    align_self: AlignSelf::Center,
+                    margin: UiRect::new(auto(), auto(), auto(), px(8)),
+                    ..default()
+                },
+                Pickable::IGNORE,
+            ));
 
             root.spawn((
                 Node { column_gap: px(10), row_gap: px(10), align_items: AlignItems::Stretch, ..default() },
@@ -336,6 +358,11 @@ fn perform(
                 }
             }
         }
+        Action::Book => {
+            if pages.0.is_empty() {
+                pages.0.extend(Page::book());
+            }
+        }
         Action::Keepsakes(hero) => {
             if pages.0.is_empty() {
                 pages.push(Page::keepsakes(hero));
@@ -434,7 +461,9 @@ fn enable_buttons(
             Action::Wear(..) | Action::LetGo(_) => true,
             Action::Lessons => game.lucidity > 0,
             Action::Learn(lesson) => game.can_learn(lesson),
-            Action::Settings | Action::Change(_) | Action::TurnPage | Action::ClosePage => true,
+            Action::Book | Action::Settings | Action::Change(_) | Action::TurnPage | Action::ClosePage => {
+                true
+            }
             Action::Copy | Action::Paste | Action::Replace => true,
         };
         if usable && disabled {

@@ -1,6 +1,7 @@
 //! The interface without a renderer: every text, and every button by keyboard.
 
 use super::{
+    book::news,
     labels::{facing, keepsake, label, lesson, version},
     numbers::{NUMBER_CLEARS, NUMBER_SECS, free_place},
     *,
@@ -8,9 +9,10 @@ use super::{
 use crate::{
     i18n::Language,
     sim::{
-        AWAKEN_DEPTH, FOE_KINDS, Foe, Game, HEROES, Journal, KEEPSAKE_KINDS, LESSON_RANKS, LESSONS, LETTER,
-        MEMORIES, RARITIES, STRATA, Unit, WATCH,
+        AWAKEN_DEPTH, FOE_KINDS, Foe, GOALS, Game, HEROES, Journal, KEEPSAKE_KINDS, LESSON_RANKS, LESSONS,
+        LETTER, MEMORIES, RARITIES, STRATA, Unit, WATCH,
     },
+    stage::FoeArt,
 };
 use bevy::input::{
     ButtonState,
@@ -83,6 +85,8 @@ fn labels_and_pages_fill_every_variable() {
     for kind in 0..FOE_KINDS {
         texts.push(facing(&game, &Foe { kind, boss: false, ..facing_it.foes[0].clone() }));
     }
+    texts.extend((0..GOALS).map(|goal| news(&game, &[goal])));
+    texts.push(news(&game, &[0, 1]));
     for kind in 0..KEEPSAKE_KINDS {
         texts.extend((0..RARITIES).map(|rarity| keepsake(&Keepsake { kind, rarity, depth: 30 })));
     }
@@ -212,6 +216,11 @@ fn keyboard(game: Game) -> App {
     .insert_resource(Dream(game))
     .insert_resource(Locale::new(Language::English))
     .insert_resource(Portraits(std::array::from_fn(|_| Handle::default())))
+    .insert_resource(KeepsakeArt(std::array::from_fn(|_| Handle::default())))
+    .insert_resource(FoeArt {
+        foes: std::array::from_fn(|_| Handle::default()),
+        nightmares: std::array::from_fn(|_| Handle::default()),
+    })
     .init_resource::<Settings>()
     .init_resource::<Pages>()
     .init_resource::<Layout>()
@@ -224,7 +233,18 @@ fn keyboard(game: Game) -> App {
     .add_systems(Startup, build)
     .add_systems(
         Update,
-        (press_keys, walk_buttons, read_paste, enable_buttons, follow_bag, show_page, arrange).chain(),
+        (
+            press_keys,
+            walk_buttons,
+            scroll_page,
+            read_paste,
+            enable_buttons,
+            tell_goals,
+            follow_bag,
+            show_page,
+            arrange,
+        )
+            .chain(),
     );
     app.world_mut().spawn((Window::default(), bevy::window::PrimaryWindow));
     app.update();
@@ -268,6 +288,54 @@ fn late_game() -> Game {
         }
     }
     game
+}
+
+#[test]
+fn the_book_opens_with_a_key_and_fills_every_variable() {
+    for game in [Game::new(4), late_game()] {
+        let mut app = keyboard(game);
+        press(&mut app, KeyCode::KeyJ);
+        assert_eq!(pages(&app), 3);
+        for left in (0..3).rev() {
+            let texts: Vec<Tr> = app.world_mut().query::<&Tr>().iter(app.world()).cloned().collect();
+            assert!(texts.len() > 12);
+            for language in Language::ALL {
+                let locale = Locale::new(language);
+                for tr in &texts {
+                    let text = locale.text(tr);
+                    assert!(!text.contains('{') && text != tr.id, "{}: {text}", language.tag());
+                }
+            }
+            press(&mut app, KeyCode::Space);
+            assert_eq!(pages(&app), left);
+        }
+        press(&mut app, KeyCode::KeyJ);
+        press(&mut app, KeyCode::Escape);
+        assert_eq!(pages(&app), 0);
+    }
+}
+
+#[test]
+fn a_goal_is_told_once_and_not_behind_a_page() {
+    let mut app = keyboard(Game::new(4));
+    let said = |app: &mut App| {
+        let (words, visibility) = app
+            .world_mut()
+            .query_filtered::<(&Tr, &Visibility), With<GoalLine>>()
+            .single(app.world())
+            .unwrap();
+        (*visibility == Visibility::Inherited).then(|| words.clone())
+    };
+    assert_eq!(said(&mut app), None);
+    app.world_mut().resource_mut::<Pages>().push(Page::memory(0));
+    app.world_mut().resource_mut::<Dream>().0.awakenings = 5;
+    app.update();
+    assert_eq!(said(&mut app), None);
+    press(&mut app, KeyCode::Space);
+    app.update();
+    let told = said(&mut app).expect("it is told once the page is gone");
+    assert_eq!(Locale::new(Language::English).text(&told), "Goal reached · Awaken 5 times");
+    assert!(app.world().resource::<Dream>().0.new_goals().is_empty());
 }
 
 #[test]
@@ -339,6 +407,8 @@ fn the_ending_asks_first_and_can_be_read_again() {
     press(&mut app, KeyCode::Enter);
     assert_eq!(focused(&app), Some(Action::TurnPage), "it starts on the harmless button");
     press(&mut app, KeyCode::Escape);
+    // What was reached is told beside this.
+    game.goals_told = 1 << 5;
     assert_eq!(app.world().resource::<Dream>().0, game, "nothing happened");
 
     press(&mut app, KeyCode::Enter);
@@ -353,7 +423,8 @@ fn the_ending_asks_first_and_can_be_read_again() {
     }
     assert_eq!(pages(&app), 0);
     assert!(!app.world().resource::<Pages>().awake());
-    game.ended = true;
+    app.update();
+    (game.ended, game.goals_told) = (true, 1 << 5 | 1 << 6);
     assert_eq!(app.world().resource::<Dream>().0, game, "the dream goes on where it was");
 
     assert_eq!(focused(&app), Some(Action::AskWake));
@@ -410,7 +481,7 @@ fn lessons_are_bought_on_their_page() {
     let mut start = Game::new(4);
     let mut app = keyboard(start.clone());
     press(&mut app, KeyCode::Tab);
-    assert_eq!(focused(&app), Some(Action::Settings), "without Lucidity there is nothing to open");
+    assert_eq!(focused(&app), Some(Action::Book), "without Lucidity there is nothing to learn");
 
     start.lucidity = 12;
     let mut app = keyboard(start);

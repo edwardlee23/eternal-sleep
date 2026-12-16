@@ -59,6 +59,8 @@ pub enum Arg {
     Percent(f64),
     /// Another message.
     Message(Cow<'static, str>),
+    /// Another message with arguments of its own.
+    Whole(Box<Tr>),
     /// The same in every language, such as a version.
     Text(&'static str),
 }
@@ -93,6 +95,11 @@ impl Tr {
 
     pub fn text(mut self, name: &'static str, value: &'static str) -> Self {
         self.args.push((name, Arg::Text(value)));
+        self
+    }
+
+    pub fn whole(mut self, name: &'static str, message: Self) -> Self {
+        self.args.push((name, Arg::Whole(Box::new(message))));
         self
     }
 
@@ -134,6 +141,7 @@ impl Locale {
                 Arg::Percent(n) if *n < 9.95 => FluentValue::from(format!("{n:.1}")),
                 Arg::Percent(n) => FluentValue::from(format!("{n:.0}")),
                 Arg::Text(text) => FluentValue::from(*text),
+                Arg::Whole(tr) => FluentValue::from(self.text(tr)),
                 Arg::Message(id) => FluentValue::from(self.text(&Tr::new(id.clone()))),
             };
             args.set(*name, value);
@@ -262,6 +270,9 @@ mod tests {
         }
         for i in 0..sim::KEEPSAKE_KINDS {
             assert!(known.contains_key(&format!("keepsake-{i}")));
+        }
+        for i in 0..sim::KEEPSAKE_KINDS {
+            assert!(known.contains_key(&format!("find-{i}")));
         }
         for i in 0..sim::RARITIES {
             assert!(known.contains_key(&format!("rarity-{i}")));

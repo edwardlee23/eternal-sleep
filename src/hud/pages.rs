@@ -2,7 +2,7 @@
 //! for the party.
 
 use super::{
-    Action,
+    Action, book,
     labels::{Choice, Label, keepsake, lesson, version},
     layout::{Layout, Shape},
     widgets::{LAMP, LINE, MOONLIGHT, MUTED, button, text},
@@ -12,6 +12,7 @@ use crate::{
     i18n::Tr,
     save::Refused,
     sim::{BAG, Game, HEROES, Journal, Keepsake, LESSONS},
+    stage::{FoeArt, KeepsakeArt},
 };
 use bevy::{
     input_focus::{FocusCause, InputFocus, InputFocusVisible},
@@ -44,6 +45,10 @@ pub(super) enum Offer {
     Lessons,
     /// What this hero can wear.
     Keepsakes(usize),
+    /// The parts of the book, which are only read.
+    Foes,
+    Finds,
+    Goals,
 }
 
 impl Offer {
@@ -144,6 +149,16 @@ impl Page {
 
     pub(super) fn lessons() -> Self {
         Self { offer: Offer::Lessons, ..Self::new("lessons-title", [Tr::new("lessons-hint")]) }
+    }
+
+    /// The three parts of the book.
+    pub(super) fn book() -> [Self; 3] {
+        let parts = [("book-foes", Offer::Foes), ("book-finds", Offer::Finds), ("book-goals", Offer::Goals)];
+        let mut at = 0;
+        parts.map(|(title, offer)| {
+            at += 1;
+            Self { offer, place: Some((at, 3)), ..Self::titled(Tr::new(title), Vec::new()) }
+        })
     }
 
     pub(super) fn settings() -> Self {
@@ -333,6 +348,8 @@ pub(super) fn show_page(
     mut focus: ResMut<InputFocus>,
     visible: Res<InputFocusVisible>,
     layout: Res<Layout>,
+    foe_art: Res<FoeArt>,
+    keepsake_art: Res<KeepsakeArt>,
     scrolled: Query<&ScrollPosition, With<ScrollArea>>,
     // The button the keyboard was on when the first page opened.
     mut before: Local<Option<Entity>>,
@@ -415,6 +432,9 @@ pub(super) fn show_page(
                             Offer::Keepsakes(hero) => {
                                 offer_keepsakes(panel, &dream.0, hero, upright, &mut reach);
                             }
+                            Offer::Foes => book::show_foes(panel, &dream.0, &foe_art, upright),
+                            Offer::Finds => book::show_finds(panel, &dream.0, &keepsake_art, upright),
+                            Offer::Goals => book::show_goals(panel, &dream.0),
                         }
                     });
                     frame

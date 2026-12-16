@@ -22,6 +22,7 @@ away. Every tenth depth a Nightmare guards one of the memories you lost.
   Surge at that moment breaks it.
 - **Awaken** once depth 20 is cleared to start over with Lucidity, a permanent bonus
   that also pays for lessons.
+- **A book** of whom the party met, what it found, and what there is left to do.
 - **An ending** for whoever finds all ten memories. The dream goes on after it.
 - **Sound**: effects and a music box, made by the game itself. The tune is missing
   its last bar, as long as a memory is. It is silent behind other windows.
@@ -74,6 +75,8 @@ cargo run --release
 | Tab, Shift+Tab | Go from button to button; Enter or Space presses one |
 | Esc | Close a page, or let go of a button |
 | M | Memories |
+| J | The book |
+| Arrows, Page Up, Page Down | Move a long page |
 | O | Settings: bonds, language, volumes, text size, calm motion, full screen |
 | L | Change language |
 | F11 | Full screen |
