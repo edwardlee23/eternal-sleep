@@ -6,6 +6,7 @@ mod disk;
 pub mod hud;
 pub mod i18n;
 mod matter;
+mod moves;
 pub mod save;
 mod scenery;
 pub mod settings;

@@ -53,6 +53,10 @@ impl Matter {
         Self { picture: Some(picture), ..Self::plain(Color::WHITE) }
     }
 
+    pub fn show(&mut self, picture: &Handle<Image>) {
+        self.picture = Some(picture.clone());
+    }
+
     /// A figure in the shape of its picture, with some light of its own.
     pub fn figure(picture: Handle<Image>, emissive: LinearRgba) -> Self {
         Self { emissive, cut_out: true, ..Self::textured(picture) }

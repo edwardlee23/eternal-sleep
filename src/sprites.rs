@@ -14,9 +14,27 @@ type Rgb = [u8; 3];
 
 struct Figure {
     half: Half,
+    /// The rows that change while the figure acts.
+    acting: &'static [(usize, &'static str)],
     palette: &'static [(char, Rgb)],
+    held: &'static [Held],
+}
+
+/// Something in a hand. It turns about the grip, which is given in pixels.
+struct Held {
+    grip: (f32, f32),
     /// x, y, width, height, colour.
-    held: &'static [(usize, usize, usize, usize, char)],
+    parts: &'static [(usize, usize, usize, usize, char)],
+}
+
+impl Figure {
+    fn acting_half(&self) -> Half {
+        let mut half = self.half;
+        for &(row, pixels) in self.acting {
+            half[row] = pixels;
+        }
+        half
+    }
 }
 
 const VALOR: Figure = Figure {
@@ -24,6 +42,7 @@ const VALOR: Figure = Figure {
         "......oo", ".....ohh", "....ohHH", "....ohhh", "....ohss", "....osks", "....osss", "...ocoss",
         "..occaaa", "..ocaAaa", "..osaaAA", "..ocaaaa", "..ocobbb", "...oobbo", "....obbo", "....oooo",
     ],
+    acting: &[(8, "occccaaa"), (9, "ssocaAaa"), (10, "...caaAA")],
     palette: &[
         ('o', [38, 24, 44]),
         ('h', [176, 72, 58]),
@@ -37,7 +56,10 @@ const VALOR: Figure = Figure {
         ('w', [230, 240, 250]),
         ('W', [214, 164, 76]),
     ],
-    held: &[(14, 2, 1, 8, 'w'), (13, 10, 3, 1, 'W'), (14, 11, 1, 2, 'W')],
+    held: &[Held {
+        grip: (14.5, 10.5),
+        parts: &[(14, 2, 1, 8, 'w'), (13, 10, 3, 1, 'W'), (14, 11, 1, 2, 'W')],
+    }],
 };
 
 const REASON: Figure = Figure {
@@ -45,6 +67,7 @@ const REASON: Figure = Figure {
         ".......o", "......oh", "......oh", ".....ohh", "....ohhH", "..oohhhh", ".ohhHHHH", "..oooooo",
         "....osks", "....osss", "...occos", "..occcaa", "..occcAa", "..oscccA", "..occccc", "..oooooo",
     ],
+    acting: &[(8, "....osws"), (10, "occcccos"), (11, "ssocccaa"), (12, "..occcAa"), (13, "..occccA")],
     palette: &[
         ('o', [22, 22, 52]),
         ('h', [58, 74, 156]),
@@ -57,7 +80,7 @@ const REASON: Figure = Figure {
         ('w', [136, 236, 250]),
         ('W', [134, 96, 66]),
     ],
-    held: &[(1, 8, 1, 8, 'W'), (0, 5, 3, 3, 'w')],
+    held: &[Held { grip: (1.5, 11.5), parts: &[(1, 8, 1, 8, 'W'), (0, 5, 3, 3, 'w')] }],
 };
 
 const MERCY: Figure = Figure {
@@ -65,6 +88,7 @@ const MERCY: Figure = Figure {
         "........", ".....ooo", "....ohhh", "...ohhHH", "...ohhhh", "...ohsss", "...ohsks", "...ohsss",
         "...ohhss", "...ohaaa", "..osaaAa", "..osaAAa", "...oaaaA", "...oaaaa", "..oaaaaa", "..oooooo",
     ],
+    acting: &[(6, "...ohsss"), (7, "...ohkks"), (9, "osaaaaaa"), (10, "osoaaaAa"), (11, "..oaaAAa")],
     palette: &[
         ('o', [58, 40, 62]),
         ('h', [224, 178, 116]),
@@ -76,7 +100,7 @@ const MERCY: Figure = Figure {
         ('w', [255, 236, 160]),
         ('W', [150, 112, 72]),
     ],
-    held: &[(14, 8, 1, 2, 'W'), (13, 10, 3, 3, 'w')],
+    held: &[Held { grip: (14.5, 8.5), parts: &[(14, 8, 1, 2, 'W'), (13, 10, 3, 3, 'w')] }],
 };
 
 const WHIMSY: Figure = Figure {
@@ -84,6 +108,7 @@ const WHIMSY: Figure = Figure {
         "...oo...", "..ohho..", "..ohhhoo", "...ohhhh", "...ohHhh", "....ohhh", "....osss", "....osks",
         "....osss", ".....oss", "...occaa", "..ocoaAa", "..os.oaa", "....obbo", "....obo.", "....ooo.",
     ],
+    acting: &[(10, "osccccaa"), (11, "osooaaAa"), (12, ".....oaa")],
     palette: &[
         ('o', [34, 26, 46]),
         ('h', [132, 78, 172]),
@@ -97,7 +122,10 @@ const WHIMSY: Figure = Figure {
         ('w', [222, 232, 246]),
         ('W', [196, 134, 226]),
     ],
-    held: &[(14, 8, 1, 4, 'w'), (14, 12, 1, 2, 'W'), (1, 8, 1, 4, 'w'), (1, 12, 1, 2, 'W')],
+    held: &[
+        Held { grip: (14.5, 12.5), parts: &[(14, 8, 1, 4, 'w'), (14, 12, 1, 2, 'W')] },
+        Held { grip: (1.5, 12.5), parts: &[(1, 8, 1, 4, 'w'), (1, 12, 1, 2, 'W')] },
+    ],
 };
 
 /// Foes share letters (b body, B light, d dark, e glow) and take their stratum's colours.
@@ -415,11 +443,11 @@ pub fn image(size: usize, pixels: Vec<u8>) -> Image {
     image
 }
 
-pub fn hero(index: usize) -> Image {
-    let figure = [&VALOR, &REASON, &MERCY, &WHIMSY][index];
-    let mut pixels = paint(&figure.half, |l| find(figure.palette, l));
-    for &(left, top, width, height, letter) in figure.held {
-        let [r, g, b] = find(figure.palette, letter).expect("held items use palette colours");
+const HEROES: [&Figure; crate::sim::HEROES] = [&VALOR, &REASON, &MERCY, &WHIMSY];
+
+fn hold(pixels: &mut [u8], held: &Held, palette: &[(char, Rgb)]) {
+    for &(left, top, width, height, letter) in held.parts {
+        let [r, g, b] = find(palette, letter).expect("held items use palette colours");
         for y in top..top + height {
             for x in left..left + width {
                 let at = (y * SIZE + x) * 4;
@@ -427,7 +455,35 @@ pub fn hero(index: usize) -> Image {
             }
         }
     }
+}
+
+/// The whole hero, with what it holds.
+pub fn hero(index: usize) -> Image {
+    let figure = HEROES[index];
+    let mut pixels = paint(&figure.half, |l| find(figure.palette, l));
+    for held in figure.held {
+        hold(&mut pixels, held, figure.palette);
+    }
     image(SIZE, pixels)
+}
+
+/// The hero with empty hands, at rest and while acting.
+pub fn hero_poses(index: usize) -> [Image; 2] {
+    let figure = HEROES[index];
+    [figure.half, figure.acting_half()].map(|half| image(SIZE, paint(&half, |l| find(figure.palette, l))))
+}
+
+/// What the hero holds, each with its grip as a point of a picture that is 1 wide and
+/// high, with the middle at zero.
+pub fn hero_held(index: usize) -> Vec<(Image, Vec2)> {
+    let figure = HEROES[index];
+    let one = |held: &Held| {
+        let mut pixels = vec![0; SIZE * SIZE * 4];
+        hold(&mut pixels, held, figure.palette);
+        let side = SIZE as f32;
+        (image(SIZE, pixels), Vec2::new(held.grip.0 / side - 0.5, 0.5 - held.grip.1 / side))
+    };
+    figure.held.iter().map(one).collect()
 }
 
 /// The kind after the last is the stratum's Nightmare, as in the rules.
@@ -541,8 +597,10 @@ mod tests {
                 }
             }
         };
-        for figure in [&VALOR, &REASON, &MERCY, &WHIMSY] {
+        for figure in HEROES {
             check(&figure.half, figure.palette);
+            check(&figure.acting_half(), figure.palette);
+            assert!(figure.acting_half() != figure.half);
         }
         for palette in &FOE_PALETTES {
             for half in &FOES {
@@ -558,6 +616,7 @@ mod tests {
         }
         for index in 0..crate::sim::HEROES {
             hero(index);
+            assert!(!hero_held(index).is_empty());
         }
     }
 }

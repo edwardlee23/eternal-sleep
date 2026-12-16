@@ -4,7 +4,7 @@
 use crate::{
     app::{Dream, Happened},
     settings::Settings,
-    sim::{Event, Game, MEMORIES, Phase, Unit},
+    sim::{Deed, Event, Game, MEMORIES, Phase, Unit, VALOR, WHIMSY},
 };
 use bevy::{audio::Volume, prelude::*};
 use std::{collections::HashMap, f32::consts::TAU};
@@ -20,6 +20,9 @@ pub fn plugin(app: &mut App) {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 enum Effect {
     Step,
+    Swing,
+    Throw,
+    Cast,
     Hit,
     Crit,
     Ouch,
@@ -32,8 +35,11 @@ enum Effect {
 }
 
 impl Effect {
-    const ALL: [Self; 10] = [
+    const ALL: [Self; 13] = [
         Self::Step,
+        Self::Swing,
+        Self::Throw,
+        Self::Cast,
         Self::Hit,
         Self::Crit,
         Self::Ouch,
@@ -49,6 +55,11 @@ impl Effect {
         Some(match event {
             // The blow that glanced off is heard by itself.
             Event::Encounter | Event::Glanced { .. } => return None,
+            Event::Act { unit: Unit::Hero(hero), deed, .. } => match (*hero, *deed) {
+                (VALOR, _) | (WHIMSY, Deed::Art) => Self::Swing,
+                (WHIMSY, _) => Self::Throw,
+                _ => Self::Cast,
+            },
             Event::Act { .. } => Self::Step,
             Event::Hurt { unit: Unit::Hero(_), .. } => Self::Ouch,
             Event::Hurt { crit: true, .. } => Self::Crit,
@@ -65,7 +76,7 @@ impl Effect {
     /// Seconds before the same effect may start again, so that a crowd is not a din.
     fn rest(self) -> f32 {
         match self {
-            Self::Step => 0.18,
+            Self::Step | Self::Swing | Self::Throw | Self::Cast => 0.18,
             Self::Hit | Self::Ouch => 0.12,
             Self::Crit => 0.20,
             Self::Heal => 0.35,
@@ -79,6 +90,21 @@ impl Effect {
             Self::Step => {
                 w = silence(0.10);
                 noise(&mut w, 0.34, 45.0, 0.18);
+            }
+            Self::Swing => {
+                w = silence(0.22);
+                noise(&mut w, 0.26, 20.0, 0.55);
+                slide(&mut w, 0.0, 0.16, (620.0, 210.0), 0.10);
+            }
+            Self::Throw => {
+                w = silence(0.16);
+                noise(&mut w, 0.16, 34.0, 0.7);
+                slide(&mut w, 0.0, 0.12, (480.0, 1100.0), 0.10);
+            }
+            Self::Cast => {
+                w = silence(0.45);
+                slide(&mut w, 0.0, 0.22, (300.0, 900.0), 0.09);
+                bell(&mut w, 0.03, note(91), 0.08, 11.0);
             }
             Self::Hit => {
                 w = silence(0.20);
@@ -669,7 +695,7 @@ mod tests {
         let events = [Event::Surge, Event::Victory, Event::PartyFell, Event::MemoryFound { index: 0 }];
         for _ in 0..200 {
             let all_kinds = [
-                Event::Act { unit: Unit::Hero(0), art: false },
+                Event::Act { unit: Unit::Hero(0), deed: Deed::Blow, target: None },
                 Event::Hurt { unit: Unit::Hero(0), amount: 1.0, crit: false },
                 Event::Hurt { unit: Unit::Foe(0), amount: 1.0, crit: false },
                 Event::Hurt { unit: Unit::Foe(0), amount: 1.0, crit: true },
