@@ -3,7 +3,7 @@
 What players notice, newest first. The section of a version becomes the notes of
 its release.
 
-## Unreleased
+## 0.3.0 - 2026-12-16
 
 - Foes fight in ways of their own: shells, menders, and others that flit, wind up or
   slow you down. Each of the five Nightmares has an art, and shows when it gathers
