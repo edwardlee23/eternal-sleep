@@ -196,7 +196,7 @@ impl Page {
     }
 
     pub fn journal(journal: &Journal) -> Self {
-        let minutes = (journal.secs / 60.0) as u64;
+        let minutes = ((journal.secs / 60.0) as u64).max(1);
         let mut lines = vec![
             Tr::new("journal-time").count("hours", minutes / 60).count("minutes", minutes % 60),
             Tr::new("journal-depth").count("from", journal.from_depth).count("to", journal.to_depth),
@@ -325,6 +325,19 @@ pub(super) fn follow_bag(
     }
     *shown = (dream.0.worn, dream.0.bag.clone());
     if pages.0.front().is_some_and(|p| matches!(p.offer, Offer::Keepsakes(_))) {
+        pages.set_changed();
+    }
+}
+
+/// The question whether to awaken goes with the sleep it was about, which may end by itself,
+/// and the page of lessons shows what there is to spend.
+pub(super) fn follow_sleep(dream: Res<Dream>, mut pages: ResMut<Pages>, mut shown: Local<(u32, u64)>) {
+    let now = (dream.0.awakenings, dream.0.lucidity_left());
+    let before = std::mem::replace(&mut *shown, now);
+    let asks = |page: &Page| matches!(page.confirm, Some((_, Action::Awaken)));
+    if before.0 != now.0 && pages.0.iter().any(asks) {
+        pages.0.retain(|page| !asks(page));
+    } else if before != now && pages.0.front().is_some_and(|p| matches!(p.offer, Offer::Lessons)) {
         pages.set_changed();
     }
 }

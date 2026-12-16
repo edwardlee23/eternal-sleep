@@ -1221,6 +1221,22 @@ impl Game {
 }
 
 #[cfg(test)]
+impl Game {
+    /// A dreamer who awakens by itself, in front of a Nightmare that nobody could beat.
+    fn stuck_at(cleared: u32) -> Self {
+        let mut game = Self::new(5);
+        (game.awakenings, game.awakens) = (1, true);
+        (game.cleared, game.depth, game.best_depth) = (cleared, cleared + 1, cleared + 1);
+        game
+    }
+
+    /// The same, with only these seconds left until then.
+    pub fn about_to_awaken(secs: f64) -> Self {
+        Self { stuck: STUCK_SECS - secs, ..Self::stuck_at(59) }
+    }
+}
+
+#[cfg(test)]
 mod tests {
     use super::*;
 
@@ -1925,17 +1941,9 @@ mod tests {
         assert!(game.attack(VALOR) > before);
     }
 
-    /// A dreamer who awakens by itself, in front of a Nightmare that nobody could beat.
-    fn stuck_at(cleared: u32) -> Game {
-        let mut game = Game::new(5);
-        (game.awakenings, game.awakens) = (1, true);
-        (game.cleared, game.depth, game.best_depth) = (cleared, cleared + 1, cleared + 1);
-        game
-    }
-
     #[test]
     fn a_sleep_that_gets_nowhere_ends_by_itself() {
-        let mut game = stuck_at(59);
+        let mut game = Game::stuck_at(59);
         let gain = game.awaken_gain();
         game.fast_forward(STUCK_SECS - 1.0);
         assert_eq!((game.awakenings, game.lucidity), (1, 0));
@@ -1947,7 +1955,7 @@ mod tests {
         assert!(game.awakens && game.is_sound(), "and the next one may as well");
 
         // Not when the player has not asked for it, and not before depth 20.
-        let mut asked_not = stuck_at(59);
+        let mut asked_not = Game::stuck_at(59);
         asked_not.awakens = false;
         asked_not.fast_forward(2.0 * STUCK_SECS);
         assert_eq!(asked_not.awakenings, 1);
@@ -1955,14 +1963,14 @@ mod tests {
         assert!(asked_not.choose_awakening() && asked_not.awakens);
         asked_not.fast_forward(STUCK_SECS - 1.0);
         assert_eq!(asked_not.awakenings, 1);
-        let mut shallow = stuck_at(59);
+        let mut shallow = Game::stuck_at(59);
         shallow.cleared = AWAKEN_DEPTH - 1;
         shallow.depth = 59;
         shallow.fast_forward(STUCK_SECS + 60.0);
         assert!(shallow.cleared >= AWAKEN_DEPTH || shallow.awakenings == 1);
 
         // A party that gets deeper is left alone.
-        let mut sinking = stuck_at(20);
+        let mut sinking = Game::stuck_at(20);
         sinking.lucidity = 100;
         sinking.stuck = STUCK_SECS - 120.0;
         sinking.fast_forward(600.0);

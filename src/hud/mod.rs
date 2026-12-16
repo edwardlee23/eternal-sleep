@@ -32,7 +32,7 @@ use keys::{press_keys, scroll_page, walk_buttons};
 use labels::{Choice, Label, show_foe, write_labels};
 use layout::{Part, arrange, fit_window};
 use numbers::{float_numbers, spawn_numbers};
-use pages::{Dragged, Offer, drag_page, end_drag, follow_bag, show_page};
+use pages::{Dragged, Offer, drag_page, end_drag, follow_bag, follow_sleep, show_page};
 use widgets::{GAUGE, HEALTH, LAMP, MOONLIGHT, MUTED, bar, button, paint_buttons, panel, size_text, text};
 
 pub fn plugin(app: &mut App) {
@@ -58,7 +58,7 @@ pub fn plugin(app: &mut App) {
                 show_vows,
                 show_foe,
                 tell_goals,
-                follow_bag,
+                (follow_bag, follow_sleep),
                 show_page,
                 arrange,
                 size_text,
