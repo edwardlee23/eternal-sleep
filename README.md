@@ -1,3 +1,5 @@
+<img src="web/icon-512.png" width="96" alt="The icon of the game: a pale, sleeping face">
+
 # Eternal Sleep
 
 [![CI](https://github.com/edwardlee23/eternal-sleep/actions/workflows/ci.yml/badge.svg)](https://github.com/edwardlee23/eternal-sleep/actions/workflows/ci.yml)
