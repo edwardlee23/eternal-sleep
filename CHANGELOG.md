@@ -3,7 +3,7 @@
 What players notice, newest first. The section of a version becomes the notes of
 its release.
 
-## Unreleased
+## 0.5.0 - 2026-12-16
 
 - The dreamer can awaken without you. After the first awakening the settings offer it: a
   sleep that gets no deeper for two hours ends by itself, also while you are away, and the
