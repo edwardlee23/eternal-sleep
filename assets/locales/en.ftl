@@ -55,6 +55,10 @@ settings-keys = Tab and Enter reach every button. 1 to 4 deepen a bond, B decide
 setting-bonds = Bonds · { $value }
 bonds-themselves = deepen by themselves
 bonds-by-hand = only by hand
+setting-awakening = Awakening · { $value }
+awakening-first = by hand, the first time
+awakening-by-hand = only by hand
+awakening-itself = when stuck for { $hours } h
 setting-language = Language · { $value }
 setting-music = Music · { $percent ->
         [0] off
@@ -105,6 +109,10 @@ journal-time = The dream went on for { $hours ->
         [one] { $minutes } minute.
        *[other] { $minutes } minutes.
     }
+journal-awakenings = { $count ->
+        [one] The dreamer awoke once and fell asleep again. Lucidity +{ $lucidity }
+       *[other] The dreamer awoke { $count } times and fell asleep again. Lucidity +{ $lucidity }
+    }
 journal-depth = From depth { $from } to depth { $to }.
 journal-victories = { $count ->
         [one] { $count } shadow band laid to rest.
@@ -154,6 +162,7 @@ find-4 = Coin
 book-goals = Goals
 goal-progress = { $done } / { $goal }
 goal-reached = reached
+awoke = The dreamer awoke, and sleeps again · Lucidity +{ $lucidity }
 goal-told = Goal reached · { $goal }
 goals-told = { $count } goals reached · they are in the book
 goal-0 = Clear depth { $goal }

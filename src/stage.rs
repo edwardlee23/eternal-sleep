@@ -561,7 +561,7 @@ fn react(
                     throw_sparks(&mut commands, &art.cube, &art.bar_fill, from, 8, &mut count);
                 }
             }
-            Event::Surge => mood.flash = 1.0,
+            Event::Surge | Event::Awoke { .. } => mood.flash = 1.0,
             _ => {}
         }
     }

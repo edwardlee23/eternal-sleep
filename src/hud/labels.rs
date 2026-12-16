@@ -10,6 +10,7 @@ use crate::{
     settings::Settings,
     sim::{
         AWAKEN_DEPTH, DREAD, Foe, Game, HASTE, HEROES, Keepsake, LESSON_RANKS, MEMORIES, SILENCE, SOLITUDE,
+        STUCK_SECS,
     },
 };
 use bevy::prelude::*;
@@ -18,6 +19,7 @@ use bevy::prelude::*;
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(super) enum Choice {
     Bonds,
+    Awakening,
     Language,
     TextSize,
     Motion,
@@ -27,8 +29,16 @@ pub(super) enum Choice {
 }
 
 impl Choice {
-    pub(super) const ALL: [Self; 7] =
-        [Self::Bonds, Self::Language, Self::Music, Self::Effects, Self::TextSize, Self::Motion, Self::Screen];
+    pub(super) const ALL: [Self; 8] = [
+        Self::Bonds,
+        Self::Awakening,
+        Self::Language,
+        Self::Music,
+        Self::Effects,
+        Self::TextSize,
+        Self::Motion,
+        Self::Screen,
+    ];
 }
 
 /// A text that follows the game.
@@ -121,6 +131,12 @@ pub(super) fn choice(game: &Game, settings: &Settings, choice: Choice) -> Tr {
     match choice {
         Choice::Bonds => Tr::new("setting-bonds")
             .message("value", if game.tends_bonds { "bonds-themselves" } else { "bonds-by-hand" }),
+        Choice::Awakening if !game.can_choose_awakening() => {
+            Tr::new("setting-awakening").message("value", "awakening-first")
+        }
+        Choice::Awakening if game.awakens => Tr::new("setting-awakening")
+            .whole("value", Tr::new("awakening-itself").count("hours", (STUCK_SECS / 3600.0) as u64)),
+        Choice::Awakening => Tr::new("setting-awakening").message("value", "awakening-by-hand"),
         Choice::Music => Tr::new("setting-music").count("percent", settings.music()),
         Choice::Effects => Tr::new("setting-effects").count("percent", settings.effects()),
         Choice::Language => Tr::new("setting-language").message("value", "language-name"),

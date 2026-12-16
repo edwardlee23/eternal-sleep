@@ -20,6 +20,10 @@ pub const DEEPEST: u32 = 5000;
 /// Depth that must be cleared in this sleep before the dreamer can awaken.
 pub const AWAKEN_DEPTH: u32 = 20;
 
+/// After this long without getting deeper a sleep gets nowhere, and the dreamer awakens, if
+/// the player wants that.
+pub const STUCK_SECS: f64 = 2.0 * 3600.0;
+
 const SINK_SECS: f64 = 1.6;
 const FALL_SECS: f64 = 3.0;
 const RETREAT_DEPTHS: u32 = 3;
@@ -239,6 +243,10 @@ pub enum Event {
         index: u32,
     },
     KeepsakeFound(Keepsake),
+    /// The dreamer awoke without the player, and this much Lucidity came of it.
+    Awoke {
+        lucidity: u64,
+    },
 }
 
 /// What the party did while nobody was watching.
@@ -255,6 +263,15 @@ pub struct Journal {
     pub reverie: f64,
     pub memories: u32,
     pub keepsakes: u64,
+    pub awakenings: u32,
+    pub lucidity: u64,
+}
+
+/// What an awakening takes away, as it was at one moment, to tell what was earned since.
+struct Earned {
+    levels: u32,
+    bonds: [u32; HEROES],
+    reverie: f64,
 }
 
 impl Journal {
@@ -269,6 +286,8 @@ impl Journal {
         self.reverie += later.reverie;
         self.memories += later.memories;
         self.keepsakes += later.keepsakes;
+        self.awakenings += later.awakenings;
+        self.lucidity += later.lucidity;
     }
 }
 
@@ -322,6 +341,12 @@ pub struct Game {
     /// The party deepens its bonds by itself, also while nobody watches.
     #[serde(default = "yes")]
     pub tends_bonds: bool,
+    /// The dreamer awakens by itself once a sleep gets nowhere; the player has to ask for it.
+    #[serde(default)]
+    pub awakens: bool,
+    /// Seconds since the party got deeper in this sleep.
+    #[serde(default)]
+    stuck: f64,
     /// Ranks learned; kept through awakenings.
     #[serde(default)]
     pub lessons: [u32; LESSONS],
@@ -387,6 +412,8 @@ impl Game {
             ended: false,
             slept: Some(0.0),
             tends_bonds: true,
+            awakens: false,
+            stuck: 0.0,
             lessons: [0; LESSONS],
             tally: Tally::default(),
             goals_told: 0,
@@ -421,6 +448,8 @@ impl Game {
             && (self.ended || (self.vows, self.next_vows) == Default::default())
             && self.vow_depths.iter().all(|&depth| depth < self.best_depth)
             && self.slept.is_none_or(fair)
+            && fair(self.stuck)
+            && (self.can_choose_awakening() || !self.awakens)
             && self.lessons.iter().all(|&rank| rank <= LESSON_RANKS)
             && self.lucidity >= self.lucidity_spent()
             && self.foes.len() <= MAX_FOES
@@ -545,6 +574,24 @@ impl Game {
         ((f64::from(self.cleared) / 10.0).powf(1.6) * f64::from(100 + vowed) / 100.0) as u64
     }
 
+    /// The first awakening is the player's own, who then knows what it takes.
+    pub fn can_choose_awakening(&self) -> bool {
+        self.awakenings > 0
+    }
+
+    /// Changes whether the dreamer awakens by itself. What was too long before does not count,
+    /// or the sleep could end as the player makes the choice.
+    pub fn choose_awakening(&mut self) -> bool {
+        self.awakens ^= self.can_choose_awakening();
+        self.stuck = 0.0;
+        self.can_choose_awakening()
+    }
+
+    /// Whether the dreamer is about to awaken without the player.
+    fn gives_up(&self) -> bool {
+        self.awakens && self.stuck >= STUCK_SECS && self.awaken_gain() > 0
+    }
+
     /// Starts a new sleep, trading this one's progress for lucidity.
     pub fn awaken(&mut self) -> bool {
         let gain = self.awaken_gain();
@@ -563,6 +610,9 @@ impl Game {
         self.ended = old.ended;
         self.slept = old.slept;
         self.tends_bonds = old.tends_bonds;
+        self.awakens = old.awakens;
+        // Time that is still to be played out goes on in the new sleep.
+        self.carry = old.carry;
         self.lessons = old.lessons;
         self.tally = old.tally;
         self.goals_told = old.goals_told;
@@ -742,14 +792,24 @@ impl Game {
         let secs = secs.clamp(0.0, MAX_AWAY_SECS);
         let mut journal = Journal { secs, from_depth: self.depth, ..Journal::default() };
         let (victories, falls, memories) = (self.victories, self.falls, self.memories);
-        let (reverie, found) = (self.reverie, self.found);
-        let levels = self.total_levels();
-        let bonds = self.heroes.each_ref().map(|h| h.bond);
+        let (found, awakenings, lucidity) = (self.found, self.awakenings, self.lucidity);
+        let mut since = self.earned();
         let mut events = Vec::new();
         let mut left = secs;
         while left > 0.0 {
             let step = left.min(60.0);
-            self.advance(step, &mut events);
+            self.carry += step;
+            while self.carry >= TICK {
+                self.carry -= TICK;
+                let ends = self.gives_up();
+                if ends {
+                    self.sum_up(&since, &mut journal);
+                }
+                self.tick(&mut events);
+                if ends {
+                    since = self.earned();
+                }
+            }
             events.clear();
             left -= step;
         }
@@ -757,12 +817,27 @@ impl Game {
         journal.victories = self.victories - victories;
         journal.falls = self.falls - falls;
         journal.memories = self.memories - memories;
-        journal.levels = self.total_levels() - levels;
-        let deepened = || (0..HEROES).flat_map(|h| bonds[h]..self.heroes[h].bond);
-        journal.bonds = deepened().count() as u32;
-        journal.reverie = self.reverie - reverie + deepened().map(bond_price).sum::<f64>();
         journal.keepsakes = self.found - found;
+        journal.awakenings = self.awakenings - awakenings;
+        journal.lucidity = self.lucidity - lucidity;
+        self.sum_up(&since, &mut journal);
         journal
+    }
+
+    fn earned(&self) -> Earned {
+        Earned {
+            levels: self.total_levels(),
+            bonds: self.heroes.each_ref().map(|h| h.bond),
+            reverie: self.reverie,
+        }
+    }
+
+    /// Adds what this sleep has earned since then.
+    fn sum_up(&self, since: &Earned, journal: &mut Journal) {
+        journal.levels += self.total_levels() - since.levels;
+        let deepened = || (0..HEROES).flat_map(|h| since.bonds[h]..self.heroes[h].bond);
+        journal.bonds += deepened().count() as u32;
+        journal.reverie += self.reverie - since.reverie + deepened().map(bond_price).sum::<f64>();
     }
 
     fn total_levels(&self) -> u32 {
@@ -773,6 +848,13 @@ impl Game {
         if let Some(slept) = &mut self.slept {
             *slept += TICK;
         }
+        // Before anything else, so that the journal can look at the same moment.
+        if self.gives_up() {
+            let lucidity = self.awaken_gain();
+            self.awaken();
+            events.push(Event::Awoke { lucidity });
+        }
+        self.stuck += TICK;
         match self.phase {
             Phase::Sinking(left) if left > TICK => self.phase = Phase::Sinking(left - TICK),
             Phase::Sinking(_) => self.encounter(events),
@@ -983,6 +1065,9 @@ impl Game {
         let luck: f64 = 1.0 + (0..HEROES).map(|h| self.gift(h, COIN)).sum::<f64>();
         self.reverie += (6.0 * 1.11f64.powf(depth) * bonus * self.lucid() * luck).round();
         self.gain_xp(7.0 * 1.10f64.powf(depth) * bonus * self.lucid());
+        if self.depth > self.cleared {
+            self.stuck = 0.0;
+        }
         self.cleared = self.cleared.max(self.depth).min(DEEPEST - 1);
         for (deepest, _) in self.vow_depths.iter_mut().zip(self.vows).filter(|(_, held)| *held) {
             *deepest = self.cleared.max(*deepest);
@@ -1672,7 +1757,9 @@ mod tests {
             fighting.advance(TICK, &mut Vec::new());
         }
         assert!(fighting.is_sound());
-        let breaks: [(&str, fn(&mut Game)); 19] = [
+        let breaks: [(&str, fn(&mut Game)); 21] = [
+            ("awakening by itself before the first time", |g| g.awakens = true),
+            ("stuck for less than no time", |g| g.stuck = -1.0),
             ("a vow before the ending", |g| g.next_vows[0] = true),
             ("a vow kept deeper than ever reached", |g| g.vow_depths[0] = g.best_depth),
             ("endless sinking", |g| g.phase = Phase::Sinking(1e300)),
@@ -1836,6 +1923,89 @@ mod tests {
         assert!(game.deepen_bond(VALOR));
         assert_eq!(game.reverie, 5.0);
         assert!(game.attack(VALOR) > before);
+    }
+
+    /// A dreamer who awakens by itself, in front of a Nightmare that nobody could beat.
+    fn stuck_at(cleared: u32) -> Game {
+        let mut game = Game::new(5);
+        (game.awakenings, game.awakens) = (1, true);
+        (game.cleared, game.depth, game.best_depth) = (cleared, cleared + 1, cleared + 1);
+        game
+    }
+
+    #[test]
+    fn a_sleep_that_gets_nowhere_ends_by_itself() {
+        let mut game = stuck_at(59);
+        let gain = game.awaken_gain();
+        game.fast_forward(STUCK_SECS - 1.0);
+        assert_eq!((game.awakenings, game.lucidity), (1, 0));
+        let mut events = Vec::new();
+        game.advance(2.0, &mut events);
+        assert_eq!((game.awakenings, game.lucidity, game.cleared), (2, gain, 0));
+        let awoke = events.iter().filter(|e| matches!(e, Event::Awoke { .. })).collect::<Vec<_>>();
+        assert_eq!(awoke, [&Event::Awoke { lucidity: gain }]);
+        assert!(game.awakens && game.is_sound(), "and the next one may as well");
+
+        // Not when the player has not asked for it, and not before depth 20.
+        let mut asked_not = stuck_at(59);
+        asked_not.awakens = false;
+        asked_not.fast_forward(2.0 * STUCK_SECS);
+        assert_eq!(asked_not.awakenings, 1);
+        // Who asks for it now has two hours from here.
+        assert!(asked_not.choose_awakening() && asked_not.awakens);
+        asked_not.fast_forward(STUCK_SECS - 1.0);
+        assert_eq!(asked_not.awakenings, 1);
+        let mut shallow = stuck_at(59);
+        shallow.cleared = AWAKEN_DEPTH - 1;
+        shallow.depth = 59;
+        shallow.fast_forward(STUCK_SECS + 60.0);
+        assert!(shallow.cleared >= AWAKEN_DEPTH || shallow.awakenings == 1);
+
+        // A party that gets deeper is left alone.
+        let mut sinking = stuck_at(20);
+        sinking.lucidity = 100;
+        sinking.stuck = STUCK_SECS - 120.0;
+        sinking.fast_forward(600.0);
+        assert!(sinking.awakenings == 1 && sinking.cleared > 20 && sinking.stuck < 600.0);
+    }
+
+    #[test]
+    fn awakenings_by_itself_are_the_same_watched_and_away() {
+        let mut watched = Game::new(8);
+        play(&mut watched, 180);
+        assert!(watched.awaken());
+        watched.awakens = true;
+        let mut away = watched.clone();
+        let journal = away.fast_forward(MAX_AWAY_SECS);
+        let (before, mut levels, mut lucidity) = (watched.clone(), 0, 0);
+        let mut last = watched.total_levels();
+        for _ in 0..24 * 60 {
+            // In steps of a tick, so that no level is missed before an awakening.
+            for _ in 0..600 {
+                let mut events = Vec::new();
+                watched.advance(TICK, &mut events);
+                for event in events {
+                    if let Event::Awoke { lucidity: gain } = event {
+                        lucidity += gain;
+                        last = HEROES as u32;
+                    }
+                }
+                levels += watched.total_levels() - last;
+                last = watched.total_levels();
+            }
+        }
+        assert!(journal.awakenings > 3, "{journal:?}");
+        assert_eq!(journal.awakenings, away.awakenings - before.awakenings);
+        assert_eq!(journal.lucidity, away.lucidity - before.lucidity);
+        assert_eq!((away.awakenings, away.cleared), (watched.awakenings, watched.cleared));
+        assert_eq!(journal.lucidity, lucidity);
+        assert!(journal.levels.abs_diff(levels) <= HEROES as u32, "{} and {levels}", journal.levels);
+        assert!(journal.reverie > 0.0 && journal.bonds > 0);
+
+        // Two gaps in a row are told as one.
+        let mut whole = journal;
+        whole.extend(&journal);
+        assert_eq!((whole.awakenings, whole.lucidity), (2 * journal.awakenings, 2 * journal.lucidity));
     }
 
     /// A sleep after the ending, under these vows.

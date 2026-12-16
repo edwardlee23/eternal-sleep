@@ -24,8 +24,16 @@ use bevy::input_focus::InputFocus;
 fn labels_and_pages_fill_every_variable() {
     let mut game = Game::new(4);
     game.fast_forward(7200.0);
-    let journal =
-        Journal { secs: 7384.0, falls: 2, bonds: 3, memories: 1, keepsakes: 2, ..Journal::default() };
+    let journal = Journal {
+        secs: 7384.0,
+        falls: 2,
+        bonds: 3,
+        memories: 1,
+        keepsakes: 2,
+        awakenings: 2,
+        lucidity: 41,
+        ..Journal::default()
+    };
     let kinds = [
         Label::Stratum,
         Label::Depth,
@@ -49,7 +57,11 @@ fn labels_and_pages_fill_every_variable() {
     fresh.tends_bonds = false;
     let mut boss = Game::new(4);
     boss.depth = 10;
-    let mut texts: Vec<Tr> = [&game, &fresh, &boss]
+    let mut awoken = game.clone();
+    awoken.awakenings = 1;
+    let mut awakens = awoken.clone();
+    awakens.awakens = true;
+    let mut texts: Vec<Tr> = [&game, &fresh, &boss, &awoken, &awakens]
         .iter()
         .flat_map(|&g| kinds.iter().map(|&k| label(g, &settings, k)).collect::<Vec<_>>())
         .collect();
@@ -350,6 +362,38 @@ fn a_goal_is_told_once_and_not_behind_a_page() {
 }
 
 #[test]
+fn awakening_by_itself_is_a_choice_after_the_first_time() {
+    let mut game = late_game();
+    let pressed = |game: &Game| {
+        let mut app = keyboard(game.clone());
+        press(&mut app, KeyCode::KeyO);
+        for _ in 0..12 {
+            press(&mut app, KeyCode::Tab);
+            if focused(&app) == Some(Action::Change(Choice::Awakening)) {
+                press(&mut app, KeyCode::Enter);
+                break;
+            }
+        }
+        app
+    };
+    assert!(!pressed(&game).world().resource::<Dream>().0.awakens, "the first time is the player's");
+    game.awakenings = 1;
+    let mut app = pressed(&game);
+    assert!(app.world().resource::<Dream>().0.awakens);
+
+    // It is told, also when a page was open as it happened.
+    app.world_mut().write_message(Happened(Event::Awoke { lucidity: 12 }));
+    app.update();
+    press(&mut app, KeyCode::Escape);
+    app.update();
+    let (words, visibility) =
+        app.world_mut().query_filtered::<(&Tr, &Visibility), With<GoalLine>>().single(app.world()).unwrap();
+    assert_eq!(*visibility, Visibility::Inherited);
+    let said = Locale::new(Language::English).text(words);
+    assert_eq!(said, "The dreamer awoke, and sleeps again · Lucidity +12");
+}
+
+#[test]
 fn an_awakening_needs_no_mouse() {
     let mut app = keyboard(late_game());
     for _ in 0..20 {
@@ -435,7 +479,8 @@ fn the_ending_asks_first_and_can_be_read_again() {
     assert_eq!(pages(&app), 0);
     assert!(!app.world().resource::<Pages>().awake());
     app.update();
-    (game.ended, game.goals_told) = (true, 1 << 5 | 1 << 6);
+    // The ending is a goal too, but its turn comes after the one that is still told.
+    game.ended = true;
     assert_eq!(app.world().resource::<Dream>().0, game, "the dream goes on where it was");
 
     assert_eq!(focused(&app), Some(Action::AskWake));

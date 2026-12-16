@@ -190,6 +190,15 @@ mod tests {
         assert_eq!((game.goal(5), game.goal(10), game.new_goals()), ((5, 10), (5, 15), vec![0]));
         assert!(game.fast_forward(3600.0).victories > 0);
         assert!(game.tally.foes.iter().sum::<u64>() > 0);
+
+        // With the book and vows, and before the dreamer could awaken by itself.
+        fs::write(&path, include_str!("../tests/saves/0.4.0.json")).unwrap();
+        let Loaded::Save(save) = load(&path).unwrap() else { panic!("the save was set aside") };
+        let mut game = save.game;
+        assert_eq!((game.vows, game.next_vows), ([true, false, false, false], [false, true, false, true]));
+        assert_eq!((game.vow_depths, game.tally.foes[0], game.awakenings), ([79, 0, 0, 0], 144, 1));
+        assert!(!game.awakens && game.fast_forward(24.0 * 3600.0).awakenings == 0);
+        assert!(game.choose_awakening() && game.fast_forward(24.0 * 3600.0).awakenings > 0);
         fs::remove_dir_all(folder).unwrap();
     }
 

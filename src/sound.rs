@@ -57,7 +57,7 @@ impl Effect {
             Event::Surge => Self::Surge,
             Event::Victory => Self::Victory,
             Event::PartyFell => Self::Fall,
-            Event::MemoryFound { .. } => Self::Memory,
+            Event::MemoryFound { .. } | Event::Awoke { .. } => Self::Memory,
             Event::KeepsakeFound(_) => Self::Find,
         })
     }

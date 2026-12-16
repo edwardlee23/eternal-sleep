@@ -5,14 +5,14 @@ use super::{
     widgets::{LAMP, MOONLIGHT, MUTED, RAISED, text},
 };
 use crate::{
-    app::Dream,
+    app::{Dream, Happened},
     i18n::Tr,
-    sim::{FOE_KINDS, GOALS, Game, KEEPSAKE_KINDS, RARITIES, STRATA},
+    sim::{Event, FOE_KINDS, GOALS, Game, KEEPSAKE_KINDS, RARITIES, STRATA},
     stage::{FoeArt, KeepsakeArt},
 };
 use bevy::prelude::*;
 
-/// Tells of a goal above the cards for a while.
+/// Tells of a goal or an awakening above the cards for a while.
 #[derive(Component, Default)]
 pub(super) struct GoalLine {
     left: f32,
@@ -153,19 +153,27 @@ pub(super) fn news(game: &Game, goals: &[usize]) -> Tr {
     }
 }
 
-/// Says once that a goal was reached, when no page hides it.
+/// Says once that a goal was reached, or that the dreamer awoke, when no page hides it.
 pub(super) fn tell_goals(
     time: Res<Time>,
     pages: Res<Pages>,
     mut dream: ResMut<Dream>,
+    mut happened: MessageReader<Happened>,
     line: Single<(&mut GoalLine, &mut Tr, &mut Visibility)>,
 ) {
+    let (mut line, mut words, mut visibility) = line.into_inner();
+    for Happened(event) in happened.read() {
+        if let Event::Awoke { lucidity } = *event {
+            *words = Tr::new("awoke").amount("lucidity", lucidity as f64);
+            line.left = GOAL_SECS;
+        }
+    }
     if !pages.is_empty() {
         return;
     }
-    let (mut line, mut words, mut visibility) = line.into_inner();
     let new = dream.0.new_goals();
-    if !new.is_empty() {
+    // One thing after the other.
+    if !new.is_empty() && line.left == 0.0 {
         *words = news(&dream.0, &new);
         line.left = GOAL_SECS;
         for goal in new {
