@@ -204,6 +204,10 @@ impl Page {
             Tr::new("journal-falls").count("count", journal.falls),
             Tr::new("journal-gains").amount("reverie", journal.reverie).count("levels", journal.levels),
         ];
+        if journal.awakenings > 0 {
+            let told = Tr::new("journal-awakenings").count("count", journal.awakenings);
+            lines.insert(1, told.amount("lucidity", journal.lucidity as f64));
+        }
         if journal.bonds > 0 {
             lines.push(Tr::new("journal-bonds").count("count", journal.bonds));
         }

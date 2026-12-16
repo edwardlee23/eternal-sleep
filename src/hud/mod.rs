@@ -413,6 +413,9 @@ fn perform(
             }
         }
         Action::Change(Choice::Bonds) => game.tends_bonds = !game.tends_bonds,
+        Action::Change(Choice::Awakening) => {
+            game.choose_awakening();
+        }
         Action::Change(Choice::Language) => *locale = Locale::new(locale.language().next()),
         Action::Change(Choice::TextSize) => settings.next_text_size(),
         Action::Change(Choice::Motion) => settings.calm = !settings.calm,
@@ -481,6 +484,7 @@ fn enable_buttons(
             Action::Lessons => game.lucidity > 0,
             Action::Learn(lesson) => game.can_learn(lesson),
             Action::Vow(_) => game.ended,
+            Action::Change(Choice::Awakening) => game.can_choose_awakening(),
             Action::Book | Action::Settings | Action::Change(_) | Action::TurnPage | Action::ClosePage => {
                 true
             }

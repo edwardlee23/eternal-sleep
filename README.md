@@ -21,7 +21,8 @@ away. Every tenth depth a Nightmare guards one of the memories you lost.
 - **Watch** the Nightmares: each has an art of its own and glows before it uses it. A
   Surge at that moment breaks it.
 - **Awaken** once depth 20 is cleared to start over with Lucidity, a permanent bonus
-  that also pays for lessons.
+  that also pays for lessons. Later the dreamer can do so without you, once a sleep gets
+  nowhere.
 - **A book** of whom the party met, what it found, and what there is left to do.
 - **An ending** for whoever finds all ten memories. The dream goes on after it, with vows
   that make a sleep harder and pay for it in Lucidity.
@@ -78,7 +79,7 @@ cargo run --release
 | M | Memories |
 | J | The book |
 | Arrows, Page Up, Page Down | Move a long page |
-| O | Settings: bonds, language, volumes, text size, calm motion, full screen |
+| O | Settings: bonds, awakening, language, volumes, text size, calm motion, full screen |
 | L | Change language |
 | F11 | Full screen |
 

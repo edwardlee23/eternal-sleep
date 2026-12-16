@@ -55,6 +55,10 @@ settings-keys = Tab 與 Enter 可以操作每個按鈕。1 到 4 加深羈絆，
 setting-bonds = 羈絆 · { $value }
 bonds-themselves = 自己加深
 bonds-by-hand = 只由你加深
+setting-awakening = 甦醒 · { $value }
+awakening-first = 第一次由你決定
+awakening-by-hand = 只由你決定
+awakening-itself = 受困 { $hours } 小時後自動
 setting-language = 語言 · { $value }
 setting-music = 音樂 · { $percent ->
         [0] 關閉
@@ -101,6 +105,7 @@ journal-time = 夢持續了{ $hours ->
         [0] {""}
        *[other] {" "}{ $hours } 小時
     } { $minutes } 分鐘。
+journal-awakenings = 夢者醒來 { $count } 次，又再睡去。清明 +{ $lucidity }
 journal-depth = 從深度 { $from } 到深度 { $to }。
 journal-victories = 平息了 { $count } 群暗影。
 journal-falls = { $count ->
@@ -140,6 +145,7 @@ find-4 = 硬幣
 book-goals = 目標
 goal-progress = { $done } / { $goal }
 goal-reached = 已達成
+awoke = 夢者醒來，又再睡去 · 清明 +{ $lucidity }
 goal-told = 達成目標 · { $goal }
 goals-told = 達成 { $count } 個目標 · 寫在夢之書裡
 goal-0 = 通過深度 { $goal }
