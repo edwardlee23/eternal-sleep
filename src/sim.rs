@@ -14,6 +14,9 @@ pub const MEMORIES: u32 = 10;
 pub const DEPTHS_PER_STRATUM: u32 = 10;
 pub const STRATA: u32 = 5;
 pub const FOE_KINDS: u32 = 5;
+/// There is nothing below this. A little further down the health of foes would leave
+/// the numbers; a party that plays never gets near.
+pub const DEEPEST: u32 = 5000;
 /// Depth that must be cleared in this sleep before the dreamer can awaken.
 pub const AWAKEN_DEPTH: u32 = 20;
 
@@ -360,6 +363,7 @@ impl Game {
             && timer_runs_out
             && self.depth >= 1
             && self.depth <= self.best_depth
+            && self.best_depth <= DEEPEST
             && self.cleared < self.best_depth
             && share(self.carry)
             && fair(self.reverie)
@@ -376,7 +380,7 @@ impl Game {
                 .iter()
                 .flatten()
                 .chain(&self.bag)
-                .all(|k| k.kind < KEEPSAKE_KINDS && k.rarity < RARITIES && k.depth >= 1)
+                .all(|k| k.kind < KEEPSAKE_KINDS && k.rarity < RARITIES && (1..=DEEPEST).contains(&k.depth))
             && self.foes.iter().all(|f| {
                 f.kind <= FOE_KINDS
                     && fair(f.hp)
@@ -498,7 +502,7 @@ impl Game {
         }
         let old = std::mem::replace(self, Self::new(self.rng));
         self.best_depth = old.best_depth;
-        self.lucidity = old.lucidity + gain;
+        self.lucidity = old.lucidity.saturating_add(gain);
         self.awakenings = old.awakenings + 1;
         self.memories = old.memories;
         self.victories = old.victories;
@@ -852,13 +856,13 @@ impl Game {
         let luck: f64 = 1.0 + (0..HEROES).map(|h| self.gift(h, COIN)).sum::<f64>();
         self.reverie += (6.0 * 1.11f64.powf(depth) * bonus * self.lucid() * luck).round();
         self.gain_xp(7.0 * 1.10f64.powf(depth) * bonus * self.lucid());
-        self.cleared = self.cleared.max(self.depth);
+        self.cleared = self.cleared.max(self.depth).min(DEEPEST - 1);
         self.find_keepsake(boss, events);
         if boss && self.memories < MEMORIES && self.depth / DEPTHS_PER_STRATUM > self.memories {
             events.push(Event::MemoryFound { index: self.memories });
             self.memories += 1;
         }
-        self.depth += 1;
+        self.depth = (self.depth + 1).min(DEEPEST);
         self.best_depth = self.best_depth.max(self.depth);
         if self.tends_bonds {
             self.tend_bonds();
@@ -1537,7 +1541,7 @@ mod tests {
             fighting.advance(TICK, &mut Vec::new());
         }
         assert!(fighting.is_sound());
-        let breaks: [(&str, fn(&mut Game)); 15] = [
+        let breaks: [(&str, fn(&mut Game)); 17] = [
             ("endless sinking", |g| g.phase = Phase::Sinking(1e300)),
             ("endless fall", |g| g.phase = Phase::Fallen(1e300)),
             ("negative timer", |g| g.phase = Phase::Sinking(-1.0)),
@@ -1554,6 +1558,10 @@ mod tests {
             ("unknown keepsake", |g| {
                 g.worn[0] = Some(Keepsake { kind: KEEPSAKE_KINDS, rarity: 0, depth: 1 })
             }),
+            ("deeper than the numbers go", |g| (g.depth, g.best_depth) = (DEEPEST + 1, DEEPEST + 1)),
+            ("keepsake from below the deepest", |g| {
+                g.worn[0] = Some(Keepsake { kind: 0, rarity: 0, depth: DEEPEST + 1 })
+            }),
             ("keepsake from nowhere", |g| g.bag.push(Keepsake { kind: 0, rarity: 0, depth: 0 })),
         ];
         for (name, break_it) in breaks {
@@ -1561,6 +1569,32 @@ mod tests {
             break_it(&mut game);
             assert!(!game.is_sound(), "{name}");
         }
+    }
+
+    /// A party that no play could make, at the bottom of everything.
+    #[test]
+    fn the_numbers_hold_at_the_deepest() {
+        let mut game = Game::new(1);
+        (game.depth, game.best_depth) = (DEEPEST - 2, DEEPEST - 1);
+        for hero in &mut game.heroes {
+            hero.bond = 7000;
+        }
+        game.restore(1.0);
+        game.put_in_bag(keepsake(COIN, DEEPEST));
+        assert!(game.is_sound());
+        let mut events = Vec::new();
+        for _ in 0..3600 {
+            game.advance(1.0, &mut events);
+            assert!(game.is_sound(), "{game:?}");
+        }
+        assert_eq!((game.depth, game.best_depth, game.cleared), (DEEPEST, DEEPEST, DEEPEST - 1));
+        assert!(game.let_go(game.bag[0]) && game.is_sound());
+        assert!(game.awaken() && game.is_sound());
+
+        let mut weak = Game::new(1);
+        (weak.depth, weak.best_depth) = (DEEPEST, DEEPEST);
+        weak.fast_forward(3600.0);
+        assert!(weak.falls > 0 && weak.is_sound());
     }
 
     #[test]
