@@ -10,6 +10,8 @@ its release.
   journal tells what it brought.
 - Each place of the dream has scenery of its own: a broken pier, leaning shelves, trees of
   clockwork, a folded sea, and a door that stands ajar.
+- The song sounds different in each place, and a heart beats under it in front of a
+  Nightmare.
 
 ## 0.4.0 - 2026-12-16
 
