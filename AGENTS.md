@@ -92,8 +92,8 @@ A pull request that players will notice adds a line under *Unreleased*.
 - `src/sim.rs`: the rules. `src/save.rs`: the save, also as text to take along, kept in files by `src/disk.rs` and
   in the browser by `src/browser.rs`. `src/i18n.rs`: languages.
   `src/settings.rs`: what the player can change.
-- `src/sprites.rs`: pixel art as text. `src/stage.rs`: the 3D scene. `src/scenery.rs`:
-  what stands around the floor in each place. `src/matter.rs`: the material of all of it,
+- `src/sprites.rs`: pixel art as text. `src/stage.rs`: the 3D scene. `src/moves.rs`:
+  how everyone moves when they act, and what is seen of it, as data. `src/scenery.rs`: what stands around the floor in each place. `src/matter.rs`: the material of all of it,
   with a short shader, since browsers take seconds over Bevy's own.
 - `src/sound.rs`: effects and music, made in code when the game starts.
 - `src/hud/`: the interface. `mod.rs` has the cards and what each button does, `pages.rs`

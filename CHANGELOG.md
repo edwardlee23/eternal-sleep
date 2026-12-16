@@ -3,6 +3,12 @@
 What players notice, newest first. The section of a version becomes the notes of
 its release.
 
+## Unreleased
+
+- The four selves no longer all bump into their foes. Valor cuts and leaps, Reason casts
+  bolts, Mercy's light climbs around whom it heals, and Whimsy throws knives and strikes
+  from behind.
+
 ## 0.5.2 - 2026-12-16
 
 - The game follows the language of the system, also when that changes later, until you pick

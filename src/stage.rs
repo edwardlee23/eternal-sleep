@@ -4,15 +4,18 @@ use crate::{
     app::{Dream, Happened},
     hud::{Layout, Pages, Shape},
     matter::Matter,
+    moves::{self, Glimpse, Move, On, Pose, TINTS, Tint, Travel, WIND_SECS},
     scenery::{self, Flotsam},
     settings::Settings,
-    sim::{Event, FOE_KINDS, Foe, HEROES, KEEPSAKE_KINDS, Phase, STRATA, Unit},
+    sim::{Deed, Event, FOE_KINDS, Foe, HEROES, KEEPSAKE_KINDS, MERCY, Phase, STRATA, Unit},
     sprites,
 };
 use bevy::{
+    asset::RenderAssetUsages,
     core_pipeline::tonemapping::Tonemapping,
     light::{NotShadowCaster, NotShadowReceiver},
     math::ops,
+    mesh::{Indices, PrimitiveTopology},
     post_process::{
         bloom::Bloom,
         dof::{DepthOfField, DepthOfFieldMode},
@@ -37,6 +40,8 @@ pub fn plugin(app: &mut App) {
             sync_foes,
             react,
             animate_actors,
+            show_glimpses,
+            shake,
             show_health,
             drift,
             fly_sparks,
@@ -100,11 +105,13 @@ const ROOM: Palette = Palette {
 struct Mood {
     now: Palette,
     flash: f32,
+    /// Seconds until the ground is still again; it shakes during the last of them.
+    jolt: f32,
 }
 
 impl Default for Mood {
     fn default() -> Self {
-        Self { now: PALETTES[0], flash: 0.0 }
+        Self { now: PALETTES[0], flash: 0.0, jolt: 0.0 }
     }
 }
 
@@ -117,6 +124,17 @@ struct Art {
     glow: Handle<Matter>,
     bar_back: Handle<Matter>,
     bar_fill: Handle<Matter>,
+    /// What is seen of the actions: a cut, a ring, and their colours.
+    crescent: Handle<Mesh>,
+    ring: Handle<Mesh>,
+    tints: [Handle<Matter>; TINTS.len()],
+}
+
+impl Art {
+    fn tint(&self, tint: Tint) -> Handle<Matter> {
+        let at = TINTS.iter().position(|(t, _)| *t == tint).unwrap_or(0);
+        self.tints[at].clone()
+    }
 }
 
 /// Pictures of the heroes, shared with the HUD.
@@ -139,8 +157,18 @@ pub struct Actor {
     pub unit: Unit,
     home: Vec3,
     height: f32,
-    /// Seconds left of each movement.
-    lunge: f32,
+    /// The card with the picture, and what it holds with the grip of each.
+    body: Entity,
+    held: Vec<(Entity, Vec2)>,
+    /// At rest and while acting; foes have one picture.
+    poses: Vec<Handle<Image>>,
+    acting: bool,
+    doing: Option<Doing>,
+    /// How far it has wound up for its next action, from 0 to 1.
+    wind: f32,
+    /// How far it is from its place.
+    away: Vec3,
+    /// Seconds left of the trembling after a hit.
     hurt: f32,
     /// 1 standing, 0 gone.
     presence: f32,
@@ -150,15 +178,88 @@ pub struct Actor {
     stir: f32,
 }
 
+/// A move on its way.
+struct Doing {
+    what: &'static Move,
+    to: Vec3,
+    secs: f32,
+    /// Faster than written for those who act again soon.
+    pace: f32,
+}
+
 impl Actor {
+    fn new(unit: Unit, home: Vec3, height: f32, body: Entity) -> Self {
+        Self {
+            unit,
+            home,
+            height,
+            body,
+            held: Vec::new(),
+            poses: Vec::new(),
+            acting: false,
+            doing: None,
+            wind: 0.0,
+            away: Vec3::ZERO,
+            hurt: 0.0,
+            presence: 0.0,
+            glow: 0.0,
+            stir: 0.0,
+        }
+    }
+
+    fn facing(&self) -> f32 {
+        if matches!(self.unit, Unit::Hero(_)) { -1.0 } else { 1.0 }
+    }
+
+    fn middle(&self) -> Vec3 {
+        self.home + Vec3::Y * self.height * 0.5
+    }
+
+    /// Where a move of this one leads, from its place.
+    fn way(&self, what: &Move, target: Option<&Self>) -> Vec3 {
+        let gap = |target: &Self| 0.4 + (self.height + target.height) * 0.16;
+        match (what.travel, target) {
+            (Travel::Forward(far), _) => Vec3::X * self.facing() * far,
+            (Travel::Reaches(_), Some(target)) => {
+                // A little nearer to the eye than the target, so that the blow is seen.
+                target.home - self.home + Vec3::new(-self.facing() * gap(target), 0.0, 0.12)
+            }
+            (Travel::Behind, Some(target)) => {
+                target.home - self.home + Vec3::new(self.facing() * gap(target), 0.0, 0.12)
+            }
+            _ => Vec3::ZERO,
+        }
+    }
+
     /// A point above the figure's head, for numbers.
     pub fn crown(&self) -> Vec3 {
         self.home + Vec3::Y * (self.height + 0.15)
     }
 }
 
-const LUNGE_SECS: f32 = 0.28;
 const HURT_SECS: f32 = 0.22;
+const JOLT_SECS: f32 = 0.30;
+
+/// One of the things that are seen of the actions. There is a fixed number of them, used
+/// again and again.
+#[derive(Component, Default)]
+struct Seen(Option<Showing>);
+
+struct Showing {
+    what: Glimpse,
+    from: Vec3,
+    to: Vec3,
+    /// Below zero while it waits for its time.
+    secs: f32,
+    /// It does not move.
+    still: bool,
+}
+
+/// Enough for arts on a full stage, one after another.
+const MOST_SEEN: usize = 32;
+
+#[derive(Component)]
+struct HealthBar;
 
 #[derive(Component)]
 struct HealthFill(usize);
@@ -214,6 +315,13 @@ fn load_art(
         glow: materials.add(Matter::plain(Color::BLACK)),
         bar_back: materials.add(Matter::flat(Color::srgb(0.06, 0.05, 0.10))),
         bar_fill: materials.add(Matter::flat(Color::srgb(0.90, 0.34, 0.40))),
+        crescent: meshes.add(crescent()),
+        ring: meshes.add(Annulus::new(0.88, 1.0)),
+        tints: TINTS.map(|(_, [r, g, b])| {
+            let mut material = Matter::plain(Color::BLACK);
+            material.emissive = LinearRgba::rgb(r, g, b);
+            materials.add(material)
+        }),
     });
     commands.insert_resource(FoeArt {
         foes: std::array::from_fn(|kind| foes[0][kind].clone()),
@@ -221,6 +329,29 @@ fn load_art(
     });
     commands.insert_resource(KeepsakeArt(std::array::from_fn(|k| images.add(sprites::keepsake(k)))));
     commands.insert_resource(Portraits(std::array::from_fn(|h| images.add(sprites::hero(h)))));
+}
+
+/// The trace of a blade: the upper half of a ring that thins out to both ends.
+fn crescent() -> Mesh {
+    const PARTS: u32 = 12;
+    let mut points = Vec::new();
+    let mut corners = Vec::new();
+    for n in 0..=PARTS {
+        let share = n as f32 / PARTS as f32;
+        let (y, x) = ops::sin_cos(share * std::f32::consts::PI);
+        let inner = 1.0 - 0.26 * ops::sin(share * std::f32::consts::PI);
+        points.extend([[x, y, 0.0], [x * inner, y * inner, 0.0]]);
+        if n < PARTS {
+            let at = n * 2;
+            corners.extend([at, at + 2, at + 1, at + 1, at + 2, at + 3]);
+        }
+    }
+    let count = points.len();
+    Mesh::new(PrimitiveTopology::TriangleList, RenderAssetUsages::RENDER_WORLD)
+        .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, points)
+        .with_inserted_attribute(Mesh::ATTRIBUTE_NORMAL, vec![[0.0, 0.0, 1.0]; count])
+        .with_inserted_attribute(Mesh::ATTRIBUTE_UV_0, vec![[0.0, 0.0]; count])
+        .with_inserted_indices(Indices::U32(corners))
 }
 
 /// Worn stone tiles, in greys that the stratum colours.
@@ -241,30 +372,31 @@ fn paving() -> Image {
     sprites::image(SIZE, pixels)
 }
 
+/// A figure stands on the point of its actor; its picture is a child that leans and turns.
 fn figure(
     commands: &mut Commands,
     art: &Art,
     materials: &mut Assets<Matter>,
     image: Handle<Image>,
-    unit: Unit,
-    home: Vec3,
-    height: f32,
+    actor: impl FnOnce(Entity) -> Actor,
 ) -> Entity {
-    commands
+    let body = commands
         .spawn((
-            Actor { unit, home, height, lunge: 0.0, hurt: 0.0, presence: 0.0, glow: 0.0, stir: 0.0 },
             Mesh3d(art.card.clone()),
             // Enough light of their own to read against a dark stratum.
             MeshMaterial3d(materials.add(Matter::figure(image, LinearRgba::gray(0.35)))),
-            Transform::from_translation(home).with_scale(Vec3::ZERO),
+            Transform::from_scale(Vec3::splat(0.001)),
         ))
-        .id()
+        .id();
+    let actor = actor(body);
+    let place = Transform::from_translation(actor.home);
+    commands.spawn((actor, place, Visibility::default())).add_child(body).id()
 }
 
 fn build(
     mut commands: Commands,
     art: Res<Art>,
-    portraits: Res<Portraits>,
+    mut images: ResMut<Assets<Image>>,
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<Matter>>,
 ) {
@@ -341,8 +473,35 @@ fn build(
 
     let homes = [(1.2, 1.1), (3.5, -0.4), (4.55, 0.9), (2.35, 0.2)];
     for (hero, (x, z)) in homes.into_iter().enumerate() {
-        let image = portraits.0[hero].clone();
-        figure(&mut commands, &art, &mut materials, image, Unit::Hero(hero), Vec3::new(x, 0.0, z), 1.7);
+        let poses = sprites::hero_poses(hero).map(|image| images.add(image));
+        let mut held = Vec::new();
+        for (image, grip) in sprites::hero_held(hero) {
+            let material = materials.add(Matter::figure(images.add(image), LinearRgba::gray(0.35)));
+            let card = (Mesh3d(art.card.clone()), MeshMaterial3d(material), Transform::default());
+            held.push((commands.spawn(card).id(), grip));
+        }
+        let parts: Vec<Entity> = held.iter().map(|(part, _)| *part).collect();
+        let home = Vec3::new(x, 0.0, z);
+        let mut body = None;
+        figure(&mut commands, &art, &mut materials, poses[0].clone(), |card| {
+            body = Some(card);
+            Actor { held, poses: poses.to_vec(), ..Actor::new(Unit::Hero(hero), home, 1.7, card) }
+        });
+        if let Some(body) = body {
+            commands.entity(body).add_children(&parts);
+        }
+    }
+
+    for _ in 0..MOST_SEEN {
+        commands.spawn((
+            Seen::default(),
+            Mesh3d(art.cube.clone()),
+            MeshMaterial3d(art.tints[0].clone()),
+            Transform::default(),
+            Visibility::Hidden,
+            NotShadowCaster,
+            NotShadowReceiver,
+        ));
     }
 }
 
@@ -405,6 +564,7 @@ fn change_mood(
         *from = from.lerp(to, ease);
     }
     mood.flash = if settings.calm { 0.0 } else { (mood.flash - dt * 1.6).max(0.0) };
+    mood.jolt = if settings.calm { 0.0 } else { (mood.jolt - dt).max(0.0) };
 
     let Palette { fog: haze, ground, light, glow } = mood.now;
     let haze = colour(haze.lerp(light, mood.flash * 0.4));
@@ -465,21 +625,27 @@ fn sync_foes(
         };
         let image = art.foes[game.stratum() as usize][foe.kind as usize].clone();
         let home = Vec3::new(*x, 0.0, *z);
-        let entity = figure(&mut commands, &art, &mut materials, image, Unit::Foe(index), home, height);
+        let entity = figure(&mut commands, &art, &mut materials, image, |body| {
+            Actor::new(Unit::Foe(index), home, height, body)
+        });
+        // The bar goes along, but does not lean with the picture.
         commands.entity(entity).with_children(|parent| {
-            parent.spawn((
-                Mesh3d(art.card.clone()),
-                MeshMaterial3d(art.bar_back.clone()),
-                Transform::from_xyz(0.0, 0.58, 0.02).with_scale(Vec3::new(0.74, 0.055, 1.0)),
-                NotShadowCaster,
-            ));
-            parent.spawn((
-                HealthFill(index),
-                Mesh3d(art.card.clone()),
-                MeshMaterial3d(art.bar_fill.clone()),
-                Transform::from_xyz(0.0, 0.58, 0.04).with_scale(Vec3::new(0.70, 0.030, 1.0)),
-                NotShadowCaster,
-            ));
+            let plate = (HealthBar, Transform::from_scale(Vec3::splat(0.001)), Visibility::default());
+            parent.spawn(plate).with_children(|bar| {
+                bar.spawn((
+                    Mesh3d(art.card.clone()),
+                    MeshMaterial3d(art.bar_back.clone()),
+                    Transform::from_xyz(0.0, 0.0, 0.02).with_scale(Vec3::new(0.74, 0.055, 1.0)),
+                    NotShadowCaster,
+                ));
+                bar.spawn((
+                    HealthFill(index),
+                    Mesh3d(art.card.clone()),
+                    MeshMaterial3d(art.bar_fill.clone()),
+                    Transform::from_xyz(0.0, 0.0, 0.04).with_scale(Vec3::new(0.70, 0.030, 1.0)),
+                    NotShadowCaster,
+                ));
+            });
         });
     }
 }
@@ -509,20 +675,142 @@ fn throw_sparks(
     }
 }
 
+/// Whom an action is for: the target, or all on that side who are still to be seen.
+fn aims<'a>(
+    deed: Deed,
+    doer: Unit,
+    target: Option<&'a Actor>,
+    actors: &'a Query<&mut Actor>,
+) -> impl Iterator<Item = &'a Actor> {
+    // Mercy's art is the only one for friends.
+    let kind = matches!(doer, Unit::Hero(MERCY)) && deed == Deed::Art;
+    let heroes = matches!(doer, Unit::Hero(_)) == kind;
+    let everyone = target.is_none();
+    let others = actors
+        .iter()
+        .filter(move |a| everyone && matches!(a.unit, Unit::Hero(_)) == heroes && (kind || a.presence > 0.3));
+    target.into_iter().chain(others)
+}
+
+/// Shows something in one of the free places, if there is one.
+fn show(
+    seen: &mut Query<(&mut Seen, &mut Mesh3d, &mut MeshMaterial3d<Matter>)>,
+    art: &Art,
+    tint: Tint,
+    what: Glimpse,
+    from: Vec3,
+    to: Vec3,
+    still: bool,
+) {
+    let Some((mut seen, mut mesh, mut material)) = seen.iter_mut().find(|(seen, ..)| seen.0.is_none()) else {
+        return;
+    };
+    let (from, to) = match what.shape {
+        moves::Shape::Fall => (to + Vec3::new(0.6, 4.5, 0.0), to),
+        moves::Shape::Rise => (to.with_y(0.1), to + Vec3::Y * to.y),
+        _ => (from, to),
+    };
+    mesh.0 = match what.shape {
+        moves::Shape::Bolt | moves::Shape::Fall | moves::Shape::Knife => art.cube.clone(),
+        moves::Shape::Slash => art.crescent.clone(),
+        moves::Shape::Ring | moves::Shape::Rise => art.ring.clone(),
+    };
+    material.0 = art.tint(tint);
+    seen.0 = Some(Showing { what, from, to, secs: -what.after, still });
+}
+
+fn show_glimpses(time: Res<Time>, mut seen: Query<(&mut Seen, &mut Transform, &mut Visibility)>) {
+    for (mut seen, mut transform, mut visibility) in &mut seen {
+        let Some(showing) = &mut seen.0 else { continue };
+        showing.secs += time.delta_secs();
+        let share = showing.secs / showing.what.secs;
+        if share >= 1.0 {
+            seen.0 = None;
+            *visibility = Visibility::Hidden;
+        } else if share >= 0.0 {
+            let share = if showing.still { 0.5 } else { share };
+            *transform =
+                moves::glimpsed(showing.what.shape, showing.what.size, showing.from, showing.to, share);
+            *visibility = Visibility::Visible;
+        }
+    }
+}
+
+/// A heavy blow shakes the ground under the eye.
+fn shake(
+    mood: Res<Mood>,
+    layout: Res<Layout>,
+    mut camera: Single<&mut Transform, With<Camera3d>>,
+    mut last: Local<f32>,
+) {
+    if layout.is_changed() {
+        // The camera was put in its place just now.
+        *last = 0.0;
+    }
+    let much = if mood.jolt < JOLT_SECS { mood.jolt / JOLT_SECS } else { 0.0 };
+    let now = ops::sin(mood.jolt * 75.0) * 0.07 * much;
+    if now != *last {
+        camera.translation.y += now - *last;
+        *last = now;
+    }
+}
+
 fn react(
     mut commands: Commands,
     art: Res<Art>,
     settings: Res<Settings>,
     mut happened: MessageReader<Happened>,
     mut mood: ResMut<Mood>,
+    dream: Res<Dream>,
     mut actors: Query<&mut Actor>,
+    mut seen: Query<(&mut Seen, &mut Mesh3d, &mut MeshMaterial3d<Matter>)>,
     mut count: Local<u32>,
 ) {
     for Happened(event) in happened.read() {
         match *event {
-            Event::Act { unit, .. } => {
+            Event::Act { unit, deed, target } => {
+                let what = moves::of(unit, deed);
+                // A move has to be over before the next action.
+                let often = dream.0.turn(unit).map_or(1.0, |(_, whole)| whole as f32 * 0.8);
+                let pace = (what.secs() / often).max(1.0);
+                let Some(doer) = actors.iter().find(|a| a.unit == unit) else { continue };
+                let aim = target.and_then(|target| actors.iter().find(|a| a.unit == target));
+                let to = doer.way(what, aim);
+                let from = doer.middle() + Vec3::X * doer.facing() * 0.5;
+                for glimpse in what.glimpses {
+                    let places: Vec<Vec3> = match glimpse.on {
+                        _ if settings.calm => break,
+                        On::Doer => vec![doer.middle()],
+                        On::Party => vec![Vec3::new(2.9, 0.0, 0.4)],
+                        On::Target => aims(deed, unit, aim, &actors).map(|a| a.middle()).collect(),
+                    };
+                    let what_tint = what.tint;
+                    for place in places {
+                        let what = Glimpse { after: glimpse.after / pace, ..*glimpse };
+                        show(&mut seen, &art, what_tint, what, from, place, false);
+                    }
+                }
+                if settings.calm && !what.glimpses.is_empty() {
+                    // A steady light at the feet of whoever acts and of those it is for.
+                    let lit = Glimpse {
+                        shape: moves::Shape::Ring,
+                        on: On::Doer,
+                        after: 0.0,
+                        secs: 0.6,
+                        size: 0.75,
+                    };
+                    let places: Vec<Vec3> =
+                        aims(deed, unit, aim, &actors).map(|a| a.middle()).chain([doer.middle()]).collect();
+                    for place in places {
+                        show(&mut seen, &art, what.tint, lit, from, place, true);
+                    }
+                }
+                if what.heavy && !settings.calm {
+                    mood.jolt = what.go / pace + JOLT_SECS;
+                }
                 if let Some(mut actor) = actors.iter_mut().find(|a| a.unit == unit) {
-                    actor.lunge = LUNGE_SECS;
+                    actor.doing = Some(Doing { what, to, secs: 0.0, pace });
+                    actor.wind = 0.0;
                 }
             }
             Event::Hurt { unit, crit, .. } => {
@@ -562,41 +850,58 @@ fn animate_actors(
     dream: Res<Dream>,
     settings: Res<Settings>,
     mut materials: ResMut<Assets<Matter>>,
-    mut actors: Query<(&mut Actor, &mut Transform, &MeshMaterial3d<Matter>)>,
+    mut actors: Query<(&mut Actor, &mut Transform, &Children)>,
+    mut bars: Query<&mut Transform, (With<HealthBar>, Without<Actor>)>,
+    mut parts: Query<(&mut Transform, &MeshMaterial3d<Matter>), (Without<Actor>, Without<HealthBar>)>,
 ) {
     let dt = time.delta_secs();
     let sway = if settings.calm { 0.0 } else { 1.0 };
     let fighting = dream.0.phase == Phase::Fighting;
-    for (mut actor, mut transform, material) in &mut actors {
-        let (alive, facing, offset) = match actor.unit {
-            Unit::Hero(h) => (dream.0.heroes[h].hp > 0.0, -1.0, h as f32),
-            Unit::Foe(f) => (dream.0.foes.get(f).is_some_and(|f| f.hp > 0.0), 1.0, 4.0 + f as f32),
+    for (mut actor, mut place, children) in &mut actors {
+        let actor = &mut *actor;
+        let (alive, offset) = match actor.unit {
+            Unit::Hero(h) => (dream.0.heroes[h].hp > 0.0, h as f32),
+            Unit::Foe(f) => (dream.0.foes.get(f).is_some_and(|f| f.hp > 0.0), 4.0 + f as f32),
         };
         let was_hurt = actor.hurt > 0.0;
-        actor.lunge = (actor.lunge - dt).max(0.0);
         actor.hurt = (actor.hurt - dt).max(0.0);
         let step = if alive { dt * 4.0 } else { -dt * 3.0 };
         actor.presence = (actor.presence + step).clamp(0.0, 1.0);
 
+        // The move it is in the middle of, or the winding up for the next one.
+        if let Some(doing) = &mut actor.doing {
+            doing.secs += dt * doing.pace;
+        }
+        if actor.doing.as_ref().is_some_and(|d| !alive || d.secs >= d.what.secs()) {
+            actor.doing = None;
+        }
+        let (pose, wide, acting) = if let Some(doing) = &actor.doing {
+            let now = doing.what.at(doing.secs, doing.to);
+            actor.away = now.away * sway;
+            (now.pose, if settings.calm { 1.0 } else { now.width }, now.acting)
+        } else {
+            // It walks home when something ended the move early.
+            actor.away *= ops::exp(-dt * 14.0);
+            if actor.away.length_squared() < 1e-4 {
+                actor.away = Vec3::ZERO;
+            }
+            let soon = dream.0.turn(actor.unit).is_some_and(|(left, _)| left as f32 <= WIND_SECS);
+            actor.wind = (actor.wind + if soon { dt } else { -dt } / WIND_SECS).clamp(0.0, 1.0);
+            let deed = if dream.0.art_is_next(actor.unit) { Deed::Art } else { Deed::Blow };
+            (Pose::REST.lerp(moves::of(actor.unit, deed).wind, actor.wind), 1.0, actor.wind > 0.4)
+        };
+
         // A fallen hero lies down; a fallen foe dissolves upwards.
         let gone = 1.0 - actor.presence;
         let hero = matches!(actor.unit, Unit::Hero(_));
+        let facing = actor.facing();
         let breath = 1.0 + ops::sin(time.elapsed_secs() * 2.2 + offset * 1.3) * 0.018;
-        let lunge = ops::sin((actor.lunge / LUNGE_SECS) * std::f32::consts::PI) * sway;
-        let shake = ops::sin(actor.hurt * 90.0) * 0.07 * (actor.hurt / HURT_SECS) * sway;
+        let tremble = ops::sin(actor.hurt * 90.0) * 0.07 * (actor.hurt / HURT_SECS) * sway;
         let (width, tall) =
             if hero { (1.0, breath) } else { (actor.presence, breath * (1.0 + gone * 0.6) * actor.presence) };
         let lie = if hero { gone * 1.45 } else { 0.0 };
-        let size = Vec3::new(actor.height * width, actor.height * tall, 1.0);
-        transform.scale = size.max(Vec3::splat(0.001));
-        transform.rotation = Quat::from_rotation_z(-lie);
-        let lift = (size.y / 2.0).lerp(actor.height * 0.28, if hero { gone } else { 0.0 });
-        transform.translation = actor.home
-            + Vec3::new(
-                facing * lunge * 0.55 + shake,
-                lift + lunge * 0.12 + if hero { 0.0 } else { gone },
-                0.0,
-            );
+        let size = Vec3::new(actor.height * width * wide, actor.height * tall, 1.0);
+        place.translation = actor.home + actor.away + Vec3::X * tremble;
 
         let gathers = match actor.unit {
             Unit::Foe(f) => fighting && dream.0.foes.get(f).is_some_and(Foe::gathers),
@@ -604,9 +909,17 @@ fn animate_actors(
         };
         // How far it is into what it does while it gathers, so that it starts and ends still.
         actor.stir = (actor.stir + if gathers { dt } else { -dt } * 2.0).clamp(0.0, 1.0);
-        let (turn, rise) = stir(dream.0.stratum(), time.elapsed_secs(), actor.stir * sway);
-        transform.rotate_around(actor.home + Vec3::Y * actor.height, Quat::from_rotation_z(turn));
-        transform.translation.y += rise * actor.height;
+        let (swing, rise) = stir(dream.0.stratum(), time.elapsed_secs(), actor.stir * sway);
+
+        let Ok((mut body, material)) = parts.get_mut(actor.body) else { continue };
+        let lift = (size.y / 2.0).lerp(actor.height * 0.28, if hero { gone } else { 0.0 });
+        let raised = pose.lift * sway + rise;
+        *body = Transform::from_xyz(0.0, lift + raised * actor.height + if hero { 0.0 } else { gone }, 0.0)
+            .with_rotation(Quat::from_rotation_z(-lie))
+            .with_scale(size.max(Vec3::splat(0.001)));
+        // To lean towards the foes is to turn to the left.
+        body.rotate_around(Vec3::ZERO, Quat::from_rotation_z(-facing * pose.lean * sway));
+        body.rotate_around(Vec3::Y * actor.height, Quat::from_rotation_z(swing));
 
         // A Nightmare glows while it gathers itself for its art.
         let glow = match (gathers, settings.calm) {
@@ -616,13 +929,31 @@ fn animate_actors(
         };
         let glowed = actor.glow > 0.0;
         actor.glow = glow;
-        // Touch the material only around a hit or a glow; every change uploads it again.
-        if (was_hurt || actor.hurt > 0.0 || glow > 0.0 || glowed)
+        let posed = acting != actor.acting;
+        actor.acting = acting;
+        // Touch the material only around a hit, a glow or an action; every change uploads
+        // it again.
+        if (was_hurt || actor.hurt > 0.0 || glow > 0.0 || glowed || (posed && actor.poses.len() > 1))
             && let Some(mut material) = materials.get_mut(&material.0)
         {
             let flash = if settings.calm { 0.0 } else { 5.0 * actor.hurt / HURT_SECS };
             let white = LinearRgba::gray(0.35 + flash);
             material.emissive = white + LinearRgba::rgb(2.4, 0.7, 0.5) * glow;
+            if let Some(picture) = actor.poses.get(usize::from(acting)) {
+                material.show(picture);
+            }
+        }
+
+        for &(part, grip) in &actor.held {
+            let Ok((mut held, _)) = parts.get_mut(part) else { continue };
+            let reach = Vec2::new(facing * pose.reach.x, pose.reach.y);
+            *held = Transform::from_xyz(reach.x, reach.y, 0.03);
+            held.rotate_around((grip + reach).extend(0.03), Quat::from_rotation_z(-facing * pose.turn));
+        }
+        for &child in children {
+            let Ok(mut bar) = bars.get_mut(child) else { continue };
+            *bar = Transform::from_xyz(0.0, actor.height * (tall * 1.08) + gone, 0.0)
+                .with_scale(Vec3::splat((actor.height * actor.presence).max(0.001)));
         }
     }
 }
@@ -697,10 +1028,10 @@ fn fly_sparks(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::sim::Game;
+    use crate::sim::{Game, VALOR, WHIMSY};
 
-    /// How much light of its own a hero gives off at the moment of a hit.
-    fn light_when_hurt(calm: bool) -> LinearRgba {
+    /// A stage with one hero on it.
+    fn stage_with(hero: usize, calm: bool) -> (App, Entity, Entity) {
         let mut app = App::new();
         let mut materials = Assets::<Matter>::default();
         let material = materials.add(Matter::figure(default(), LinearRgba::gray(0.35)));
@@ -711,22 +1042,53 @@ mod tests {
             .insert_resource(settings)
             .insert_resource(materials)
             .add_systems(Update, animate_actors);
-        app.world_mut().spawn((
-            Actor {
-                unit: Unit::Hero(0),
-                home: Vec3::ZERO,
-                height: 1.7,
-                lunge: 0.0,
-                hurt: HURT_SECS,
-                presence: 1.0,
-                glow: 0.0,
-                stir: 0.0,
-            },
-            Transform::default(),
-            MeshMaterial3d(material.clone()),
-        ));
+        let body = app.world_mut().spawn((Transform::default(), MeshMaterial3d(material))).id();
+        let actor = Actor { presence: 1.0, ..Actor::new(Unit::Hero(hero), Vec3::X, 1.7, body) };
+        let actor = app.world_mut().spawn((actor, Transform::default())).add_child(body).id();
+        (app, actor, body)
+    }
+
+    /// How much light of its own a hero gives off at the moment of a hit.
+    fn light_when_hurt(calm: bool) -> LinearRgba {
+        let (mut app, actor, body) = stage_with(0, calm);
+        app.world_mut().get_mut::<Actor>(actor).unwrap().hurt = HURT_SECS;
         app.update();
-        app.world().resource::<Assets<Matter>>().get(&material).unwrap().emissive
+        let material = app.world().get::<MeshMaterial3d<Matter>>(body).unwrap();
+        app.world().resource::<Assets<Matter>>().get(&material.0).unwrap().emissive
+    }
+
+    /// How far the hero gets from its place during an art, and where it ends up.
+    fn art_of(hero: usize, calm: bool, falls: bool) -> (f32, f32) {
+        let (mut app, actor, _) = stage_with(hero, calm);
+        let doing = Doing {
+            what: moves::of(Unit::Hero(hero), Deed::Art),
+            to: Vec3::NEG_X * 5.0,
+            secs: 0.0,
+            pace: 1.0,
+        };
+        app.world_mut().get_mut::<Actor>(actor).unwrap().doing = Some(doing);
+        let mut furthest = 0.0f32;
+        for frame in 0..90 {
+            if falls && frame == 15 {
+                app.world_mut().resource_mut::<Dream>().0.heroes[hero].hp = 0.0;
+            }
+            app.world_mut().resource_mut::<Time>().advance_by(std::time::Duration::from_millis(16));
+            app.update();
+            let place = app.world().get::<Transform>(actor).unwrap().translation;
+            furthest = furthest.max(place.distance(Vec3::X));
+        }
+        (furthest, app.world().get::<Transform>(actor).unwrap().translation.distance(Vec3::X))
+    }
+
+    #[test]
+    fn a_hero_is_back_in_place_after_a_move() {
+        for hero in [VALOR, WHIMSY] {
+            for falls in [false, true] {
+                let (furthest, end) = art_of(hero, false, falls);
+                assert!(furthest > 4.5 && end == 0.0, "hero {hero}, falls {falls}: {furthest}, {end}");
+            }
+            assert_eq!(art_of(hero, true, false), (0.0, 0.0), "calm motion has no dashes");
+        }
     }
 
     #[test]

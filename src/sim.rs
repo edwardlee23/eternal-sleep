@@ -215,13 +215,24 @@ pub enum Unit {
     Foe(usize),
 }
 
+/// What kind of action it was.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Deed {
+    Blow,
+    Heal,
+    /// A hero's or a Nightmare's own.
+    Art,
+}
+
 /// What happened, for whoever draws it.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Event {
     Encounter,
     Act {
         unit: Unit,
-        art: bool,
+        deed: Deed,
+        /// Nobody in particular when it is for everyone it can reach.
+        target: Option<Unit>,
     },
     Hurt {
         unit: Unit,
@@ -923,7 +934,7 @@ impl Game {
             if self.heroes[h].hp <= 0.0 {
                 continue;
             }
-            self.heroes[h].gauge += BASES[h].speed * (1.0 + self.gift(h, WATCH)) * TICK;
+            self.heroes[h].gauge += self.hero_pace(h) * TICK;
             if self.heroes[h].gauge >= 1.0 {
                 self.heroes[h].gauge -= 1.0;
                 self.hero_acts(h, events);
@@ -947,6 +958,28 @@ impl Game {
         }
     }
 
+    fn hero_pace(&self, hero: usize) -> f64 {
+        BASES[hero].speed * (1.0 + self.gift(hero, WATCH))
+    }
+
+    /// Seconds until this one acts, and between two of its actions; nothing outside a
+    /// fight and for the fallen.
+    pub fn turn(&self, unit: Unit) -> Option<(f64, f64)> {
+        let (hp, gauge, pace) = match unit {
+            Unit::Hero(h) => (self.heroes[h].hp, self.heroes[h].gauge, self.hero_pace(h)),
+            Unit::Foe(f) => self.foes.get(f).map(|f| (f.hp, f.gauge, f.pace()))?,
+        };
+        (self.phase == Phase::Fighting && hp > 0.0).then(|| ((1.0 - gauge) / pace, 1.0 / pace))
+    }
+
+    /// Whether the next action of this one is its art.
+    pub fn art_is_next(&self, unit: Unit) -> bool {
+        match unit {
+            Unit::Hero(h) => (self.heroes[h].actions + 1).is_multiple_of(BASES[h].art_every),
+            Unit::Foe(f) => self.foes.get(f).is_some_and(Foe::gathers),
+        }
+    }
+
     fn hero_acts(&mut self, hero: usize, events: &mut Vec<Event>) {
         self.heroes[hero].actions += 1;
         if !self.vows[SILENCE] {
@@ -954,7 +987,7 @@ impl Game {
         }
         let art = self.heroes[hero].actions.is_multiple_of(BASES[hero].art_every);
         let power = self.attack(hero) * if art { 1.0 + self.gift(hero, MUSIC_BOX) } else { 1.0 };
-        events.push(Event::Act { unit: Unit::Hero(hero), art });
+        let act = |deed, target| Event::Act { unit: Unit::Hero(hero), deed, target };
         let warmth = self.gift(hero, LETTER);
         if warmth > 0.0 {
             self.heal(hero, self.max_hp(hero) * warmth, events);
@@ -962,6 +995,7 @@ impl Game {
 
         if hero == MERCY {
             if art {
+                events.push(act(Deed::Art, None));
                 for h in 0..HEROES {
                     if self.heroes[h].hp <= 0.0 {
                         self.raise(h, events);
@@ -972,11 +1006,13 @@ impl Game {
                 return;
             }
             if let Some(h) = self.most_wounded(0.7) {
+                events.push(act(Deed::Heal, Some(Unit::Hero(h))));
                 self.heal(h, power * 3.5, events);
                 return;
             }
         }
         if hero == REASON && art {
+            events.push(act(Deed::Art, None));
             let struck = self.foes.iter().filter(|f| f.hp > 0.0).count() as f64;
             let power = power * (1.2 + 1.2 * self.lesson(REASON) * struck);
             for f in 0..self.foes.len() {
@@ -985,6 +1021,7 @@ impl Game {
             return;
         }
         let Some(target) = self.weakest_foe() else { return };
+        events.push(act(if art { Deed::Art } else { Deed::Blow }, Some(Unit::Foe(target))));
         let (scale, crit) = match (hero, art) {
             (VALOR, true) => (2.0, false),
             (WHIMSY, true) => (3.0, true),
@@ -1003,20 +1040,28 @@ impl Game {
         self.foes[foe].actions += 1;
         let atk = self.foes[foe].atk;
         let habit = self.foes[foe].habit();
-        events.push(Event::Act { unit: Unit::Foe(foe), art });
+        let act = |deed, target| Event::Act { unit: Unit::Foe(foe), deed, target };
         if art {
+            let struck = if self.stratum() == 2 { self.healthiest() } else { None };
+            events.push(act(Deed::Art, struck.map(Unit::Hero)));
             self.nightmare_art(foe, atk, events);
         } else if habit == Some(Habit::Mends)
             && self.foes[foe].actions.is_multiple_of(3)
             && let Some(wounded) = self.most_wounded_foe()
         {
+            events.push(act(Deed::Heal, Some(Unit::Foe(wounded))));
             self.mend_foe(wounded, 0.12, events);
         } else if let Some(h) = self.draw_target() {
+            events.push(act(Deed::Blow, Some(Unit::Hero(h))));
             self.hurt_hero(h, atk, events);
             if habit == Some(Habit::Slows) {
                 self.heroes[h].gauge = (self.heroes[h].gauge - 0.25).max(0.0);
             }
         }
+    }
+
+    fn healthiest(&self) -> Option<usize> {
+        (0..HEROES).max_by(|&a, &b| self.heroes[a].hp.total_cmp(&self.heroes[b].hp))
     }
 
     /// Each stratum's Nightmare has an art of its own.
@@ -1033,8 +1078,7 @@ impl Game {
             }
             // The Pendulum: one blow, on whoever has the most health.
             2 => {
-                let healthiest = (0..HEROES).max_by(|&a, &b| self.heroes[a].hp.total_cmp(&self.heroes[b].hp));
-                if let Some(h) = healthiest {
+                if let Some(h) = self.healthiest() {
                     self.hurt_hero(h, atk * 2.6, events);
                 }
                 return;
@@ -1481,7 +1525,8 @@ mod tests {
             let before = game.clone();
             let mut events = Vec::new();
             game.foe_acts(0, &mut events);
-            assert!(events.contains(&Event::Act { unit: Unit::Foe(0), art: true }));
+            let target = (stratum == 2).then_some(Unit::Hero(VALOR));
+            assert!(events.contains(&Event::Act { unit: Unit::Foe(0), deed: Deed::Art, target }));
             assert!(!game.foes[0].gathers(), "it has to gather again");
             assert_eq!(struck(&events), if stratum == 2 { 1 } else { HEROES }, "stratum {stratum}");
             assert_eq!(game.heroes.iter().all(|h| h.gauge == 0.0), stratum == 1, "stratum {stratum}");
@@ -1502,12 +1547,70 @@ mod tests {
         assert_eq!(game.tally.broken, [0, 1, 0, 0, 0]);
         let mut events = Vec::new();
         game.foe_acts(0, &mut events);
-        assert!(events.contains(&Event::Act { unit: Unit::Foe(0), art: false }));
+        assert!(matches!(events[0], Event::Act { deed: Deed::Blow, target: Some(Unit::Hero(_)), .. }));
         // At any other time it changes nothing about the Nightmare's turn.
         let mut game = before_the_art(1);
         game.foes[0].actions = 1;
         assert!(game.unleash_surge(&mut Vec::new()));
         assert_eq!((game.foes[0].actions, game.tally.broken), (1, [0; STRATA as usize]));
+    }
+
+    #[test]
+    fn an_action_names_whom_it_then_meets() {
+        let mut game = long_fight();
+        game.heroes[REASON].hp = 1.0;
+        for foe in &mut game.foes {
+            foe.atk = 0.01;
+        }
+        let mut deeds = Vec::new();
+        for _ in 0..400 {
+            let next = [0, 1, 2, 3].map(|h| game.art_is_next(Unit::Hero(h)));
+            let mut events = Vec::new();
+            game.tick(&mut events);
+            for (at, event) in events.iter().enumerate() {
+                let Event::Act { unit, deed, target } = *event else { continue };
+                // What follows up to the next action comes of this one.
+                let met: Vec<Unit> = events[at + 1..]
+                    .iter()
+                    .take_while(|e| !matches!(e, Event::Act { .. }))
+                    .filter_map(|e| match *e {
+                        Event::Hurt { unit, .. } if deed != Deed::Heal => Some(unit),
+                        Event::Healed { unit, .. } if deed == Deed::Heal => Some(unit),
+                        _ => None,
+                    })
+                    .collect();
+                if let Some(target) = target {
+                    assert_eq!(met, [target], "{event:?}");
+                }
+                if let Unit::Hero(h) = unit {
+                    assert_eq!(next[h], deed == Deed::Art, "{event:?}");
+                    if !deeds.contains(&(h, deed)) {
+                        deeds.push((h, deed));
+                    }
+                }
+            }
+        }
+        assert_eq!(deeds.len(), 2 * HEROES + 1, "{deeds:?}");
+    }
+
+    #[test]
+    fn a_turn_tells_when_someone_acts() {
+        let mut game = long_fight();
+        for _ in 0..60 {
+            let (left, whole) = game.turn(Unit::Hero(WHIMSY)).unwrap();
+            assert!(left > 0.0 && left <= whole);
+            let mut events = Vec::new();
+            game.tick(&mut events);
+            let acts = |e: &Event| matches!(e, Event::Act { unit: Unit::Hero(WHIMSY), .. });
+            if left > TICK + 1e-9 || left < TICK - 1e-9 {
+                assert_eq!(events.iter().any(acts), left < TICK, "{left}");
+            }
+        }
+        game.heroes[WHIMSY].hp = 0.0;
+        assert_eq!(game.turn(Unit::Hero(WHIMSY)), None);
+        assert_eq!(game.turn(Unit::Foe(99)), None);
+        game.phase = Phase::Sinking(1.0);
+        assert_eq!(game.turn(Unit::Hero(VALOR)), None);
     }
 
     #[test]
