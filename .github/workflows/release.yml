@@ -111,7 +111,7 @@ jobs:
             tar -czf "$NAME.tar.gz" "$NAME"
           fi
       - name: Start the program
-        timeout-minutes: 5
+        timeout-minutes: 10
         run: |
           if [ "$RUNNER_OS" = Linux ]; then
             xvfb-run -a .github/smoke.sh "$NAME/eternal-sleep" picture.png

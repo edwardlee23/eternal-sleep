@@ -16,7 +16,8 @@ use bevy::{
     prelude::*,
     render::{
         Render, RenderApp,
-        render_resource::{PipelineCache, TextureFormat},
+        render_resource::{PipelineCache, PollType, TextureFormat},
+        renderer::RenderDevice,
         view::screenshot::{Screenshot, ScreenshotCaptured, save_to_disk},
     },
     time::Real,
@@ -362,7 +363,12 @@ fn draw_aside(shot: Res<Shot>, camera: Single<Entity, With<Camera>>, mut command
     commands.entity(*camera).insert((target, IsDefaultUiCamera));
 }
 
-fn note_drawn(pipelines: Res<PipelineCache>, ready: Res<Drawn>) {
+/// Also waits for the frames handed over so far. No window slows the game down here, and
+/// without a graphics card frames would pile up until the memory is full.
+fn note_drawn(pipelines: Res<PipelineCache>, ready: Res<Drawn>, device: Res<RenderDevice>) {
+    if let Err(error) = device.poll(PollType::wait_indefinitely()) {
+        warn!("cannot wait for a frame: {error}");
+    }
     ready.0.store(pipelines.waiting_pipelines().next().is_none(), Ordering::Relaxed);
 }
 
