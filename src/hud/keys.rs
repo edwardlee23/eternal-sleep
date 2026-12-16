@@ -1,0 +1,89 @@
+//! The keyboard: a key for each thing to do, and Tab to walk from button to button.
+
+use super::{
+    Action, HudRoot,
+    labels::Choice,
+    pages::{PageRoot, Pages},
+    perform,
+};
+use crate::sim::HEROES;
+use bevy::{
+    input_focus::{FocusCause, InputFocus, InputFocusVisible},
+    prelude::*,
+    ui::InteractionDisabled,
+    ui_widgets::{Button, ScrollIntoView},
+};
+
+pub(super) fn press_keys(
+    keys: Res<ButtonInput<KeyCode>>,
+    pages: Res<Pages>,
+    buttons: Query<(), With<Button>>,
+    mut focus: ResMut<InputFocus>,
+    mut commands: Commands,
+) {
+    const BONDS: [KeyCode; HEROES] = [KeyCode::Digit1, KeyCode::Digit2, KeyCode::Digit3, KeyCode::Digit4];
+    let on_button = focus.get().is_some_and(|e| buttons.contains(e));
+    let reading = !pages.is_empty();
+    let action = if keys.just_pressed(KeyCode::Space) && !on_button {
+        // With the focus on a button, the press is that button's.
+        if reading { Action::TurnPage } else { Action::Surge }
+    } else if keys.just_pressed(KeyCode::Escape) && reading {
+        Action::ClosePage
+    } else if keys.just_pressed(KeyCode::Escape) && on_button {
+        focus.clear();
+        return;
+    } else if keys.just_pressed(KeyCode::KeyL) {
+        Action::Change(Choice::Language)
+    } else if keys.just_pressed(KeyCode::F11) {
+        Action::Change(Choice::Screen)
+    } else if reading {
+        return;
+    } else if keys.just_pressed(KeyCode::KeyM) {
+        Action::Memories
+    } else if keys.just_pressed(KeyCode::KeyB) {
+        Action::Change(Choice::Bonds)
+    } else if keys.just_pressed(KeyCode::KeyO) {
+        Action::Settings
+    } else if let Some(hero) = BONDS.iter().position(|&key| keys.just_pressed(key)) {
+        Action::Bond(hero)
+    } else {
+        return;
+    };
+    commands.run_system_cached_with(perform, action);
+}
+
+/// Tab goes to the next button in use, Shift+Tab to the one before; while a page
+/// is open, only among its own.
+pub(super) fn walk_buttons(
+    keys: Res<ButtonInput<KeyCode>>,
+    page: Query<Entity, With<PageRoot>>,
+    hud: Query<Entity, With<HudRoot>>,
+    children: Query<&Children>,
+    buttons: Query<Has<InteractionDisabled>, With<Button>>,
+    mut focus: ResMut<InputFocus>,
+    mut visible: ResMut<InputFocusVisible>,
+    mut commands: Commands,
+) {
+    // Alt+Tab leaves the game and is not meant for it.
+    if !keys.just_pressed(KeyCode::Tab) || keys.any_pressed([KeyCode::AltLeft, KeyCode::AltRight]) {
+        return;
+    }
+    let Some(root) = page.iter().chain(&hud).next() else { return };
+    let reachable: Vec<Entity> =
+        children.iter_descendants_depth_first(root).filter(|&e| buttons.get(e) == Ok(false)).collect();
+    if reachable.is_empty() {
+        return;
+    }
+    let back = keys.any_pressed([KeyCode::ShiftLeft, KeyCode::ShiftRight]);
+    let last = reachable.len() - 1;
+    let at = focus.get().and_then(|e| reachable.iter().position(|&r| r == e));
+    let next = match (at, back) {
+        (None, false) => 0,
+        (None, true) => last,
+        (Some(at), false) => (at + 1) % reachable.len(),
+        (Some(at), true) => at.checked_sub(1).unwrap_or(last),
+    };
+    focus.set(reachable[next], FocusCause::Navigated);
+    visible.0 = true;
+    commands.trigger(ScrollIntoView { entity: reachable[next] });
+}
