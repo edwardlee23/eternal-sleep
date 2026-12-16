@@ -230,7 +230,8 @@ fn open_save(problem: &mut Option<(Notice, String)>) -> Option<Opened> {
 fn come_back(game: &mut Game, secs: f64, pages: &mut Pages) {
     let first = game.memories;
     let journal = game.fast_forward(secs);
-    if journal.secs >= AWAY_SECS {
+    // A new sleep has to be explained, however short the gap.
+    if journal.secs >= AWAY_SECS || journal.awakenings > 0 {
         pages.tell(&journal);
     }
     for index in first..game.memories {
@@ -259,7 +260,7 @@ fn pass_time(
         if let Event::MemoryFound { index } = event {
             pages.push(Page::memory(index));
         }
-        if secs <= WATCHED_SECS {
+        if secs <= WATCHED_SECS || matches!(event, Event::Awoke { .. }) {
             happened.write(Happened(event));
         }
     }
@@ -518,6 +519,37 @@ mod tests {
         assert_eq!(game, same, "the rules went on");
         assert_eq!(shown, 0);
         assert!(pages > 0 && pages == game.memories as usize, "memories are told all the same");
+    }
+
+    #[test]
+    fn an_awakening_is_told_however_short_the_gap() {
+        // The game was closed for a moment.
+        let mut pages = Pages::default();
+        let mut game = Game::about_to_awaken(5.0);
+        come_back(&mut game, 30.0, &mut pages);
+        assert_eq!((game.awakenings, pages.waiting()), (2, 1));
+        assert_eq!(pages.unread_journal().unwrap().awakenings, 1);
+
+        // Or the window stood still.
+        let mut app = App::new();
+        app.insert_resource(Dream(Game::about_to_awaken(5.0)))
+            .init_resource::<Pages>()
+            .init_resource::<Time<Real>>()
+            .insert_resource(SaveFile {
+                file: None,
+                failing: false,
+                last_seen: save::unix_now(),
+                timer: Timer::from_seconds(AUTOSAVE_SECS, TimerMode::Repeating),
+            })
+            .add_message::<Happened>()
+            .add_systems(Update, pass_time);
+        for step in [0.0, 30.0] {
+            let step = Duration::from_secs_f64(step);
+            app.world_mut().resource_mut::<Time<Real>>().update_with_duration(step);
+            app.update();
+        }
+        let shown: Vec<_> = app.world_mut().resource_mut::<Messages<Happened>>().drain().collect();
+        assert!(matches!(shown[..], [Happened(Event::Awoke { .. })]));
     }
 
     #[test]

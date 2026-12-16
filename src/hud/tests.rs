@@ -18,7 +18,8 @@ use bevy::input::{
     ButtonState,
     keyboard::{Key, KeyboardInput, NativeKey},
 };
-use bevy::input_focus::InputFocus;
+use bevy::{input_focus::InputFocus, time::TimeUpdateStrategy};
+use std::time::Duration;
 
 #[test]
 fn labels_and_pages_fill_every_variable() {
@@ -264,6 +265,7 @@ fn keyboard(game: Game) -> App {
             enable_buttons,
             tell_goals,
             follow_bag,
+            follow_sleep,
             show_page,
             arrange,
         )
@@ -391,6 +393,68 @@ fn awakening_by_itself_is_a_choice_after_the_first_time() {
     assert_eq!(*visibility, Visibility::Inherited);
     let said = Locale::new(Language::English).text(words);
     assert_eq!(said, "The dreamer awoke, and sleeps again · Lucidity +12");
+}
+
+/// What the line above the cards says, if it shows.
+fn told(app: &mut App) -> Option<String> {
+    let mut line = app.world_mut().query_filtered::<(&Tr, &Visibility), With<GoalLine>>();
+    let (words, visibility) = line.single(app.world()).unwrap();
+    (*visibility == Visibility::Inherited).then(|| Locale::new(Language::English).text(words))
+}
+
+#[test]
+fn awakenings_behind_a_page_are_told_together_and_after_a_goal() {
+    let mut app = keyboard(Game::new(4));
+    app.insert_resource(TimeUpdateStrategy::ManualDuration(Duration::from_millis(250)));
+    app.world_mut().resource_mut::<Dream>().0.awakenings = 5;
+    app.update();
+    let goal = Some("Goal reached · Awaken 5 times".to_owned());
+    assert_eq!(told(&mut app), goal);
+    app.world_mut().resource_mut::<Pages>().push(Page::memory(0));
+    for lucidity in [20, 5] {
+        app.world_mut().write_message(Happened(Event::Awoke { lucidity }));
+        app.update();
+    }
+    press(&mut app, KeyCode::Escape);
+    assert_eq!(told(&mut app), goal, "it is not cut off");
+    for _ in 0..24 {
+        app.update();
+    }
+    assert_eq!(told(&mut app).unwrap(), "The dreamer awoke, and sleeps again · Lucidity +25");
+    for _ in 0..24 {
+        app.update();
+    }
+    assert_eq!(told(&mut app), None);
+}
+
+#[test]
+fn pages_follow_an_awakening_by_itself() {
+    let sleep_ends = |app: &mut App| {
+        app.world_mut().resource_mut::<Dream>().0.advance(2.0, &mut Vec::new());
+        assert_eq!(app.world().resource::<Dream>().0.awakenings, 2);
+        app.update();
+        app.update();
+    };
+    // The question is about a sleep that is over.
+    let mut app = keyboard(Game::about_to_awaken(1.0));
+    let question = Page::awaken(&app.world().resource::<Dream>().0);
+    app.world_mut().resource_mut::<Pages>().push(Page::memory(0));
+    app.world_mut().resource_mut::<Pages>().push(question);
+    app.update();
+    sleep_ends(&mut app);
+    assert_eq!(pages(&app), 1, "what there is to read stays");
+
+    // There is more to spend.
+    let mut app = keyboard(Game::about_to_awaken(1.0));
+    app.world_mut().resource_mut::<Pages>().push(Page::lessons());
+    app.update();
+    let to_spend = |app: &mut App| {
+        let words: Vec<Tr> = app.world_mut().query::<&Tr>().iter(app.world()).cloned().collect();
+        words.into_iter().find(|w| w.id == "lessons-left").map(|w| Locale::new(Language::English).text(&w))
+    };
+    let before = to_spend(&mut app);
+    sleep_ends(&mut app);
+    assert_ne!(to_spend(&mut app).expect("the page is still open"), before.unwrap());
 }
 
 #[test]

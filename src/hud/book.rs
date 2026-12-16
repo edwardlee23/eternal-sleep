@@ -16,6 +16,8 @@ use bevy::prelude::*;
 #[derive(Component, Default)]
 pub(super) struct GoalLine {
     left: f32,
+    /// What awakenings brought that were not told yet.
+    awoke: u64,
 }
 
 const GOAL_SECS: f32 = 6.0;
@@ -164,20 +166,24 @@ pub(super) fn tell_goals(
     let (mut line, mut words, mut visibility) = line.into_inner();
     for Happened(event) in happened.read() {
         if let Event::Awoke { lucidity } = *event {
-            *words = Tr::new("awoke").amount("lucidity", lucidity as f64);
-            line.left = GOAL_SECS;
+            line.awoke += lucidity;
         }
     }
     if !pages.is_empty() {
         return;
     }
-    let new = dream.0.new_goals();
     // One thing after the other.
-    if !new.is_empty() && line.left == 0.0 {
-        *words = news(&dream.0, &new);
-        line.left = GOAL_SECS;
-        for goal in new {
-            dream.0.goals_told |= 1 << goal;
+    if line.left == 0.0 {
+        let new = dream.0.new_goals();
+        if line.awoke > 0 {
+            *words = Tr::new("awoke").amount("lucidity", std::mem::take(&mut line.awoke) as f64);
+            line.left = GOAL_SECS;
+        } else if !new.is_empty() {
+            *words = news(&dream.0, &new);
+            line.left = GOAL_SECS;
+            for goal in new {
+                dream.0.goals_told |= 1 << goal;
+            }
         }
     }
     line.left = (line.left - time.delta_secs()).max(0.0);
