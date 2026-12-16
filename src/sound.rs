@@ -4,7 +4,7 @@
 use crate::{
     app::{Dream, Happened},
     settings::Settings,
-    sim::{Event, MEMORIES, Unit},
+    sim::{Event, Game, MEMORIES, Phase, Unit},
 };
 use bevy::{audio::Volume, prelude::*};
 use std::{collections::HashMap, f32::consts::TAU};
@@ -256,19 +256,119 @@ const A_MINOR: [i32; 3] = [45, 52, 60];
 const F: [i32; 3] = [41, 53, 60];
 const G: [i32; 3] = [43, 50, 59];
 
-/// Eight bars that can be repeated. Before the last memory the song breaks off.
-fn theme(whole: bool) -> Wave {
-    let mut w = silence(8.0 * BAR);
-    let second = if whole { [C, F, G, C] } else { [A_MINOR, F, A_MINOR, G] };
-    for (bar, chord) in [C, A_MINOR, F, G].into_iter().chain(second).enumerate() {
-        for pitch in chord {
-            pad(&mut w, bar as f32 * BAR, BAR, note(pitch), 0.05);
+/// What the song depends on. The melody is the same everywhere, since it is the one that
+/// somebody hums beside the bed; what is under it belongs to the place.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Score {
+    place: u32,
+    /// Before the last memory the song breaks off.
+    whole: bool,
+}
+
+impl Score {
+    fn of(game: &Game) -> Self {
+        Self { place: game.stratum(), whole: game.memories >= MEMORIES }
+    }
+
+    /// Everything that sounds in the eight bars, which can be repeated.
+    fn parts(self) -> Vec<Part> {
+        let mut parts = Vec::new();
+        let second = if self.whole { [C, F, G, C] } else { [A_MINOR, F, A_MINOR, G] };
+        for (bar, chord) in [C, A_MINOR, F, G].into_iter().chain(second).enumerate() {
+            self.accompany(bar as f32 * BAR, bar, chord, &mut parts);
+        }
+        let rest: &[(f32, i32)] = if self.whole { &ENDING } else { &ECHO };
+        // The last place is empty, and the notes hang in it for longer.
+        let decay = if self.place == 4 { 1.2 } else { 1.8 };
+        for &(beat, pitch) in SONG.iter().chain(rest) {
+            parts.push(Part::Bell { at: beat * BEAT, hz: note(pitch), gain: 0.16, decay });
+        }
+        parts
+    }
+
+    fn accompany(self, at: f32, bar: usize, chord: [i32; 3], parts: &mut Vec<Part>) {
+        let breath = |pitch, gain| Part::Pad { at, secs: BAR, hz: note(pitch), gain };
+        let strike =
+            |beat: f32, pitch, gain, decay| Part::Bell { at: at + beat * BEAT, hz: note(pitch), gain, decay };
+        let [low, middle, high] = chord;
+        match self.place {
+            0 => parts.extend(chord.map(|pitch| breath(pitch, 0.05))),
+            // Water drips from the shelves.
+            1 => {
+                parts.extend([breath(low, 0.055), breath(middle, 0.035)]);
+                for (beat, pitch) in
+                    [(0.5, high + 24), (1.75, middle + 24), (2.5, high + 12), (3.25, middle + 36)]
+                {
+                    parts.push(strike(beat, pitch, 0.035, 4.5));
+                }
+            }
+            // Every eighth a wheel moves on by a tooth.
+            2 => {
+                parts.extend([breath(low, 0.04), breath(high, 0.025)]);
+                for (n, pitch) in [low, high, middle, high, low, high, middle, high].into_iter().enumerate() {
+                    let beat = n as f32 / 2.0;
+                    parts.push(strike(beat, pitch + 12, 0.055, 9.0));
+                    parts.push(strike(beat, 103, if n % 2 == 0 { 0.016 } else { 0.009 }, 60.0));
+                }
+            }
+            // Light and high, and a leaf turns over now and then.
+            3 => {
+                parts.extend([breath(middle + 12, 0.035), breath(high + 12, 0.03)]);
+                for (n, pitch) in [middle, high, low + 12, high].into_iter().enumerate() {
+                    parts.push(strike(2.0 + n as f32 / 3.0, pitch + 24, 0.028, 5.0));
+                }
+            }
+            // Hardly anything: one voice, every other bar.
+            _ => {
+                if bar.is_multiple_of(2) {
+                    parts.push(Part::Pad { at, secs: 2.0 * BAR, hz: note(low), gain: 0.07 });
+                }
+            }
         }
     }
-    let rest: &[(f32, i32)] = if whole { &ENDING } else { &ECHO };
-    for &(beat, pitch) in SONG.iter().chain(rest) {
-        bell(&mut w, beat * BEAT, note(pitch), 0.16, 1.8);
+}
+
+#[derive(Clone, Copy)]
+enum Part {
+    Bell { at: f32, hz: f32, gain: f32, decay: f32 },
+    Pad { at: f32, secs: f32, hz: f32, gain: f32 },
+}
+
+/// A song in the making. It takes longer than a frame may, and a browser has no other thread
+/// for it, so it is made a part at a time.
+struct Composing {
+    score: Score,
+    wave: Wave,
+    parts: Vec<Part>,
+}
+
+impl Composing {
+    fn new(score: Score) -> Self {
+        Self { score, wave: silence(8.0 * BAR), parts: score.parts() }
     }
+
+    /// Adds one part; false once there is none left.
+    fn go_on(&mut self) -> bool {
+        match self.parts.pop() {
+            Some(Part::Bell { at, hz, gain, decay }) => bell(&mut self.wave, at, hz, gain, decay),
+            Some(Part::Pad { at, secs, hz, gain }) => pad(&mut self.wave, at, secs, hz, gain),
+            None => return false,
+        }
+        true
+    }
+
+    fn finish(mut self) -> Wave {
+        while self.go_on() {}
+        fade_ends(&mut self.wave);
+        self.wave
+    }
+}
+
+/// A heart under the song while a Nightmare stands there: half a bar, to be repeated.
+fn heartbeat() -> Wave {
+    let mut w = silence(BAR / 2.0);
+    slide(&mut w, 0.02, 0.32, (105.0, 46.0), 0.50);
+    slide(&mut w, 0.38, 0.28, (92.0, 42.0), 0.34);
     fade_ends(&mut w);
     w
 }
@@ -298,9 +398,15 @@ fn wav(wave: &Wave) -> AudioSource {
 #[derive(Resource)]
 struct Effects(HashMap<Effect, Handle<AudioSource>>);
 
+/// A song that plays, or the heartbeat under it. Songs blend into each other.
 #[derive(Component)]
 struct Theme {
-    whole: bool,
+    /// None for the heartbeat.
+    score: Option<Score>,
+    /// How far it has come in, from 0 to 1.
+    level: f32,
+    /// Another song takes its place.
+    leaves: bool,
 }
 
 #[derive(Component)]
@@ -315,39 +421,88 @@ fn volume(percent: u32) -> Volume {
     Volume::Linear((percent as f32 / 100.0).powi(2))
 }
 
-/// Keeps the song going while the game is in front.
+/// The party goes back and forth at a border, and the song does not go along each time.
+const SETTLED_SECS: f32 = 10.0;
+const BLEND_SECS: f32 = 2.5;
+
+/// What the song should be, for how long that has been so, and the one that is being made.
+#[derive(Default)]
+struct Conductor {
+    wanted: Option<(Score, f32)>,
+    composing: Option<Composing>,
+}
+
+impl Conductor {
+    /// Follows the game, and hands over a song once it is ready.
+    fn follow(&mut self, score: Score, playing: Option<Score>, secs: f32) -> Option<(Score, Wave)> {
+        let since = self.wanted.filter(|(wanted, _)| *wanted == score).map_or(0.0, |(_, since)| since + secs);
+        self.wanted = Some((score, since));
+        let at_once = playing.is_none_or(|playing| playing.whole != score.whole);
+        let made = self.composing.as_ref().map(|song| song.score);
+        if playing == Some(score) {
+            self.composing = None;
+        } else if made != Some(score) && (at_once || since >= SETTLED_SECS) {
+            self.composing = Some(Composing::new(score));
+        }
+        if self.composing.as_mut()?.go_on() {
+            return None;
+        }
+        self.composing.take().map(|song| (song.score, song.finish()))
+    }
+}
+
+/// Keeps the song of the place going while the game is in front, and a heartbeat under it
+/// in front of a Nightmare.
 fn play_theme(
     mut commands: Commands,
+    time: Res<Time>,
     dream: Res<Dream>,
     settings: Res<Settings>,
     window: Single<&Window>,
     mut sources: ResMut<Assets<AudioSource>>,
-    mut playing: Query<(Entity, &Theme, Option<&mut AudioSink>)>,
+    mut conductor: Local<Conductor>,
+    mut playing: Query<(Entity, &mut Theme, Option<&mut AudioSink>)>,
 ) {
-    let whole = dream.0.memories >= MEMORIES;
-    let loud = settings.music();
-    let Some((entity, theme_now, sink)) = playing.iter_mut().next() else {
-        let song = theme(whole);
+    let game = &dream.0;
+    let mut begin = |score, wave: &Wave| {
         commands.spawn((
-            Theme { whole },
-            AudioPlayer::new(sources.add(wav(&song))),
-            PlaybackSettings::LOOP.with_volume(volume(loud)),
+            Theme { score, level: 0.0, leaves: false },
+            AudioPlayer::new(sources.add(wav(wave))),
+            PlaybackSettings::LOOP.with_volume(Volume::SILENT),
         ));
-        return;
     };
-    if theme_now.whole != whole {
-        commands.entity(entity).despawn();
-        return;
+    let now = playing.iter().filter(|(_, theme, _)| !theme.leaves).find_map(|(_, theme, _)| theme.score);
+    let next = conductor.follow(Score::of(game), now, time.delta_secs());
+    if let Some((score, wave)) = &next {
+        begin(Some(*score), wave);
     }
-    let Some(mut sink) = sink else { return };
-    let heard = window.focused && loud > 0;
-    if heard && sink.is_paused() {
-        sink.play();
-    } else if !heard && !sink.is_paused() {
-        sink.pause();
+    let danger = game.phase == Phase::Fighting && Game::is_boss_depth(game.depth);
+    if danger && playing.iter().all(|(_, theme, _)| theme.score.is_some()) {
+        begin(None, &heartbeat());
     }
-    if settings.is_changed() {
-        sink.set_volume(volume(loud));
+
+    let heard = window.focused && settings.music() > 0;
+    for (entity, mut theme, sink) in &mut playing {
+        theme.leaves |= next.is_some() && theme.score.is_some();
+        let comes = if theme.score.is_some() { !theme.leaves } else { danger };
+        let step = time.delta_secs() / BLEND_SECS;
+        theme.level = (theme.level + if comes { step } else { -step }).clamp(0.0, 1.0);
+        // Without a device there is no sink, and nothing to blend.
+        if theme.leaves && (theme.level == 0.0 || sink.is_none()) {
+            commands.entity(entity).despawn();
+            continue;
+        }
+        let Some(mut sink) = sink else { continue };
+        let loud = volume(settings.music()) * Volume::Linear(theme.level);
+        if sink.volume() != loud {
+            sink.set_volume(loud);
+        }
+        let heard = heard && (theme.level > 0.0 || comes);
+        if heard && sink.is_paused() {
+            sink.play();
+        } else if !heard && !sink.is_paused() {
+            sink.pause();
+        }
     }
 }
 
@@ -402,7 +557,17 @@ fn play_effects(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::sim::Game;
+    use crate::sim::{DEPTHS_PER_STRATUM, STRATA};
+    use bevy::time::TimeUpdateStrategy;
+    use std::time::Duration;
+
+    fn scores() -> impl Iterator<Item = Score> {
+        (0..STRATA).flat_map(|place| [false, true].map(|whole| Score { place, whole }))
+    }
+
+    fn theme(score: Score) -> Wave {
+        Composing::new(score).finish()
+    }
 
     fn peak(wave: &[f32]) -> f32 {
         wave.iter().fold(0.0, |loudest, s| loudest.max(s.abs()))
@@ -411,8 +576,9 @@ mod tests {
     #[test]
     fn waves_begin_and_end_at_silence_and_do_not_clip() {
         let effects = Effect::ALL.map(|e| (format!("{e:?}"), e.wave()));
-        let themes = [false, true].map(|whole| (format!("theme, whole: {whole}"), theme(whole)));
-        for (name, wave) in effects.into_iter().chain(themes) {
+        let themes = scores().map(|score| (format!("{score:?}"), theme(score)));
+        let beat = [("heartbeat".to_owned(), heartbeat())];
+        for (name, wave) in effects.into_iter().chain(themes).chain(beat) {
             let loudest = peak(&wave);
             assert!((0.05..1.0).contains(&loudest), "{name}: peak {loudest}");
             assert!(wave[0] == 0.0 && wave[wave.len() - 1] == 0.0, "{name}: a click");
@@ -423,11 +589,69 @@ mod tests {
 
     #[test]
     fn the_song_breaks_off_until_it_is_whole() {
-        let (broken, whole) = (theme(false), theme(true));
-        assert_eq!(broken.len(), whole.len());
-        let missing = (15.0 * BEAT * RATE as f32) as usize;
-        assert_eq!(broken[1000..missing], whole[1000..missing]);
-        assert_ne!(broken[missing..], whole[missing..]);
+        for place in 0..STRATA {
+            let [broken, whole] = [false, true].map(|whole| theme(Score { place, whole }));
+            assert_eq!(broken.len(), whole.len());
+            let missing = (15.0 * BEAT * RATE as f32) as usize;
+            let differ = |a: &[f32], b: &[f32]| a.iter().zip(b).any(|(a, b)| (a - b).abs() > 1e-4);
+            assert!(!differ(&broken[..missing], &whole[..missing]), "place {place}");
+            assert!(differ(&broken[missing..], &whole[missing..]), "place {place}");
+        }
+    }
+
+    #[test]
+    fn each_place_has_a_sound_of_its_own() {
+        let themes: Vec<Wave> = (0..STRATA).map(|place| theme(Score { place, whole: true })).collect();
+        for (a, one) in themes.iter().enumerate() {
+            for (b, other) in themes.iter().enumerate().skip(a + 1) {
+                let apart = one.iter().zip(other).map(|(x, y)| (x - y).powi(2)).sum::<f32>();
+                let whole = one.iter().map(|x| x * x).sum::<f32>();
+                assert!(apart > 0.05 * whole, "{a} and {b} differ by {}", apart / whole);
+            }
+        }
+    }
+
+    /// Plays at a depth for this many seconds; what the songs are then, and the heartbeats.
+    fn listen(app: &mut App, depth: u32, secs: u32) -> (Vec<Score>, usize) {
+        app.world_mut().resource_mut::<Dream>().0.depth = depth;
+        for _ in 0..secs * 20 {
+            app.update();
+        }
+        let themes: Vec<_> = app.world_mut().query::<&Theme>().iter(app.world()).map(|t| t.score).collect();
+        (themes.iter().flatten().copied().collect(), themes.iter().filter(|s| s.is_none()).count())
+    }
+
+    fn silent_app() -> App {
+        let mut app = App::new();
+        app.add_plugins((MinimalPlugins, AssetPlugin::default()))
+            .insert_resource(TimeUpdateStrategy::ManualDuration(Duration::from_millis(50)))
+            .init_asset::<AudioSource>()
+            .init_resource::<Settings>()
+            .insert_resource(Dream(Game::new(1)))
+            .add_message::<Happened>()
+            .add_plugins(plugin);
+        app.world_mut().spawn(Window { focused: true, ..default() });
+        app
+    }
+
+    #[test]
+    fn the_song_follows_the_place_and_the_last_memory() {
+        let mut app = silent_app();
+        let song = |place, whole| vec![Score { place, whole }];
+        // A game that goes on at the bottom starts with the song from there.
+        assert_eq!(listen(&mut app, 45, 12), (song(4, false), 0));
+        // A moment in another place is not enough.
+        assert_eq!(listen(&mut app, 1, 8), (song(4, false), 0));
+        assert_eq!(listen(&mut app, 45, 8), (song(4, false), 0));
+        assert_eq!(listen(&mut app, 1, 30), (song(0, false), 0));
+        // The ending of the song does not wait.
+        app.world_mut().resource_mut::<Dream>().0.memories = MEMORIES;
+        assert_eq!(listen(&mut app, 1, 9), (song(0, true), 0));
+        for place in 0..STRATA {
+            assert_eq!(listen(&mut app, place * DEPTHS_PER_STRATUM + 1, 30), (song(place, true), 0));
+        }
+        app.world_mut().resource_mut::<Dream>().0.phase = Phase::Fighting;
+        assert_eq!(listen(&mut app, 50, 5), (song(4, true), 1));
     }
 
     #[test]
@@ -441,16 +665,9 @@ mod tests {
 
     #[test]
     fn without_a_device_effects_do_not_pile_up() {
-        let mut app = App::new();
-        app.add_plugins((MinimalPlugins, AssetPlugin::default()))
-            .init_asset::<AudioSource>()
-            .init_resource::<Settings>()
-            .insert_resource(Dream(Game::new(1)))
-            .add_message::<Happened>()
-            .add_plugins(plugin);
-        app.world_mut().spawn(Window { focused: true, ..default() });
+        let mut app = silent_app();
         let events = [Event::Surge, Event::Victory, Event::PartyFell, Event::MemoryFound { index: 0 }];
-        for _ in 0..20 {
+        for _ in 0..200 {
             let all_kinds = [
                 Event::Act { unit: Unit::Hero(0), art: false },
                 Event::Hurt { unit: Unit::Hero(0), amount: 1.0, crit: false },
