@@ -3,6 +3,12 @@
 What players notice, newest first. The section of a version becomes the notes of
 its release.
 
+## Unreleased
+
+- Letters and other small keepsakes show a decimal, so that two can be compared.
+- With calm motion nothing flashes white at a hit. Coming back to the browser tab no
+  longer throws all the numbers you missed at you at once.
+
 ## 0.3.0 - 2026-12-16
 
 - Foes fight in ways of their own: shells, menders, and others that flit, wind up or
