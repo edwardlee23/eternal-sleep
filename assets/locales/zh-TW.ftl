@@ -107,9 +107,34 @@ rarity-0 = 褪色
 rarity-1 = 清晰
 rarity-2 = 鮮明
 
+lessons-title = 領悟
+lessons-hint = 學會的東西，每次甦醒後都會留下。花掉的清明，仍會讓隊伍變強。
+lessons-left = 可用的清明 · { $left } / { $all }
+lesson-0 = { $hero } { $rank }/{ $ranks } · 受到的傷害減少 { $effect }% · { $price ->
+        [0] 已學會
+       *[other] 清明 { $price }
+    }
+lesson-1 = { $hero } { $rank }/{ $ranks } · 絕技每擊中一個敵人 +{ $effect }% · { $price ->
+        [0] 已學會
+       *[other] 清明 { $price }
+    }
+lesson-2 = { $hero } { $rank }/{ $ranks } · 絕技喚起倒下的同伴，生命 { $effect }% · { $price ->
+        [0] 已學會
+       *[other] 清明 { $price }
+    }
+lesson-3 = { $hero } { $rank }/{ $ranks } · 會心一擊的機率 +{ $effect }% · { $price ->
+        [0] 已學會
+       *[other] 清明 { $price }
+    }
+lesson-4 = 全隊 { $rank }/{ $ranks } · 新的沉睡從更深 { $effect } 層開始 · { $price ->
+        [0] 已學會
+       *[other] 清明 { $price }
+    }
+
 awaken-title = 睜開眼睛？
 awaken-text = 你會看見那個房間，只有一瞬間。接著睡意會把你帶回水面：深度、等級、羈絆、幻想與袋中的東西都會消失。記憶與戴著的紀念物會留下，並獲得 { $amount } 點清明。
 awaken-hint = 每一點清明，都讓隊伍的力量與收穫提高 10%。
+awaken-lesson = 這些清明足夠領悟一些東西：再次睡著後，按上方的「清明」。
 
 wake = 醒來
 wake-again = 結局
