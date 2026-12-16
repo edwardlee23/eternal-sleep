@@ -3,8 +3,9 @@
 
 use crate::{
     app::{Dream, Happened},
+    moves::{self, Family, Who},
     settings::Settings,
-    sim::{Deed, Event, Game, MEMORIES, Phase, Unit, VALOR, WHIMSY},
+    sim::{Event, Game, MEMORIES, Phase, Unit},
 };
 use bevy::{audio::Volume, prelude::*};
 use std::{collections::HashMap, f32::consts::TAU};
@@ -51,16 +52,16 @@ impl Effect {
         Self::Find,
     ];
 
-    fn of(event: &Event) -> Option<Self> {
+    fn of(event: &Event, game: &Game) -> Option<Self> {
         Some(match event {
             // The blow that glanced off is heard by itself.
             Event::Encounter | Event::Glanced { .. } => return None,
-            Event::Act { unit: Unit::Hero(hero), deed, .. } => match (*hero, *deed) {
-                (VALOR, _) | (WHIMSY, Deed::Art) => Self::Swing,
-                (WHIMSY, _) => Self::Throw,
-                _ => Self::Cast,
+            Event::Act { unit, deed, .. } => match moves::of(Who::of(game, *unit), *deed).family {
+                Family::Step => Self::Step,
+                Family::Blade => Self::Swing,
+                Family::Throw => Self::Throw,
+                Family::Spell => Self::Cast,
             },
-            Event::Act { .. } => Self::Step,
             Event::Hurt { unit: Unit::Hero(_), .. } => Self::Ouch,
             Event::Hurt { crit: true, .. } => Self::Crit,
             Event::Hurt { .. } => Self::Hit,
@@ -553,6 +554,7 @@ fn play_effects(
     settings: Res<Settings>,
     window: Single<&Window>,
     effects: Res<Effects>,
+    dream: Res<Dream>,
     mut happened: MessageReader<Happened>,
     waiting: Query<(), (With<Playing>, Without<AudioSink>)>,
     mut rests: Local<Rests>,
@@ -560,7 +562,7 @@ fn play_effects(
 ) {
     let mut room = MOST_WAITING.saturating_sub(waiting.iter().len());
     for Happened(event) in happened.read() {
-        let Some(effect) = Effect::of(event) else { continue };
+        let Some(effect) = Effect::of(event, &dream.0) else { continue };
         if room == 0 || settings.effects() == 0 || !window.focused {
             continue;
         }
@@ -583,7 +585,7 @@ fn play_effects(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::sim::{DEPTHS_PER_STRATUM, STRATA};
+    use crate::sim::{DEPTHS_PER_STRATUM, Deed, STRATA};
     use bevy::time::TimeUpdateStrategy;
     use std::time::Duration;
 

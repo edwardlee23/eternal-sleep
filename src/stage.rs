@@ -4,7 +4,7 @@ use crate::{
     app::{Dream, Happened},
     hud::{Layout, Pages, Shape},
     matter::Matter,
-    moves::{self, Glimpse, Move, On, Pose, TINTS, Tint, Travel, WIND_SECS},
+    moves::{self, Glimpse, Move, On, Pose, Shape as Seeing, TINTS, Tint, Travel, WIND_SECS, Who},
     scenery::{self, Flotsam},
     settings::Settings,
     sim::{Deed, Event, FOE_KINDS, Foe, HEROES, KEEPSAKE_KINDS, MERCY, Phase, STRATA, Unit},
@@ -107,11 +107,13 @@ struct Mood {
     flash: f32,
     /// Seconds until the ground is still again; it shakes during the last of them.
     jolt: f32,
+    /// How much of the light is gone, from 0 to 1.
+    drained: f32,
 }
 
 impl Default for Mood {
     fn default() -> Self {
-        Self { now: PALETTES[0], flash: 0.0, jolt: 0.0 }
+        Self { now: PALETTES[0], flash: 0.0, jolt: 0.0, drained: 0.0 }
     }
 }
 
@@ -565,9 +567,14 @@ fn change_mood(
     }
     mood.flash = if settings.calm { 0.0 } else { (mood.flash - dt * 1.6).max(0.0) };
     mood.jolt = if settings.calm { 0.0 } else { (mood.jolt - dt).max(0.0) };
+    mood.drained = if settings.calm { 0.0 } else { (mood.drained - dt * 0.9).max(0.0) };
 
     let Palette { fog: haze, ground, light, glow } = mood.now;
-    let haze = colour(haze.lerp(light, mood.flash * 0.4));
+    // It goes at once and comes back slowly.
+    let dark = mood.drained * mood.drained * 0.85;
+    let light = light.lerp(Vec3::splat(light.element_sum() / 3.0), dark) * (1.0 - dark);
+    let glow = glow * (1.0 - dark);
+    let haze = colour(haze.lerp(light, mood.flash * 0.4) * (1.0 - dark));
     clear.0 = haze;
     fog.color = haze;
     ambient.color = colour(light);
@@ -706,14 +713,18 @@ fn show(
         return;
     };
     let (from, to) = match what.shape {
-        moves::Shape::Fall => (to + Vec3::new(0.6, 4.5, 0.0), to),
-        moves::Shape::Rise => (to.with_y(0.1), to + Vec3::Y * to.y),
+        Seeing::Fall => (to + Vec3::new(0.6, 4.5, 0.0), to),
+        Seeing::Rise => (to.with_y(0.1), to + Vec3::Y * to.y),
+        Seeing::Sink => (to + Vec3::Y * to.y, to.with_y(0.04)),
+        Seeing::Wave => (from, to + Vec3::X * 2.6),
+        Seeing::Shred => (to, from),
         _ => (from, to),
     };
     mesh.0 = match what.shape {
-        moves::Shape::Bolt | moves::Shape::Fall | moves::Shape::Knife => art.cube.clone(),
-        moves::Shape::Slash => art.crescent.clone(),
-        moves::Shape::Ring | moves::Shape::Rise => art.ring.clone(),
+        Seeing::Bolt | Seeing::Fall | Seeing::Knife | Seeing::Beam => art.cube.clone(),
+        Seeing::Slash | Seeing::Wave => art.crescent.clone(),
+        Seeing::Ring | Seeing::Rise | Seeing::Sink => art.ring.clone(),
+        Seeing::Page | Seeing::Shred => art.card.clone(),
     };
     material.0 = art.tint(tint);
     seen.0 = Some(Showing { what, from, to, secs: -what.after, still });
@@ -769,14 +780,17 @@ fn react(
     for Happened(event) in happened.read() {
         match *event {
             Event::Act { unit, deed, target } => {
-                let what = moves::of(unit, deed);
+                let what = moves::of(Who::of(&dream.0, unit), deed);
                 // A move has to be over before the next action.
-                let often = dream.0.turn(unit).map_or(1.0, |(_, whole)| whole as f32 * 0.8);
-                let pace = (what.secs() / often).max(1.0);
+                let whole = dream.0.turn(unit).map_or(2.4, |(_, whole)| whole as f32);
+                let eager = if what.quickens { (2.4 / whole).clamp(0.8, 1.8) } else { 1.0 };
+                let pace = (what.secs() / (whole * 0.8)).max(eager);
                 let Some(doer) = actors.iter().find(|a| a.unit == unit) else { continue };
                 let aim = target.and_then(|target| actors.iter().find(|a| a.unit == target));
                 let to = doer.way(what, aim);
-                let from = doer.middle() + Vec3::X * doer.facing() * 0.5;
+                // A friend may stand behind.
+                let side = aim.map_or(doer.facing(), |aim| (aim.home.x - doer.home.x).signum());
+                let from = doer.middle() + Vec3::X * side * doer.height * 0.3;
                 for glimpse in what.glimpses {
                     let places: Vec<Vec3> = match glimpse.on {
                         _ if settings.calm => break,
@@ -790,15 +804,10 @@ fn react(
                         show(&mut seen, &art, what_tint, what, from, place, false);
                     }
                 }
-                if settings.calm && !what.glimpses.is_empty() {
+                if settings.calm {
                     // A steady light at the feet of whoever acts and of those it is for.
-                    let lit = Glimpse {
-                        shape: moves::Shape::Ring,
-                        on: On::Doer,
-                        after: 0.0,
-                        secs: 0.6,
-                        size: 0.75,
-                    };
+                    let lit =
+                        Glimpse { shape: Seeing::Ring, on: On::Doer, after: 0.0, secs: 0.6, size: 0.75 };
                     let places: Vec<Vec3> =
                         aims(deed, unit, aim, &actors).map(|a| a.middle()).chain([doer.middle()]).collect();
                     for place in places {
@@ -807,6 +816,9 @@ fn react(
                 }
                 if what.heavy && !settings.calm {
                     mood.jolt = what.go / pace + JOLT_SECS;
+                }
+                if what.drains && !settings.calm {
+                    mood.drained = 1.0;
                 }
                 if let Some(mut actor) = actors.iter_mut().find(|a| a.unit == unit) {
                     actor.doing = Some(Doing { what, to, secs: 0.0, pace });
@@ -888,7 +900,11 @@ fn animate_actors(
             let soon = dream.0.turn(actor.unit).is_some_and(|(left, _)| left as f32 <= WIND_SECS);
             actor.wind = (actor.wind + if soon { dt } else { -dt } / WIND_SECS).clamp(0.0, 1.0);
             let deed = if dream.0.art_is_next(actor.unit) { Deed::Art } else { Deed::Blow };
-            (Pose::REST.lerp(moves::of(actor.unit, deed).wind, actor.wind), 1.0, actor.wind > 0.4)
+            (
+                Pose::REST.lerp(moves::of(Who::of(&dream.0, actor.unit), deed).wind, actor.wind),
+                1.0,
+                actor.wind > 0.4,
+            )
         };
 
         // A fallen hero lies down; a fallen foe dissolves upwards.
@@ -915,7 +931,7 @@ fn animate_actors(
         let lift = (size.y / 2.0).lerp(actor.height * 0.28, if hero { gone } else { 0.0 });
         let raised = pose.lift * sway + rise;
         *body = Transform::from_xyz(0.0, lift + raised * actor.height + if hero { 0.0 } else { gone }, 0.0)
-            .with_rotation(Quat::from_rotation_z(-lie))
+            .with_rotation(Quat::from_rotation_z(-lie - facing * pose.spin * sway))
             .with_scale(size.max(Vec3::splat(0.001)));
         // To lean towards the foes is to turn to the left.
         body.rotate_around(Vec3::ZERO, Quat::from_rotation_z(-facing * pose.lean * sway));
@@ -1061,7 +1077,7 @@ mod tests {
     fn art_of(hero: usize, calm: bool, falls: bool) -> (f32, f32) {
         let (mut app, actor, _) = stage_with(hero, calm);
         let doing = Doing {
-            what: moves::of(Unit::Hero(hero), Deed::Art),
+            what: moves::of(Who::Hero(hero), Deed::Art),
             to: Vec3::NEG_X * 5.0,
             secs: 0.0,
             pace: 1.0,

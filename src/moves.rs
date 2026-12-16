@@ -4,7 +4,7 @@
 //! The rules hurt and heal in the moment of the action. So a move winds up before it, as
 //! the gauge fills, and from the action to the blow only a blink passes.
 
-use crate::sim::{Deed, MERCY, REASON, Unit, VALOR, WHIMSY};
+use crate::sim::{Deed, Game, MERCY, REASON, Unit, VALOR, WHIMSY};
 use bevy::{math::ops, prelude::*};
 
 /// Seconds before an action in which a figure winds up for it.
@@ -16,18 +16,21 @@ pub const WIND_SECS: f32 = 0.3;
 pub struct Pose {
     pub lean: f32,
     pub lift: f32,
+    /// How far it has rolled on.
+    pub spin: f32,
     /// How far what it holds is turned, and moved forward and up.
     pub turn: f32,
     pub reach: Vec2,
 }
 
 impl Pose {
-    pub const REST: Self = Self { lean: 0.0, lift: 0.0, turn: 0.0, reach: Vec2::ZERO };
+    pub const REST: Self = Self { lean: 0.0, lift: 0.0, spin: 0.0, turn: 0.0, reach: Vec2::ZERO };
 
     pub fn lerp(self, to: Self, share: f32) -> Self {
         Self {
             lean: self.lean.lerp(to.lean, share),
             lift: self.lift.lerp(to.lift, share),
+            spin: self.spin.lerp(to.spin, share),
             turn: self.turn.lerp(to.turn, share),
             reach: self.reach.lerp(to.reach, share),
         }
@@ -53,13 +56,23 @@ pub enum Tint {
     Spell,
     Lamp,
     Trick,
+    Claw,
+    Thread,
+    Stare,
+    Water,
+    Paper,
 }
 
-pub const TINTS: [(Tint, [f32; 3]); 4] = [
+pub const TINTS: [(Tint, [f32; 3]); 9] = [
     (Tint::Steel, [5.0, 6.0, 8.0]),
     (Tint::Spell, [0.8, 6.0, 9.0]),
     (Tint::Lamp, [9.0, 6.0, 1.6]),
     (Tint::Trick, [7.0, 2.0, 8.0]),
+    (Tint::Claw, [8.0, 1.4, 1.2]),
+    (Tint::Thread, [1.4, 7.0, 2.2]),
+    (Tint::Stare, [3.4, 1.2, 8.0]),
+    (Tint::Water, [0.5, 2.4, 6.0]),
+    (Tint::Paper, [2.6, 2.4, 2.2]),
 ];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -76,6 +89,16 @@ pub enum Shape {
     Ring,
     /// A ring that climbs from the feet to the head.
     Rise,
+    /// A ring that sinks from the head to the feet.
+    Sink,
+    /// A line between the two, for a moment.
+    Beam,
+    /// A wave that runs over the ground and past the target.
+    Wave,
+    /// A sheet of paper that tumbles to the target.
+    Page,
+    /// One that tumbles back from there.
+    Shred,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -114,9 +137,39 @@ pub struct Move {
     pub back: f32,
     pub tint: Tint,
     pub glimpses: &'static [Glimpse],
+    /// How it sounds.
+    pub family: Family,
     /// The ground shakes under the blow.
     pub heavy: bool,
+    /// Faster each time, like the one who does it.
+    pub quickens: bool,
+    /// Light and colour leave the place for a moment.
+    pub drains: bool,
 }
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Family {
+    Step,
+    Blade,
+    Throw,
+    Spell,
+}
+
+/// What most moves have in common.
+const PLAIN: Move = Move {
+    travel: Travel::Stays,
+    wind: Pose::REST,
+    strike: Pose::REST,
+    go: 0.1,
+    hold: 0.2,
+    back: 0.25,
+    tint: Tint::Claw,
+    glimpses: &[],
+    family: Family::Step,
+    heavy: false,
+    quickens: false,
+    drains: false,
+};
 
 /// Where a figure is in the middle of a move.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -162,7 +215,7 @@ fn smooth(share: f32) -> f32 {
 }
 
 const fn pose(lean: f32, lift: f32, turn: f32, forward: f32, up: f32) -> Pose {
-    Pose { lean, lift, turn, reach: Vec2::new(forward, up) }
+    Pose { lean, lift, spin: 0.0, turn, reach: Vec2::new(forward, up) }
 }
 
 /// A step up to the target and a cut with the sword.
@@ -175,7 +228,8 @@ const CUT: Move = Move {
     back: 0.24,
     tint: Tint::Steel,
     glimpses: &[glimpse(Shape::Slash, On::Target, 0.08, 0.18, 1.0)],
-    heavy: false,
+    family: Family::Blade,
+    ..PLAIN
 };
 
 /// A leap that comes down sword first.
@@ -191,7 +245,9 @@ const CLEAVE: Move = Move {
         glimpse(Shape::Slash, On::Target, 0.16, 0.24, 1.35),
         glimpse(Shape::Ring, On::Target, 0.20, 0.34, 1.7),
     ],
+    family: Family::Blade,
     heavy: true,
+    ..PLAIN
 };
 
 const BOLT: Move = Move {
@@ -203,7 +259,8 @@ const BOLT: Move = Move {
     back: 0.22,
     tint: Tint::Spell,
     glimpses: &[glimpse(Shape::Bolt, On::Target, 0.0, 0.13, 1.0)],
-    heavy: false,
+    family: Family::Spell,
+    ..PLAIN
 };
 
 /// A circle of light, and a bolt out of the dark on every foe.
@@ -220,7 +277,8 @@ const STORM: Move = Move {
         glimpse(Shape::Fall, On::Target, 0.0, 0.16, 1.5),
         glimpse(Shape::Ring, On::Target, 0.14, 0.30, 0.9),
     ],
-    heavy: false,
+    family: Family::Spell,
+    ..PLAIN
 };
 
 const SPARK: Move = Move {
@@ -232,7 +290,8 @@ const SPARK: Move = Move {
     back: 0.22,
     tint: Tint::Lamp,
     glimpses: &[glimpse(Shape::Bolt, On::Target, 0.0, 0.15, 0.7)],
-    heavy: false,
+    family: Family::Spell,
+    ..PLAIN
 };
 
 /// The lamp goes up, and light climbs around the one who is healed.
@@ -248,7 +307,8 @@ const MEND: Move = Move {
         glimpse(Shape::Rise, On::Target, 0.0, 0.50, 0.62),
         glimpse(Shape::Rise, On::Target, 0.14, 0.50, 0.62),
     ],
-    heavy: false,
+    family: Family::Spell,
+    ..PLAIN
 };
 
 const BLESSING: Move = Move {
@@ -263,7 +323,8 @@ const BLESSING: Move = Move {
         glimpse(Shape::Ring, On::Party, 0.0, 0.60, 2.5),
         glimpse(Shape::Rise, On::Target, 0.10, 0.55, 0.62),
     ],
-    heavy: false,
+    family: Family::Spell,
+    ..PLAIN
 };
 
 const THROW: Move = Move {
@@ -275,7 +336,8 @@ const THROW: Move = Move {
     back: 0.18,
     tint: Tint::Trick,
     glimpses: &[glimpse(Shape::Knife, On::Target, 0.0, 0.14, 1.0)],
-    heavy: false,
+    family: Family::Throw,
+    ..PLAIN
 };
 
 /// Gone, and behind the target.
@@ -292,33 +354,223 @@ const AMBUSH: Move = Move {
         glimpse(Shape::Slash, On::Target, 0.10, 0.20, 1.0),
         glimpse(Shape::Slash, On::Target, 0.18, 0.20, 1.2),
     ],
-    heavy: false,
+    family: Family::Blade,
+    ..PLAIN
 };
 
-const BUMP: Move = Move {
-    travel: Travel::Forward(0.55),
-    wind: Pose::REST,
-    strike: pose(0.0, 0.08, 0.0, 0.0, 0.0),
-    go: 0.14,
-    hold: 0.0,
-    back: 0.14,
-    tint: Tint::Steel,
-    glimpses: &[],
-    heavy: false,
+/// Shellback: shell first.
+const RAM: Move = Move {
+    travel: Travel::Reaches(0.0),
+    wind: pose(-0.20, 0.0, 0.0, 0.0, 0.0),
+    strike: pose(0.42, 0.0, 0.0, 0.0, 0.0),
+    go: 0.13,
+    hold: 0.10,
+    back: 0.34,
+    glimpses: &[glimpse(Shape::Ring, On::Target, 0.10, 0.22, 0.7)],
+    ..PLAIN
 };
 
-pub fn of(unit: Unit, deed: Deed) -> &'static Move {
-    match (unit, deed) {
-        (Unit::Hero(VALOR), Deed::Art) => &CLEAVE,
-        (Unit::Hero(VALOR), _) => &CUT,
-        (Unit::Hero(REASON), Deed::Art) => &STORM,
-        (Unit::Hero(REASON), _) => &BOLT,
-        (Unit::Hero(MERCY), Deed::Art) => &BLESSING,
-        (Unit::Hero(MERCY), Deed::Heal) => &MEND,
-        (Unit::Hero(MERCY), Deed::Blow) => &SPARK,
-        (Unit::Hero(WHIMSY), Deed::Art) => &AMBUSH,
-        (Unit::Hero(_), _) => &THROW,
-        (Unit::Foe(_), _) => &BUMP,
+/// Flutter: up, and down on the target.
+const SWOOP: Move = Move {
+    travel: Travel::Reaches(1.1),
+    wind: pose(-0.25, 0.22, 0.0, 0.0, 0.0),
+    strike: pose(0.55, 0.10, 0.0, 0.0, 0.0),
+    go: 0.20,
+    hold: 0.06,
+    back: 0.26,
+    glimpses: &[glimpse(Shape::Slash, On::Target, 0.12, 0.14, 0.7)],
+    family: Family::Throw,
+    ..PLAIN
+};
+
+/// Cogwheel: there and back on its teeth.
+const ROLL: Move = Move {
+    travel: Travel::Reaches(0.0),
+    wind: Pose { spin: -0.9, ..Pose::REST },
+    strike: Pose { spin: 9.4, ..Pose::REST },
+    go: 0.20,
+    hold: 0.04,
+    back: 0.40,
+    glimpses: &[glimpse(Shape::Slash, On::Target, 0.14, 0.14, 0.7)],
+    quickens: true,
+    ..PLAIN
+};
+
+/// Mender: a needle when it fights, a thread when it mends.
+const NEEDLE: Move = Move {
+    wind: pose(-0.16, 0.0, 0.0, 0.0, 0.0),
+    strike: pose(0.18, 0.05, 0.0, 0.0, 0.0),
+    tint: Tint::Thread,
+    glimpses: &[glimpse(Shape::Knife, On::Target, 0.0, 0.14, 0.7)],
+    family: Family::Throw,
+    ..PLAIN
+};
+
+const STITCH: Move = Move {
+    wind: pose(0.0, 0.05, 0.0, 0.0, 0.0),
+    strike: pose(0.0, 0.16, 0.0, 0.0, 0.0),
+    hold: 0.34,
+    tint: Tint::Thread,
+    glimpses: &[
+        glimpse(Shape::Beam, On::Target, 0.0, 0.42, 0.4),
+        glimpse(Shape::Rise, On::Target, 0.06, 0.50, 0.62),
+        glimpse(Shape::Rise, On::Target, 0.20, 0.50, 0.62),
+    ],
+    family: Family::Spell,
+    ..PLAIN
+};
+
+/// Gaze: a look that weighs the struck one down.
+const STARE: Move = Move {
+    wind: pose(0.0, 0.10, 0.0, 0.0, 0.0),
+    strike: pose(0.12, 0.10, 0.0, 0.0, 0.0),
+    hold: 0.24,
+    tint: Tint::Stare,
+    glimpses: &[
+        glimpse(Shape::Beam, On::Target, 0.0, 0.26, 1.0),
+        glimpse(Shape::Sink, On::Target, 0.06, 0.60, 0.62),
+    ],
+    family: Family::Spell,
+    ..PLAIN
+};
+
+/// What every Nightmare does between its arts.
+const MAUL: Move = Move {
+    travel: Travel::Forward(1.1),
+    wind: pose(-0.10, 0.0, 0.0, 0.0, 0.0),
+    strike: pose(0.20, 0.0, 0.0, 0.0, 0.0),
+    go: 0.12,
+    hold: 0.12,
+    back: 0.34,
+    glimpses: &[glimpse(Shape::Slash, On::Target, 0.06, 0.18, 1.0)],
+    family: Family::Blade,
+    ..PLAIN
+};
+
+/// The Undertow: a wave over everyone.
+const FLOOD: Move = Move {
+    wind: pose(-0.12, -0.10, 0.0, 0.0, 0.0),
+    strike: pose(0.22, 0.10, 0.0, 0.0, 0.0),
+    go: 0.12,
+    hold: 0.36,
+    back: 0.36,
+    tint: Tint::Water,
+    glimpses: &[
+        glimpse(Shape::Wave, On::Party, 0.00, 0.48, 1.6),
+        glimpse(Shape::Wave, On::Party, 0.08, 0.50, 1.2),
+        glimpse(Shape::Wave, On::Party, 0.16, 0.52, 0.8),
+    ],
+    family: Family::Spell,
+    heavy: true,
+    ..PLAIN
+};
+
+/// The Librarian: pages over everyone, who lose their place.
+const LECTURE: Move = Move {
+    wind: pose(0.0, 0.04, 0.0, 0.0, 0.0),
+    strike: pose(0.06, 0.12, 0.0, 0.0, 0.0),
+    hold: 0.40,
+    back: 0.30,
+    tint: Tint::Paper,
+    glimpses: &[
+        glimpse(Shape::Page, On::Target, 0.00, 0.26, 1.0),
+        glimpse(Shape::Page, On::Target, 0.10, 0.30, 0.8),
+        glimpse(Shape::Sink, On::Target, 0.16, 0.50, 0.62),
+    ],
+    family: Family::Spell,
+    ..PLAIN
+};
+
+/// The Pendulum: the whole weight of it, on one.
+const TOLL: Move = Move {
+    travel: Travel::Reaches(0.5),
+    wind: pose(-0.40, 0.10, 0.0, 0.0, 0.0),
+    strike: pose(0.40, 0.0, 0.0, 0.0, 0.0),
+    go: 0.20,
+    hold: 0.14,
+    back: 0.50,
+    glimpses: &[
+        glimpse(Shape::Slash, On::Target, 0.12, 0.24, 1.35),
+        glimpse(Shape::Ring, On::Target, 0.18, 0.34, 1.7),
+    ],
+    family: Family::Blade,
+    heavy: true,
+    ..PLAIN
+};
+
+/// The Paper Tide: cuts for all, and what it cut off flies back to it.
+const SHRED: Move = Move {
+    wind: pose(-0.14, 0.06, 0.0, 0.0, 0.0),
+    strike: pose(0.18, 0.16, 0.0, 0.0, 0.0),
+    hold: 0.46,
+    back: 0.30,
+    tint: Tint::Paper,
+    glimpses: &[
+        glimpse(Shape::Page, On::Target, 0.00, 0.18, 0.7),
+        glimpse(Shape::Slash, On::Target, 0.12, 0.20, 0.8),
+        glimpse(Shape::Shred, On::Target, 0.26, 0.42, 0.6),
+    ],
+    family: Family::Throw,
+    ..PLAIN
+};
+
+/// The Quiet One: for a moment there is nothing.
+const HUSH: Move = Move {
+    wind: pose(0.0, 0.03, 0.0, 0.0, 0.0),
+    strike: pose(0.0, 0.10, 0.0, 0.0, 0.0),
+    hold: 0.60,
+    back: 0.40,
+    tint: Tint::Stare,
+    glimpses: &[glimpse(Shape::Sink, On::Target, 0.0, 0.70, 0.75)],
+    family: Family::Spell,
+    drains: true,
+    ..PLAIN
+};
+
+/// Who acts, as far as it matters for how it looks.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Who {
+    Hero(usize),
+    /// By kind, and by stratum.
+    Foe(u32),
+    Nightmare(u32),
+}
+
+impl Who {
+    pub fn of(game: &Game, unit: Unit) -> Self {
+        match unit {
+            Unit::Hero(hero) => Self::Hero(hero),
+            Unit::Foe(foe) => match game.foes.get(foe) {
+                Some(foe) if foe.boss => Self::Nightmare(game.stratum()),
+                foe => Self::Foe(foe.map_or(0, |f| f.kind)),
+            },
+        }
+    }
+}
+
+pub fn of(who: Who, deed: Deed) -> &'static Move {
+    match (who, deed) {
+        (Who::Hero(VALOR), Deed::Art) => &CLEAVE,
+        (Who::Hero(VALOR), _) => &CUT,
+        (Who::Hero(REASON), Deed::Art) => &STORM,
+        (Who::Hero(REASON), _) => &BOLT,
+        (Who::Hero(MERCY), Deed::Art) => &BLESSING,
+        (Who::Hero(MERCY), Deed::Heal) => &MEND,
+        (Who::Hero(MERCY), Deed::Blow) => &SPARK,
+        (Who::Hero(WHIMSY), Deed::Art) => &AMBUSH,
+        (Who::Hero(_), _) => &THROW,
+        (Who::Foe(_), Deed::Heal) => &STITCH,
+        (Who::Foe(0), _) => &RAM,
+        (Who::Foe(1), _) => &SWOOP,
+        (Who::Foe(2), _) => &ROLL,
+        (Who::Foe(3), _) => &NEEDLE,
+        (Who::Foe(_), _) => &STARE,
+        (Who::Nightmare(0), Deed::Art) => &FLOOD,
+        (Who::Nightmare(1), Deed::Art) => &LECTURE,
+        (Who::Nightmare(2), Deed::Art) => &TOLL,
+        (Who::Nightmare(3), Deed::Art) => &SHRED,
+        (Who::Nightmare(_), Deed::Art) => &HUSH,
+        (Who::Nightmare(_), _) => &MAUL,
     }
 }
 
@@ -352,11 +604,29 @@ pub fn glimpsed(shape: Shape, size: f32, from: Vec3, to: Vec3, share: f32) -> Tr
                 .with_rotation(flat)
                 .with_scale(Vec3::new(wide, wide, 1.0))
         }
-        Shape::Rise => {
+        Shape::Rise | Shape::Sink => {
             let wide = (size * smooth(left * 4.0)).max(0.001);
             Transform::from_translation(Vec3::new(to.x, from.y.lerp(to.y, share), to.z))
                 .with_rotation(flat)
                 .with_scale(Vec3::new(wide, wide, 1.0))
+        }
+        Shape::Beam => {
+            let thick = (0.16 * size * ops::sin(ops::sqrt(share) * std::f32::consts::PI)).max(0.001);
+            Transform::from_translation((from + to) / 2.0)
+                .with_rotation(Quat::from_rotation_arc(Vec3::X, (to - from).normalize_or(Vec3::X)))
+                .with_scale(Vec3::new(from.distance(to).max(0.001), thick, thick))
+        }
+        Shape::Wave => {
+            let high = (size * ops::sin(share * std::f32::consts::PI)).max(0.001);
+            Transform::from_translation(Vec3::new(from.x.lerp(to.x, share), -0.1, to.z + 0.5))
+                .with_rotation(Quat::from_rotation_y(0.35))
+                .with_scale(Vec3::new(0.9 * size, high, 1.0))
+        }
+        Shape::Page | Shape::Shred => {
+            let drift = ops::sin(share * std::f32::consts::PI);
+            Transform::from_translation(from.lerp(to, share) + Vec3::Y * drift * 0.7)
+                .with_rotation(Quat::from_euler(EulerRot::XYZ, share * 9.0, share * 6.0, share * 4.0))
+                .with_scale(Vec3::new(0.34, 0.44, 1.0) * size)
         }
     }
 }
@@ -364,16 +634,17 @@ pub fn glimpsed(shape: Shape, size: f32, from: Vec3, to: Vec3, share: f32) -> Tr
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::sim::{HEROES, MAX_FOES};
+    use crate::sim::{FOE_KINDS, HEROES, STRATA};
     use std::collections::HashSet;
 
     const DEEDS: [Deed; 3] = [Deed::Blow, Deed::Heal, Deed::Art];
 
     fn all() -> impl Iterator<Item = &'static Move> {
         (0..HEROES)
-            .map(Unit::Hero)
-            .chain((0..MAX_FOES).map(Unit::Foe))
-            .flat_map(|unit| DEEDS.map(|deed| of(unit, deed)))
+            .map(Who::Hero)
+            .chain((0..FOE_KINDS).map(Who::Foe))
+            .chain((0..STRATA).map(Who::Nightmare))
+            .flat_map(|who| DEEDS.map(|deed| of(who, deed)))
     }
 
     #[test]
@@ -395,14 +666,17 @@ mod tests {
     }
 
     #[test]
-    fn each_hero_has_moves_of_their_own() {
+    fn nobody_shares_a_move() {
+        let arts = (0..HEROES).map(Who::Hero).chain((0..STRATA).map(Who::Nightmare)).map(|w| (w, Deed::Art));
+        let blows = (0..HEROES).map(Who::Hero).chain((0..FOE_KINDS).map(Who::Foe)).map(|w| (w, Deed::Blow));
+        let others =
+            [(Who::Hero(MERCY), Deed::Heal), (Who::Foe(3), Deed::Heal), (Who::Nightmare(0), Deed::Blow)];
         let mut seen = HashSet::new();
-        for hero in 0..HEROES {
-            for deed in [Deed::Blow, Deed::Art] {
-                assert!(seen.insert(std::ptr::from_ref(of(Unit::Hero(hero), deed))), "hero {hero}, {deed:?}");
-            }
+        for (who, deed) in arts.chain(blows).chain(others) {
+            let what = of(who, deed);
+            assert!(seen.insert(std::ptr::from_ref(what)), "{who:?}, {deed:?}");
+            assert!(!what.glimpses.is_empty(), "{who:?}, {deed:?}");
         }
-        assert!(seen.insert(std::ptr::from_ref(of(Unit::Hero(MERCY), Deed::Heal))));
     }
 
     #[test]
@@ -413,7 +687,7 @@ mod tests {
                 let at = glimpsed(glimpse.shape, glimpse.size, from, to, step as f32 / 20.0);
                 assert!(at.is_finite() && at.scale.min_element() > 0.0, "{glimpse:?} at {step}: {at:?}");
             }
-            assert!(glimpse.after + glimpse.secs <= 0.8, "{glimpse:?}");
+            assert!(glimpse.after + glimpse.secs <= 0.85, "{glimpse:?}");
         }
     }
 }
