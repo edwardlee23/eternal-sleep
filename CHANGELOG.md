@@ -3,7 +3,7 @@
 What players notice, newest first. The section of a version becomes the notes of
 its release.
 
-## Unreleased
+## 0.5.1 - 2026-12-16
 
 - In a browser, the first visit no longer stands still for seconds after the loading screen.
 - The game also starts in a browser that has no sound.
