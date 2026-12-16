@@ -3,6 +3,7 @@
 use crate::{
     hud::{self, Notice, Page, Pages},
     i18n::{self, Language, Locale, Tr},
+    matter,
     save::{self, Loaded, Lock, Save},
     settings::Settings,
     sim::{Event, Game},
@@ -166,7 +167,7 @@ pub fn run() -> AppExit {
         })
         .add_message::<Happened>()
         .add_message::<TakeOver>()
-        .add_plugins((stage::plugin, hud::plugin))
+        .add_plugins((matter::plugin, stage::plugin, hud::plugin))
         .add_systems(PreUpdate, pass_time)
         .add_systems(
             Update,

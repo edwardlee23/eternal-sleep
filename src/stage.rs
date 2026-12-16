@@ -3,6 +3,7 @@
 use crate::{
     app::{Dream, Happened},
     hud::{Layout, Pages, Shape},
+    matter::Matter,
     scenery::{self, Flotsam},
     settings::Settings,
     sim::{Event, FOE_KINDS, Foe, HEROES, KEEPSAKE_KINDS, Phase, STRATA, Unit},
@@ -112,10 +113,10 @@ struct Art {
     card: Handle<Mesh>,
     cube: Handle<Mesh>,
     foes: Vec<Vec<Handle<Image>>>,
-    ground: Handle<StandardMaterial>,
-    glow: Handle<StandardMaterial>,
-    bar_back: Handle<StandardMaterial>,
-    bar_fill: Handle<StandardMaterial>,
+    ground: Handle<Matter>,
+    glow: Handle<Matter>,
+    bar_back: Handle<Matter>,
+    bar_fill: Handle<Matter>,
 }
 
 /// Pictures of the heroes, shared with the HUD.
@@ -200,25 +201,19 @@ fn load_art(
     mut commands: Commands,
     mut images: ResMut<Assets<Image>>,
     mut meshes: ResMut<Assets<Mesh>>,
-    mut materials: ResMut<Assets<StandardMaterial>>,
+    mut materials: ResMut<Assets<Matter>>,
 ) {
     let foes: Vec<Vec<Handle<Image>>> = (0..STRATA as usize)
         .map(|s| (0..=FOE_KINDS as usize).map(|k| images.add(sprites::foe(k, s))).collect())
         .collect();
-    let flat = |colour: Color| StandardMaterial { base_color: colour, unlit: true, ..default() };
     commands.insert_resource(Art {
         card: meshes.add(Rectangle::new(1.0, 1.0)),
         cube: meshes.add(Cuboid::new(1.0, 1.0, 1.0)),
         foes: foes.clone(),
-        ground: materials.add(StandardMaterial {
-            base_color_texture: Some(images.add(paving())),
-            perceptual_roughness: 1.0,
-            reflectance: 0.1,
-            ..default()
-        }),
-        glow: materials.add(StandardMaterial { base_color: Color::BLACK, ..default() }),
-        bar_back: materials.add(flat(Color::srgb(0.06, 0.05, 0.10))),
-        bar_fill: materials.add(flat(Color::srgb(0.90, 0.34, 0.40))),
+        ground: materials.add(Matter::textured(images.add(paving()))),
+        glow: materials.add(Matter::plain(Color::BLACK)),
+        bar_back: materials.add(Matter::flat(Color::srgb(0.06, 0.05, 0.10))),
+        bar_fill: materials.add(Matter::flat(Color::srgb(0.90, 0.34, 0.40))),
     });
     commands.insert_resource(FoeArt {
         foes: std::array::from_fn(|kind| foes[0][kind].clone()),
@@ -249,7 +244,7 @@ fn paving() -> Image {
 fn figure(
     commands: &mut Commands,
     art: &Art,
-    materials: &mut Assets<StandardMaterial>,
+    materials: &mut Assets<Matter>,
     image: Handle<Image>,
     unit: Unit,
     home: Vec3,
@@ -259,18 +254,8 @@ fn figure(
         .spawn((
             Actor { unit, home, height, lunge: 0.0, hurt: 0.0, presence: 0.0, glow: 0.0, stir: 0.0 },
             Mesh3d(art.card.clone()),
-            MeshMaterial3d(materials.add(StandardMaterial {
-                base_color_texture: Some(image.clone()),
-                // Enough light of their own to read against a dark stratum.
-                emissive: LinearRgba::gray(0.35),
-                emissive_texture: Some(image),
-                alpha_mode: AlphaMode::Mask(0.5),
-                perceptual_roughness: 1.0,
-                reflectance: 0.0,
-                double_sided: true,
-                cull_mode: None,
-                ..default()
-            })),
+            // Enough light of their own to read against a dark stratum.
+            MeshMaterial3d(materials.add(Matter::figure(image, LinearRgba::gray(0.35)))),
             Transform::from_translation(home).with_scale(Vec3::ZERO),
         ))
         .id()
@@ -281,7 +266,7 @@ fn build(
     art: Res<Art>,
     portraits: Res<Portraits>,
     mut meshes: ResMut<Assets<Mesh>>,
-    mut materials: ResMut<Assets<StandardMaterial>>,
+    mut materials: ResMut<Assets<Matter>>,
 ) {
     commands.spawn((
         Camera3d::default(),
@@ -319,12 +304,7 @@ fn build(
     commands.spawn((
         Moon,
         Mesh3d(meshes.add(Circle::new(1.0))),
-        MeshMaterial3d(materials.add(StandardMaterial {
-            base_color: Color::srgb(0.93, 0.93, 0.86),
-            unlit: true,
-            fog_enabled: false,
-            ..default()
-        })),
+        MeshMaterial3d(materials.add(Matter::flat(Color::srgb(0.93, 0.93, 0.86)))),
         Transform::from_xyz(0.0, 8.0, -26.0),
         NotShadowCaster,
         NotShadowReceiver,
@@ -404,7 +384,7 @@ fn change_mood(
     settings: Res<Settings>,
     art: Res<Art>,
     mut mood: ResMut<Mood>,
-    mut materials: ResMut<Assets<StandardMaterial>>,
+    mut materials: ResMut<Assets<Matter>>,
     mut clear: ResMut<ClearColor>,
     mut ambient: ResMut<GlobalAmbientLight>,
     mut fog: Single<&mut DistanceFog>,
@@ -435,7 +415,7 @@ fn change_mood(
     sun.color = colour(light);
     lamp.color = colour(glow);
     if let Some(mut material) = materials.get_mut(&art.ground) {
-        material.base_color = colour(ground);
+        material.colour = colour(ground).to_linear();
     }
     if let Some(mut material) = materials.get_mut(&art.glow) {
         material.emissive = glowing(glow, 14.0);
@@ -455,7 +435,7 @@ fn sync_foes(
     dream: Res<Dream>,
     art: Res<Art>,
     layout: Res<Layout>,
-    mut materials: ResMut<Assets<StandardMaterial>>,
+    mut materials: ResMut<Assets<Matter>>,
     actors: Query<(Entity, &Actor)>,
     mut shown: Local<Option<(u64, u64, u32, Shape)>>,
 ) {
@@ -507,7 +487,7 @@ fn sync_foes(
 fn throw_sparks(
     commands: &mut Commands,
     shape: &Handle<Mesh>,
-    material: &Handle<StandardMaterial>,
+    material: &Handle<Matter>,
     from: Vec3,
     sparks: u32,
     count: &mut u32,
@@ -581,8 +561,8 @@ fn animate_actors(
     time: Res<Time>,
     dream: Res<Dream>,
     settings: Res<Settings>,
-    mut materials: ResMut<Assets<StandardMaterial>>,
-    mut actors: Query<(&mut Actor, &mut Transform, &MeshMaterial3d<StandardMaterial>)>,
+    mut materials: ResMut<Assets<Matter>>,
+    mut actors: Query<(&mut Actor, &mut Transform, &MeshMaterial3d<Matter>)>,
 ) {
     let dt = time.delta_secs();
     let sway = if settings.calm { 0.0 } else { 1.0 };
@@ -722,8 +702,8 @@ mod tests {
     /// How much light of its own a hero gives off at the moment of a hit.
     fn light_when_hurt(calm: bool) -> LinearRgba {
         let mut app = App::new();
-        let mut materials = Assets::<StandardMaterial>::default();
-        let material = materials.add(StandardMaterial { emissive: LinearRgba::gray(0.35), ..default() });
+        let mut materials = Assets::<Matter>::default();
+        let material = materials.add(Matter::figure(default(), LinearRgba::gray(0.35)));
         let mut settings = Settings::default();
         settings.calm = calm;
         app.init_resource::<Time>()
@@ -746,7 +726,7 @@ mod tests {
             MeshMaterial3d(material.clone()),
         ));
         app.update();
-        app.world().resource::<Assets<StandardMaterial>>().get(&material).unwrap().emissive
+        app.world().resource::<Assets<Matter>>().get(&material).unwrap().emissive
     }
 
     #[test]

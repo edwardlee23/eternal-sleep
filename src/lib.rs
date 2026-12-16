@@ -5,6 +5,7 @@ mod browser;
 mod disk;
 pub mod hud;
 pub mod i18n;
+mod matter;
 pub mod save;
 mod scenery;
 pub mod settings;
