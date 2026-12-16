@@ -5,6 +5,9 @@ its release.
 
 ## Unreleased
 
+- Foes fight in ways of their own: shells, menders, and others that flit, wind up or
+  slow you down. Each of the five Nightmares has an art, and shows when it gathers
+  itself for it: a Surge at that moment breaks it.
 - Spend Lucidity on lessons: one for each of the four and one for all, kept for good.
   The Lucidity you have already counts, and spending it leaves its bonus.
 - Take your save along: *Copy save* and *Paste save* in the settings move a dream

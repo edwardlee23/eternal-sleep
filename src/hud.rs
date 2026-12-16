@@ -6,8 +6,8 @@ use crate::{
     save::{self, Refused, Save},
     settings::Settings,
     sim::{
-        AWAKEN_DEPTH, BAG, Event, Game, HEROES, Journal, Keepsake, LESSON_RANKS, LESSONS, MEMORIES, Phase,
-        Unit,
+        AWAKEN_DEPTH, BAG, Event, Foe, Game, HEROES, Journal, Keepsake, LESSON_RANKS, LESSONS, MEMORIES,
+        Phase, Unit,
     },
     stage::{Actor, KeepsakeArt, Portraits},
 };
@@ -54,6 +54,7 @@ pub fn plugin(app: &mut App) {
                 write_labels,
                 show_worn,
                 show_wake,
+                show_foe,
                 follow_bag,
                 show_page,
                 arrange,
@@ -181,6 +182,8 @@ impl Choice {
 enum Label {
     Stratum,
     Depth,
+    /// Who the party is facing, and what that one does.
+    Foe,
     Reverie,
     Lucidity,
     Level(usize),
@@ -463,6 +466,9 @@ struct NothingWorn(usize);
 struct WakeButton;
 
 #[derive(Component)]
+struct FoeLine;
+
+#[derive(Component)]
 struct PageRoot;
 
 /// Everything that is always on screen.
@@ -585,6 +591,14 @@ fn build(mut commands: Commands, portraits: Res<Portraits>) {
                     children![
                         (Label::Stratum, text(32.0, MOONLIGHT), TextShadow::default()),
                         (Label::Depth, text(19.0, MUTED), TextShadow::default()),
+                        (
+                            FoeLine,
+                            Label::Foe,
+                            text(15.0, MUTED),
+                            TextShadow::default(),
+                            // Beside a Nightmare's health, and as high with one line as with two.
+                            Node { max_width: px(265), min_height: px(48), ..default() },
+                        ),
                     ],
                 ));
                 let counters =
@@ -1072,6 +1086,28 @@ fn keepsake(keepsake: &Keepsake) -> Tr {
         .count("percent", keepsake.percent().round() as u64)
 }
 
+/// Names a foe and tells what it does, or that it is about to.
+fn facing(game: &Game, foe: &Foe) -> Tr {
+    if !foe.boss {
+        return Tr::new(format!("foe-{}", foe.kind));
+    }
+    let stratum = game.stratum();
+    if foe.gathers() {
+        Tr::new("nightmare-gathers").message("name", format!("nightmare-{stratum}"))
+    } else {
+        Tr::new(format!("nightmare-{stratum}-art")).message("name", format!("nightmare-{stratum}"))
+    }
+}
+
+/// The line about the foe keeps its place between two fights, but says nothing, and
+/// lights up when a Nightmare gathers itself.
+fn show_foe(dream: Res<Dream>, line: Single<(&mut Visibility, &mut TextColor), With<FoeLine>>) {
+    let (mut visibility, mut colour) = line.into_inner();
+    let foe = dream.0.foremost_foe();
+    visibility.set_if_neq(if foe.is_some() { Visibility::Inherited } else { Visibility::Hidden });
+    colour.set_if_neq(TextColor(if foe.is_some_and(Foe::gathers) { LAMP } else { MUTED }));
+}
+
 /// What the next rank of a lesson does and costs, or what all of them do.
 fn lesson(game: &Game, lesson: usize) -> Tr {
     let ranks = game.lessons[lesson];
@@ -1154,6 +1190,7 @@ fn label(game: &Game, settings: &Settings, label: Label) -> Tr {
         Label::Stratum => Tr::new(format!("stratum-{}", game.stratum())),
         Label::Depth if Game::is_boss_depth(game.depth) => Tr::new("depth-boss").count("depth", game.depth),
         Label::Depth => Tr::new("depth").count("depth", game.depth),
+        Label::Foe => game.foremost_foe().map_or(Tr::new("foe-none"), |foe| facing(game, foe)),
         Label::Reverie => Tr::new("reverie").amount("amount", game.reverie),
         Label::Lucidity => Tr::new("lucidity").amount("amount", game.lucidity as f64),
         Label::Level(h) => Tr::new("level").count("level", game.heroes[h].level),
@@ -1460,7 +1497,7 @@ mod tests {
     use super::*;
     use crate::{
         i18n::Language,
-        sim::{KEEPSAKE_KINDS, RARITIES},
+        sim::{FOE_KINDS, KEEPSAKE_KINDS, RARITIES, STRATA},
     };
     use bevy::input::{
         ButtonState,
@@ -1476,6 +1513,7 @@ mod tests {
         let kinds = [
             Label::Stratum,
             Label::Depth,
+            Label::Foe,
             Label::Reverie,
             Label::Lucidity,
             Label::Level(0),
@@ -1522,6 +1560,20 @@ mod tests {
         let mut wise = game.clone();
         wise.lessons = [LESSON_RANKS; LESSONS];
         texts.extend((0..LESSONS).flat_map(|l| [lesson(&game, l), lesson(&wise, l)]));
+        let mut facing_it = boss.clone();
+        while facing_it.foremost_foe().is_none_or(|f| !f.boss) {
+            facing_it.advance(0.1, &mut Vec::new());
+        }
+        for stratum in 0..STRATA {
+            facing_it.depth = 10 * (stratum + 1);
+            for actions in [0, 2] {
+                facing_it.foes[0].actions = actions;
+                texts.push(facing(&facing_it, &facing_it.foes[0]));
+            }
+        }
+        for kind in 0..FOE_KINDS {
+            texts.push(facing(&game, &Foe { kind, boss: false, ..facing_it.foes[0].clone() }));
+        }
         for kind in 0..KEEPSAKE_KINDS {
             texts.extend((0..RARITIES).map(|rarity| keepsake(&Keepsake { kind, rarity, depth: 30 })));
         }

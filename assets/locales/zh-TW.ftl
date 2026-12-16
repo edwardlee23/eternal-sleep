@@ -14,6 +14,24 @@ stratum-2 = 發條果園
 stratum-3 = 紙之海
 stratum-4 = 寂靜
 
+foe-none = …
+foe-0 = 硬殼 · 輕擊會滑開
+foe-1 = 飛影 · 快而脆弱
+foe-2 = 齒輪 · 越轉越快
+foe-3 = 縫補者 · 替傷者療傷
+foe-4 = 凝視 · 拖慢被它擊中的人
+nightmare-0 = 暗流
+nightmare-1 = 圖書館員
+nightmare-2 = 鐘擺
+nightmare-3 = 紙潮
+nightmare-4 = 無聲者
+nightmare-0-art = { $name } · 一道浪打向所有人
+nightmare-1-art = { $name } · 讓所有人的行動重來
+nightmare-2-art = { $name } · 重擊生命最多的人
+nightmare-3-art = { $name } · 割傷所有人並修補自己
+nightmare-4-art = { $name } · 擊中所有人並吞掉夢湧
+nightmare-gathers = { $name }正在蓄力 · 夢湧可以打斷
+
 depth = 深度 { $depth }
 depth-boss = 深度 { $depth } · 夢魘
 reverie = 幻想 { $amount }

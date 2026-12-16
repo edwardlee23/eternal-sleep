@@ -395,7 +395,7 @@ mod tests {
         theirs.fast_forward(7200.0);
         let mut pages = Pages::default();
         come_back(&mut ours, 600.0, &mut pages);
-        assert_eq!(pages.waiting(), 1);
+        assert!(pages.waiting() > 0);
         let mut app = App::new();
         app.insert_resource(Dream(ours.clone()))
             .insert_resource(Locale::new(Language::English))

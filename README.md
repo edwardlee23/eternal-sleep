@@ -18,6 +18,8 @@ away. Every tenth depth a Nightmare guards one of the memories you lost.
 - **Your part**: release the Surge when it is full, and choose who grows first.
 - **Keepsakes**: Nightmares, and now and then other fights, leave things behind that
   change how the hero who wears them fights.
+- **Watch** the Nightmares: each has an art of its own and glows before it uses it. A
+  Surge at that moment breaks it.
 - **Awaken** once depth 20 is cleared to start over with Lucidity, a permanent bonus
   that also pays for lessons.
 - **An ending** for whoever finds all ten memories. The dream goes on after it.
