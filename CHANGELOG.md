@@ -5,6 +5,8 @@ its release.
 
 ## Unreleased
 
+- After the ending, vows: take any of four upon you when you awaken, for a harder sleep
+  that brings more Lucidity.
 - A book, opened at the top or with J: the foes and Nightmares you have met, the keepsakes
   you have found, and twelve goals. It counts from now on; what your save already tells
   is in it.

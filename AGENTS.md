@@ -106,4 +106,4 @@ A pull request that players will notice adds a line under *Unreleased*.
 
 Playable: battle, growth, offline progress, ten memories, an ending, awakening, English and
 Traditional Chinese, sound, keepsakes (equipment), lessons for Lucidity, a
-book with goals, a web version that can be installed.
+book with goals, vows after the ending, a web version that can be installed.

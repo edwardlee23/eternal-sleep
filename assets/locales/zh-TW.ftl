@@ -31,6 +31,7 @@ nightmare-2-art = { $name } · 重擊生命最多的人
 nightmare-3-art = { $name } · 割傷所有人並修補自己
 nightmare-4-art = { $name } · 擊中所有人並吞掉夢湧
 nightmare-gathers = { $name }正在蓄力 · 夢湧可以打斷
+nightmare-gathers-silent = { $name }正在蓄力
 
 depth = 深度 { $depth }
 depth-boss = 深度 { $depth } · 夢魘
@@ -182,6 +183,50 @@ awaken-title = 睜開眼睛？
 awaken-text = 你會看見那個房間，只有一瞬間。接著睡意會把你帶回水面：深度、等級、羈絆、幻想與袋中的東西都會消失。記憶與戴著的紀念物會留下，並獲得 { $amount } 點清明。
 awaken-hint = 每一點清明，都讓隊伍的力量與收穫提高 10%。
 awaken-lesson = 這些清明足夠領悟一些東西：再次睡著後，按上方的「清明」。
+
+vows-held = 誓約 ·{ $silence ->
+        [0] {""}
+       *[other] {" "}沉默
+    }{ $solitude ->
+        [0] {""}
+       *[other] {" "}孤身
+    }{ $dread ->
+        [0] {""}
+       *[other] {" "}畏懼
+    }{ $haste ->
+        [0] {""}
+       *[other] {" "}疾速
+    }
+vows-hint = 為下一次沉睡立下誓約。每守住一項，那一覺結束時就會得到更多清明。
+vow-0 = 沉默 +{ $gain }% · 夢湧不會蓄積 · { $taken ->
+        [0] 未立
+       *[other] 已立
+    }{ $depth ->
+        [0] {""}
+       *[other] {" "}· 守到深度 { $depth }
+    }
+vow-1 = 孤身 +{ $gain }% · 戴著的紀念物不起作用 · { $taken ->
+        [0] 未立
+       *[other] 已立
+    }{ $depth ->
+        [0] {""}
+       *[other] {" "}· 守到深度 { $depth }
+    }
+vow-2 = 畏懼 +{ $gain }% · 敵人的攻擊重 25% · { $taken ->
+        [0] 未立
+       *[other] 已立
+    }{ $depth ->
+        [0] {""}
+       *[other] {" "}· 守到深度 { $depth }
+    }
+vow-3 = 疾速 +{ $gain }% · 敵人的行動快 20% · { $taken ->
+        [0] 未立
+       *[other] 已立
+    }{ $depth ->
+        [0] {""}
+       *[other] {" "}· 守到深度 { $depth }
+    }
+surge-silent = 沉默
 
 wake = 醒來
 wake-again = 結局

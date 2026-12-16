@@ -3,7 +3,7 @@
 
 use super::{
     Action, book,
-    labels::{Choice, Label, keepsake, lesson, version},
+    labels::{Choice, Label, keepsake, lesson, version, vow},
     layout::{Layout, Shape},
     widgets::{LAMP, LINE, MOONLIGHT, MUTED, button, text},
 };
@@ -11,7 +11,7 @@ use crate::{
     app::Dream,
     i18n::Tr,
     save::Refused,
-    sim::{BAG, Game, HEROES, Journal, Keepsake, LESSONS},
+    sim::{BAG, Game, HEROES, Journal, Keepsake, LESSONS, VOWS},
     stage::{FoeArt, KeepsakeArt},
 };
 use bevy::{
@@ -45,6 +45,8 @@ pub(super) enum Offer {
     Lessons,
     /// What this hero can wear.
     Keepsakes(usize),
+    /// Vows for the next sleep.
+    Vows,
     /// The parts of the book, which are only read.
     Foes,
     Finds,
@@ -54,7 +56,7 @@ pub(super) enum Offer {
 impl Offer {
     /// A choice on it changes what it shows, and then it stays where the player had moved it.
     fn is_drawn_again(self) -> bool {
-        matches!(self, Self::Lessons | Self::Keepsakes(_))
+        matches!(self, Self::Lessons | Self::Vows | Self::Keepsakes(_))
     }
 }
 
@@ -221,6 +223,7 @@ impl Page {
             lines.push(Tr::new("awaken-lesson"));
         }
         Self {
+            offer: if game.ended { Offer::Vows } else { Offer::Nothing },
             confirm: Some((Tr::new("awaken").amount("amount", gain as f64), Action::Awaken)),
             ..Self::new("awaken-title", lines)
         }
@@ -429,6 +432,7 @@ pub(super) fn show_page(
                             Offer::Nothing => {}
                             Offer::Settings => offer_settings(panel, upright, &mut reach),
                             Offer::Lessons => offer_lessons(panel, &dream.0, &mut reach),
+                            Offer::Vows => offer_vows(panel, &dream.0, &mut reach),
                             Offer::Keepsakes(hero) => {
                                 offer_keepsakes(panel, &dream.0, hero, upright, &mut reach);
                             }
@@ -504,6 +508,14 @@ fn offer_lessons(panel: &mut ChildSpawnerCommands, game: &Game, reach: &mut Reac
         if game.can_learn(of) {
             reach.add(Action::Learn(of), row);
         }
+    }
+}
+
+fn offer_vows(panel: &mut ChildSpawnerCommands, game: &Game, reach: &mut Reach) {
+    panel.spawn((Tr::new("vows-hint"), text(16.0, MUTED)));
+    for of in 0..VOWS {
+        let row = button(Action::Vow(of), percent(100), 16.0, vow(game, of));
+        reach.add(Action::Vow(of), panel.spawn(row).id());
     }
 }
 

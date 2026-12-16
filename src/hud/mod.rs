@@ -55,6 +55,7 @@ pub fn plugin(app: &mut App) {
                 write_labels,
                 show_worn,
                 show_wake,
+                show_vows,
                 show_foe,
                 tell_goals,
                 follow_bag,
@@ -88,6 +89,8 @@ enum Action {
     /// Opens what can be learned for Lucidity.
     Lessons,
     Learn(usize),
+    /// Takes a vow for the next sleep, or gives it up.
+    Vow(usize),
     Settings,
     Change(Choice),
     /// Puts the save on the clipboard, or looks for one there.
@@ -129,6 +132,10 @@ struct NothingWorn(usize);
 #[derive(Component)]
 struct WakeButton;
 
+/// On screen only when the party keeps a vow.
+#[derive(Component)]
+struct VowLine;
+
 #[derive(Component)]
 struct FoeLine;
 
@@ -167,6 +174,13 @@ fn build(mut commands: Commands, portraits: Res<Portraits>) {
                     children![
                         (Label::Stratum, text(32.0, MOONLIGHT), TextShadow::default()),
                         (Label::Depth, text(19.0, MUTED), TextShadow::default()),
+                        (
+                            VowLine,
+                            Label::Vows,
+                            text(15.0, LAMP),
+                            TextShadow::default(),
+                            Node { max_width: px(265), ..default() },
+                        ),
                         (
                             FoeLine,
                             Label::Foe,
@@ -388,6 +402,11 @@ fn perform(
                 pages.set_changed();
             }
         }
+        Action::Vow(vow) => {
+            if game.choose_vow(vow) {
+                pages.set_changed();
+            }
+        }
         Action::Settings => {
             if pages.0.is_empty() {
                 pages.push(Page::settings());
@@ -461,6 +480,7 @@ fn enable_buttons(
             Action::Wear(..) | Action::LetGo(_) => true,
             Action::Lessons => game.lucidity > 0,
             Action::Learn(lesson) => game.can_learn(lesson),
+            Action::Vow(_) => game.ended,
             Action::Book | Action::Settings | Action::Change(_) | Action::TurnPage | Action::ClosePage => {
                 true
             }
@@ -494,6 +514,13 @@ fn show_wake(dream: Res<Dream>, mut button: Single<&mut Node, With<WakeButton>>)
     let display = if dream.0.can_wake() { Display::Flex } else { Display::None };
     if button.display != display {
         button.display = display;
+    }
+}
+
+fn show_vows(dream: Res<Dream>, mut line: Single<&mut Node, With<VowLine>>) {
+    let display = if dream.0.vows.contains(&true) { Display::Flex } else { Display::None };
+    if line.display != display {
+        line.display = display;
     }
 }
 

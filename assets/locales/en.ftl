@@ -31,6 +31,7 @@ nightmare-2-art = { $name } · one great blow, at the healthiest
 nightmare-3-art = { $name } · cuts all and patches itself
 nightmare-4-art = { $name } · strikes all and swallows Surge
 nightmare-gathers = { $name } gathers itself · a Surge breaks it
+nightmare-gathers-silent = { $name } gathers itself
 
 depth = Depth { $depth }
 depth-boss = Depth { $depth } · Nightmare
@@ -196,6 +197,50 @@ awaken-title = Open your eyes?
 awaken-text = For a moment you will see the room. Then sleep takes you back to the surface: depth, levels, bonds, Reverie and the bag are gone. Your memories and what you wear stay, and you gain { $amount } Lucidity.
 awaken-hint = Each point of Lucidity makes the party 10% stronger, and so is all they earn.
 awaken-lesson = It will be enough to learn something: press Lucidity, at the top, when you are asleep again.
+
+vows-held = Vowed ·{ $silence ->
+        [0] {""}
+       *[other] {" "}Silence
+    }{ $solitude ->
+        [0] {""}
+       *[other] {" "}Solitude
+    }{ $dread ->
+        [0] {""}
+       *[other] {" "}Dread
+    }{ $haste ->
+        [0] {""}
+       *[other] {" "}Haste
+    }
+vows-hint = Vows for the next sleep. Each one you keep brings that much more Lucidity at its end.
+vow-0 = Silence +{ $gain }% · the Surge does not fill · { $taken ->
+        [0] not taken
+       *[other] taken
+    }{ $depth ->
+        [0] {""}
+       *[other] {" "}· kept to depth { $depth }
+    }
+vow-1 = Solitude +{ $gain }% · what you wear does nothing · { $taken ->
+        [0] not taken
+       *[other] taken
+    }{ $depth ->
+        [0] {""}
+       *[other] {" "}· kept to depth { $depth }
+    }
+vow-2 = Dread +{ $gain }% · foes strike 25% harder · { $taken ->
+        [0] not taken
+       *[other] taken
+    }{ $depth ->
+        [0] {""}
+       *[other] {" "}· kept to depth { $depth }
+    }
+vow-3 = Haste +{ $gain }% · foes act 20% faster · { $taken ->
+        [0] not taken
+       *[other] taken
+    }{ $depth ->
+        [0] {""}
+       *[other] {" "}· kept to depth { $depth }
+    }
+surge-silent = Silence
 
 wake = Wake up
 wake-again = The ending
