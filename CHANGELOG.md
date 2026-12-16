@@ -5,6 +5,7 @@ its release.
 
 ## Unreleased
 
+- Install the web version on a phone or a computer, and play it without a connection.
 - Letters and other small keepsakes show a decimal, so that two can be compared.
 - With calm motion nothing flashes white at a hit. Coming back to the browser tab no
   longer throws all the numbers you missed at you at once.

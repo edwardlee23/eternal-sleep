@@ -17,7 +17,7 @@ Docs, comments and commits are in English.
 | Test | `cargo test --locked` |
 | Web version into `dist/` | `bash web/build.sh` (its first lines say what it needs) |
 | Licences of the libraries, as in a release | `cargo about generate --locked --fail about.hbs -o THIRD-PARTY.html` |
-| Icon file, after changing its art | `cargo test draw_icon -- --ignored` |
+| Icon files, after changing their art | `cargo test draw_icon -- --ignored` |
 | Pacing table | `cargo test pacing_table -- --ignored --nocapture` |
 
 CI runs format (`cargo fmt --check`), the licences, lint and test as the job `check`.
@@ -97,6 +97,8 @@ A pull request that players will notice adds a line under *Unreleased*.
 - `src/hud/`: the interface. `mod.rs` has the cards and what each button does, `pages.rs`
   the pages and what can be chosen on them, `labels.rs` the texts that follow the game,
   `layout.rs` the shapes for phones. `src/app.rs`: clock, window, wiring.
+- `web/`: the page, the worker that keeps the game for playing offline, and their test,
+  `smoke.cjs`.
 - `assets/`: locales, the font and the icon, compiled into the program. `build.rs`
   gives the icon to the Windows program.
 
