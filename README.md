@@ -27,7 +27,8 @@ away. Every tenth depth a Nightmare guards one of the memories you lost.
 - **An ending** for whoever finds all ten memories. The dream goes on after it, with vows
   that make a sleep harder and pay for it in Lucidity.
 - **Sound**: effects and a music box, made by the game itself. The tune is missing
-  its last bar, as long as a memory is. It is silent behind other windows.
+  its last bar, as long as a memory is, and each place plays it in its own way. It is
+  silent behind other windows.
 - **Languages**: English and Traditional Chinese (繁體中文), switched in the
   settings.
 
