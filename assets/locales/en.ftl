@@ -14,6 +14,24 @@ stratum-2 = The Clockwork Orchard
 stratum-3 = The Paper Sea
 stratum-4 = The Quiet
 
+foe-none = …
+foe-0 = Shellback · small blows glance off
+foe-1 = Flutter · quick and frail
+foe-2 = Cogwheel · turns ever faster
+foe-3 = Mender · heals the wounded
+foe-4 = Gaze · slows whoever it strikes
+nightmare-0 = The Undertow
+nightmare-1 = The Librarian
+nightmare-2 = The Pendulum
+nightmare-3 = The Paper Tide
+nightmare-4 = The Quiet One
+nightmare-0-art = { $name } · sends a wave over all
+nightmare-1-art = { $name } · makes all begin their turn again
+nightmare-2-art = { $name } · one great blow, at the healthiest
+nightmare-3-art = { $name } · cuts all and patches itself
+nightmare-4-art = { $name } · strikes all and swallows Surge
+nightmare-gathers = { $name } gathers itself · a Surge breaks it
+
 depth = Depth { $depth }
 depth-boss = Depth { $depth } · Nightmare
 reverie = Reverie { $amount }

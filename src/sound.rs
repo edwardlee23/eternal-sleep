@@ -47,7 +47,8 @@ impl Effect {
 
     fn of(event: &Event) -> Option<Self> {
         Some(match event {
-            Event::Encounter => return None,
+            // The blow that glanced off is heard by itself.
+            Event::Encounter | Event::Glanced { .. } => return None,
             Event::Act { .. } => Self::Step,
             Event::Hurt { unit: Unit::Hero(_), .. } => Self::Ouch,
             Event::Hurt { crit: true, .. } => Self::Crit,

@@ -64,6 +64,39 @@ const BASES: [HeroBase; HEROES] = [
     HeroBase { hp: 75.0, atk: 9.0, speed: 0.75, art_every: 4, threat: 2 },
 ];
 
+/// What sets a kind of foe apart, besides its numbers.
+#[derive(Clone, Copy, PartialEq)]
+enum Habit {
+    /// Blows below a tenth of its health glance off; heavier ones break through.
+    Shell,
+    /// Quick and frail; its numbers say it all.
+    Flits,
+    /// Begins slowly and turns faster with every action.
+    Winds,
+    /// Every third action mends the most wounded foe.
+    Mends,
+    /// Whoever it strikes loses part of the action gauge.
+    Slows,
+}
+
+struct FoeBase {
+    hp: f64,
+    atk: f64,
+    speed: f64,
+    habit: Habit,
+}
+
+/// The kinds of foe. They are meant to be different, not one stronger than another.
+const FOES: [FoeBase; FOE_KINDS as usize] = [
+    FoeBase { hp: 1.0, atk: 1.0, speed: 1.0, habit: Habit::Shell },
+    FoeBase { hp: 0.75, atk: 0.9, speed: 1.45, habit: Habit::Flits },
+    FoeBase { hp: 1.0, atk: 1.0, speed: 1.0, habit: Habit::Winds },
+    FoeBase { hp: 0.9, atk: 1.0, speed: 1.0, habit: Habit::Mends },
+    FoeBase { hp: 1.0, atk: 0.9, speed: 1.0, habit: Habit::Slows },
+];
+/// A Nightmare's art is every n-th of its actions.
+const NIGHTMARE_ART: u32 = 3;
+
 /// What a keepsake does for whoever wears it, as its place in [Keepsake::kind].
 pub const WATCH: u32 = 0;
 pub const MUSIC_BOX: u32 = 1;
@@ -123,6 +156,27 @@ pub struct Foe {
     pub actions: u32,
 }
 
+impl Foe {
+    fn habit(&self) -> Option<Habit> {
+        FOES.get(self.kind as usize).map(|base| base.habit)
+    }
+
+    /// A Nightmare whose next action is its art. Both what is drawn and what the
+    /// Surge can break follow from this.
+    pub fn gathers(&self) -> bool {
+        self.boss && self.hp > 0.0 && self.actions % NIGHTMARE_ART == NIGHTMARE_ART - 1
+    }
+
+    fn pace(&self) -> f64 {
+        let wound = if self.habit() == Some(Habit::Winds) {
+            (0.7 + 0.1 * f64::from(self.actions.min(8))).min(1.4)
+        } else {
+            1.0
+        };
+        self.speed * wound
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub enum Phase {
     /// Between fights; the next one starts when the timer runs out.
@@ -142,13 +196,29 @@ pub enum Unit {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Event {
     Encounter,
-    Act { unit: Unit, art: bool },
-    Hurt { unit: Unit, amount: f64, crit: bool },
-    Healed { unit: Unit, amount: f64 },
+    Act {
+        unit: Unit,
+        art: bool,
+    },
+    Hurt {
+        unit: Unit,
+        amount: f64,
+        crit: bool,
+    },
+    Healed {
+        unit: Unit,
+        amount: f64,
+    },
+    /// A blow met a shell.
+    Glanced {
+        unit: Unit,
+    },
     Surge,
     Victory,
     PartyFell,
-    MemoryFound { index: u32 },
+    MemoryFound {
+        index: u32,
+    },
     KeepsakeFound(Keepsake),
 }
 
@@ -526,6 +596,10 @@ impl Game {
         events.push(Event::Surge);
         let power: f64 = (0..HEROES).filter(|&h| self.heroes[h].hp > 0.0).map(|h| self.attack(h)).sum();
         for foe in 0..self.foes.len() {
+            if self.foes[foe].gathers() {
+                // The art is lost, and the Nightmare begins again.
+                self.foes[foe].actions += 1;
+            }
             self.hurt_foe(foe, power * 2.0, true, events);
         }
         self.settle(events);
@@ -605,13 +679,16 @@ impl Game {
                     let share = f64::from(count).powf(-0.6);
                     (hp * 1.5 * share, atk * share)
                 };
+                let kind = if boss { FOE_KINDS } else { self.roll(FOE_KINDS) };
+                let base = FOES.get(kind as usize);
+                let (hp, atk) = base.map_or((hp, atk), |b| (hp * b.hp, atk * b.atk));
                 Foe {
-                    kind: if boss { FOE_KINDS } else { self.roll(FOE_KINDS) },
+                    kind,
                     boss,
                     hp,
                     max_hp: hp,
                     atk,
-                    speed: 0.35 + 0.02 * f64::from(self.roll(10)),
+                    speed: (0.35 + 0.02 * f64::from(self.roll(10))) * base.map_or(1.0, |b| b.speed),
                     gauge: 0.0,
                     actions: 0,
                 }
@@ -639,7 +716,7 @@ impl Game {
             if self.foes[f].hp <= 0.0 {
                 continue;
             }
-            self.foes[f].gauge += self.foes[f].speed * TICK;
+            self.foes[f].gauge += self.foes[f].pace() * TICK;
             if self.foes[f].gauge >= 1.0 {
                 self.foes[f].gauge -= 1.0;
                 self.foe_acts(f, events);
@@ -700,16 +777,59 @@ impl Game {
     }
 
     fn foe_acts(&mut self, foe: usize, events: &mut Vec<Event>) {
+        let art = self.foes[foe].gathers();
         self.foes[foe].actions += 1;
-        let art = self.foes[foe].boss && self.foes[foe].actions.is_multiple_of(3);
         let atk = self.foes[foe].atk;
+        let habit = self.foes[foe].habit();
         events.push(Event::Act { unit: Unit::Foe(foe), art });
         if art {
-            for h in 0..HEROES {
-                self.hurt_hero(h, atk * 0.8, events);
-            }
+            self.nightmare_art(foe, atk, events);
+        } else if habit == Some(Habit::Mends)
+            && self.foes[foe].actions.is_multiple_of(3)
+            && let Some(wounded) = self.most_wounded_foe()
+        {
+            self.mend_foe(wounded, 0.12, events);
         } else if let Some(h) = self.draw_target() {
             self.hurt_hero(h, atk, events);
+            if habit == Some(Habit::Slows) {
+                self.heroes[h].gauge = (self.heroes[h].gauge - 0.25).max(0.0);
+            }
+        }
+    }
+
+    /// Each stratum's Nightmare has an art of its own.
+    fn nightmare_art(&mut self, foe: usize, atk: f64, events: &mut Vec<Event>) {
+        let everyone = match self.stratum() {
+            // The Undertow: a wave over everyone.
+            0 => 0.8,
+            // The Librarian: everyone has to begin the turn again.
+            1 => {
+                for hero in &mut self.heroes {
+                    hero.gauge = 0.0;
+                }
+                0.6
+            }
+            // The Pendulum: one blow, on whoever has the most health.
+            2 => {
+                let healthiest = (0..HEROES).max_by(|&a, &b| self.heroes[a].hp.total_cmp(&self.heroes[b].hp));
+                if let Some(h) = healthiest {
+                    self.hurt_hero(h, atk * 2.6, events);
+                }
+                return;
+            }
+            // The Paper Tide: it patches itself with what it cuts.
+            3 => {
+                self.mend_foe(foe, 0.03, events);
+                0.7
+            }
+            // The Quiet One: half of the Surge is gone.
+            _ => {
+                self.surge = (self.surge - 0.5).max(0.0);
+                0.75
+            }
+        };
+        for h in 0..HEROES {
+            self.hurt_hero(h, atk * everyone, events);
         }
     }
 
@@ -800,9 +920,17 @@ impl Game {
         if self.foes[foe].hp <= 0.0 {
             return;
         }
-        let amount = amount * self.jitter();
+        let mut amount = amount * self.jitter();
+        let shell = self.foes[foe].habit() == Some(Habit::Shell);
+        let glanced = shell && amount < self.foes[foe].max_hp * 0.1;
+        if shell {
+            amount *= if glanced { 0.7 } else { 1.2 };
+        }
         self.foes[foe].hp = (self.foes[foe].hp - amount).max(0.0);
         events.push(Event::Hurt { unit: Unit::Foe(foe), amount, crit });
+        if glanced {
+            events.push(Event::Glanced { unit: Unit::Foe(foe) });
+        }
     }
 
     fn most_wounded(&self, below: f64) -> Option<usize> {
@@ -812,6 +940,28 @@ impl Game {
             .filter(|&(_, share)| share < below)
             .min_by(|a, b| a.1.total_cmp(&b.1))
             .map(|(h, _)| h)
+    }
+
+    fn mend_foe(&mut self, foe: usize, share: f64, events: &mut Vec<Event>) {
+        let foe_now = &mut self.foes[foe];
+        let amount = (foe_now.max_hp * share).min(foe_now.max_hp - foe_now.hp);
+        if amount > 0.0 {
+            foe_now.hp += amount;
+            events.push(Event::Healed { unit: Unit::Foe(foe), amount });
+        }
+    }
+
+    /// The foe still standing that has lost the largest share of its health.
+    fn most_wounded_foe(&self) -> Option<usize> {
+        let share = |f: usize| self.foes[f].hp / self.foes[f].max_hp;
+        (0..self.foes.len())
+            .filter(|&f| self.foes[f].hp > 0.0 && share(f) < 1.0)
+            .min_by(|&a, &b| share(a).total_cmp(&share(b)))
+    }
+
+    /// The foe the interface tells about: the first that still stands.
+    pub fn foremost_foe(&self) -> Option<&Foe> {
+        self.foes.iter().find(|f| f.hp > 0.0).filter(|_| self.phase == Phase::Fighting)
     }
 
     fn weakest_foe(&self) -> Option<usize> {
@@ -989,9 +1139,125 @@ mod tests {
             game.advance(TICK, &mut Vec::new());
         }
         for foe in &mut game.foes {
+            // The kind without a habit, so that only what is tested makes a difference.
+            foe.kind = FOES.iter().position(|f| f.habit == Habit::Flits).unwrap() as u32;
             (foe.hp, foe.max_hp, foe.atk) = (1e9, 1e9, 0.0);
         }
         game
+    }
+
+    /// A fight with one lasting foe of a kind, after a few actions by everyone.
+    fn fight_with(kind: u32, others: u32) -> (Game, Vec<Event>) {
+        let mut game = long_fight();
+        let foe =
+            Foe { kind, hp: 5e8, atk: 0.01, speed: 0.5, gauge: 0.0, actions: 0, ..game.foes[0].clone() };
+        game.foes = vec![foe; 1 + others as usize];
+        let mut events = Vec::new();
+        game.advance(30.0, &mut events);
+        (game, events)
+    }
+
+    #[test]
+    fn each_kind_of_foe_fights_in_its_own_way() {
+        let kind = |habit: Habit| FOES.iter().position(|f| f.habit == habit).unwrap() as u32;
+        let shell = |power: f64| {
+            let mut game = long_fight();
+            game.foes.truncate(1);
+            game.foes[0].kind = kind(Habit::Shell);
+            let mut events = Vec::new();
+            game.hurt_foe(0, power, false, &mut events);
+            (
+                (game.foes[0].max_hp - game.foes[0].hp) / power,
+                events.contains(&Event::Glanced { unit: Unit::Foe(0) }),
+            )
+        };
+        // The dice add or take a tenth at most.
+        let ((small, glanced), (heavy, through)) = (shell(1e7), shell(3e8));
+        assert!(small < 0.78 && glanced, "{small}");
+        assert!(heavy > 1.07 && !through, "{heavy}");
+
+        let (plain, _) = fight_with(kind(Habit::Slows), 0);
+        let (winding, _) = fight_with(kind(Habit::Winds), 0);
+        assert!(winding.foes[0].actions > plain.foes[0].actions);
+        let fresh = Foe { actions: 0, ..winding.foes[0].clone() };
+        assert!(fresh.pace() < fresh.speed && winding.foes[0].pace() > fresh.speed);
+
+        let mended = |kind: u32| {
+            let healed = |e: &&Event| matches!(e, Event::Healed { unit: Unit::Foe(_), .. });
+            fight_with(kind, 1).1.iter().filter(healed).count()
+        };
+        assert!(mended(kind(Habit::Mends)) > 0 && mended(kind(Habit::Flits)) == 0);
+
+        let gauge = |kind: u32| {
+            let mut game = long_fight();
+            game.foes.truncate(1);
+            game.foes[0].kind = kind;
+            for hero in &mut game.heroes {
+                hero.gauge = 0.9;
+            }
+            game.foe_acts(0, &mut Vec::new());
+            game.heroes.iter().map(|h| h.gauge).sum::<f64>()
+        };
+        assert!((gauge(kind(Habit::Slows)) - 3.35).abs() < 1e-9);
+        assert!((gauge(kind(Habit::Winds)) - 3.6).abs() < 1e-9);
+
+        let hardest = FOES.iter().map(|f| f.speed).fold(0.0, f64::max);
+        assert_eq!(FOES[kind(Habit::Flits) as usize].speed, hardest);
+        assert!(FOES.iter().all(|f| f.hp >= FOES[kind(Habit::Flits) as usize].hp));
+    }
+
+    /// A fight with the Nightmare of a stratum, whose next action is its art.
+    fn before_the_art(stratum: u32) -> Game {
+        let mut game = long_fight();
+        game.depth = (stratum + 1) * DEPTHS_PER_STRATUM;
+        game.best_depth = game.depth;
+        let foe = game.foes[0].clone();
+        game.foes = vec![Foe { kind: FOE_KINDS, boss: true, hp: 5e8, atk: 10.0, actions: 2, ..foe }];
+        for hero in &mut game.heroes {
+            hero.gauge = 0.5;
+        }
+        game.surge = 1.0;
+        game
+    }
+
+    #[test]
+    fn each_nightmare_has_its_own_art() {
+        let struck = |events: &[Event]| {
+            events.iter().filter(|e| matches!(e, Event::Hurt { unit: Unit::Hero(_), .. })).count()
+        };
+        for stratum in 0..STRATA {
+            let mut game = before_the_art(stratum);
+            assert_eq!(game.stratum(), stratum);
+            assert!(game.foes[0].gathers());
+            let before = game.clone();
+            let mut events = Vec::new();
+            game.foe_acts(0, &mut events);
+            assert!(events.contains(&Event::Act { unit: Unit::Foe(0), art: true }));
+            assert!(!game.foes[0].gathers(), "it has to gather again");
+            assert_eq!(struck(&events), if stratum == 2 { 1 } else { HEROES }, "stratum {stratum}");
+            assert_eq!(game.heroes.iter().all(|h| h.gauge == 0.0), stratum == 1, "stratum {stratum}");
+            assert_eq!(game.foes[0].hp > before.foes[0].hp, stratum == 3, "stratum {stratum}");
+            assert_eq!(game.surge < 1.0, stratum == 4, "stratum {stratum}");
+            if stratum == 2 {
+                // Valor has the most health.
+                assert!(game.heroes[VALOR].hp < before.heroes[VALOR].hp - 2.0 * 10.0);
+            }
+        }
+    }
+
+    #[test]
+    fn the_surge_breaks_what_a_nightmare_gathers() {
+        let mut game = before_the_art(1);
+        assert!(game.unleash_surge(&mut Vec::new()));
+        assert!(!game.foes[0].gathers());
+        let mut events = Vec::new();
+        game.foe_acts(0, &mut events);
+        assert!(events.contains(&Event::Act { unit: Unit::Foe(0), art: false }));
+        // At any other time it changes nothing about the Nightmare's turn.
+        let mut game = before_the_art(1);
+        game.foes[0].actions = 1;
+        assert!(game.unleash_surge(&mut Vec::new()));
+        assert_eq!(game.foes[0].actions, 1);
     }
 
     #[test]

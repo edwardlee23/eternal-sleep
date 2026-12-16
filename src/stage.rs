@@ -4,7 +4,7 @@ use crate::{
     app::{Dream, Happened},
     hud::{Layout, Pages, Shape},
     settings::Settings,
-    sim::{Event, HEROES, KEEPSAKE_KINDS, Phase, STRATA, Unit},
+    sim::{Event, Foe, HEROES, KEEPSAKE_KINDS, Phase, STRATA, Unit},
     sprites,
 };
 use bevy::{
@@ -123,6 +123,8 @@ pub struct Actor {
     hurt: f32,
     /// 1 standing, 0 gone.
     presence: f32,
+    /// How brightly it gathers itself.
+    glow: f32,
 }
 
 impl Actor {
@@ -224,7 +226,7 @@ fn figure(
 ) -> Entity {
     commands
         .spawn((
-            Actor { unit, home, height, lunge: 0.0, hurt: 0.0, presence: 0.0 },
+            Actor { unit, home, height, lunge: 0.0, hurt: 0.0, presence: 0.0, glow: 0.0 },
             Mesh3d(art.card.clone()),
             MeshMaterial3d(materials.add(StandardMaterial {
                 base_color_texture: Some(image.clone()),
@@ -428,12 +430,13 @@ fn sync_foes(
     mut commands: Commands,
     dream: Res<Dream>,
     art: Res<Art>,
+    layout: Res<Layout>,
     mut materials: ResMut<Assets<StandardMaterial>>,
     actors: Query<(Entity, &Actor)>,
-    mut shown: Local<Option<(u64, u64, u32)>>,
+    mut shown: Local<Option<(u64, u64, u32, Shape)>>,
 ) {
     let game = &dream.0;
-    let fight = (game.victories, game.falls, game.awakenings);
+    let fight = (game.victories, game.falls, game.awakenings, layout.shape);
     if game.phase != Phase::Fighting || *shown == Some(fight) {
         return;
     }
@@ -450,7 +453,12 @@ fn sync_foes(
         _ => &[(-1.5, 1.2), (-2.4, -0.4), (-3.4, 1.0), (-4.3, -0.4)],
     };
     for (index, (foe, (x, z))) in game.foes.iter().zip(places).enumerate() {
-        let height = if foe.boss { 3.3 } else { 1.45 };
+        let height = match (foe.boss, layout.shape) {
+            (false, _) => 1.45,
+            // There is less room above the cards of a phone on its side.
+            (true, Shape::Short) => 1.75,
+            (true, _) => 3.3,
+        };
         let image = art.foes[game.stratum() as usize][foe.kind as usize].clone();
         let home = Vec3::new(*x, 0.0, *z);
         let entity = figure(&mut commands, &art, &mut materials, image, Unit::Foe(index), home, height);
@@ -469,6 +477,31 @@ fn sync_foes(
                 NotShadowCaster,
             ));
         });
+    }
+}
+
+fn throw_sparks(
+    commands: &mut Commands,
+    shape: &Handle<Mesh>,
+    material: &Handle<StandardMaterial>,
+    from: Vec3,
+    sparks: u32,
+    count: &mut u32,
+) {
+    for _ in 0..sparks {
+        *count = count.wrapping_add(1) % 10_000;
+        let angle = scatter(*count) * std::f32::consts::TAU;
+        let speed = 1.2 + scatter(*count + 7) * 2.4;
+        commands.spawn((
+            Spark {
+                velocity: Vec3::new(ops::cos(angle) * speed, 1.0 + ops::sin(angle) * speed, 0.6),
+                left: 0.45,
+            },
+            Mesh3d(shape.clone()),
+            MeshMaterial3d(material.clone()),
+            Transform::from_translation(from).with_scale(Vec3::splat(0.07)),
+            NotShadowCaster,
+        ));
     }
 }
 
@@ -494,21 +527,24 @@ fn react(
                 if settings.calm {
                     continue;
                 }
-                for _ in 0..if crit { 10 } else { 5 } {
-                    *count = count.wrapping_add(1) % 10_000;
-                    let angle = scatter(*count) * std::f32::consts::TAU;
-                    let speed = 1.2 + scatter(*count + 7) * 2.4;
-                    commands.spawn((
-                        Spark {
-                            velocity: Vec3::new(ops::cos(angle) * speed, 1.0 + ops::sin(angle) * speed, 0.6),
-                            left: 0.45,
-                        },
-                        Mesh3d(art.cube.clone()),
-                        MeshMaterial3d(art.glow.clone()),
-                        Transform::from_translation(actor.home + Vec3::new(0.0, actor.height * 0.5, 0.2))
-                            .with_scale(Vec3::splat(0.07)),
-                        NotShadowCaster,
-                    ));
+                let from = actor.home + Vec3::new(0.0, actor.height * 0.5, 0.2);
+                let sparks = if crit { 10 } else { 5 };
+                throw_sparks(&mut commands, &art.cube, &art.glow, from, sparks, &mut count);
+            }
+            // A shell hardly moves, and grey splinters come off it.
+            Event::Glanced { unit } => {
+                if let Some(mut actor) = actors.iter_mut().find(|a| a.unit == unit) {
+                    actor.hurt = 0.0;
+                    if !settings.calm {
+                        let from = actor.home + Vec3::new(0.0, actor.height * 0.5, 0.3);
+                        throw_sparks(&mut commands, &art.card, &art.bar_back, from, 4, &mut count);
+                    }
+                }
+            }
+            Event::Healed { unit: unit @ Unit::Foe(_), .. } if !settings.calm => {
+                if let Some(actor) = actors.iter().find(|a| a.unit == unit) {
+                    let from = actor.home + Vec3::new(0.0, actor.height * 0.6, 0.3);
+                    throw_sparks(&mut commands, &art.cube, &art.bar_fill, from, 8, &mut count);
                 }
             }
             Event::Surge => mood.flash = 1.0,
@@ -526,6 +562,7 @@ fn animate_actors(
 ) {
     let dt = time.delta_secs();
     let sway = if settings.calm { 0.0 } else { 1.0 };
+    let fighting = dream.0.phase == Phase::Fighting;
     for (mut actor, mut transform, material) in &mut actors {
         let (alive, facing, offset) = match actor.unit {
             Unit::Hero(h) => (dream.0.heroes[h].hp > 0.0, -1.0, h as f32),
@@ -557,11 +594,22 @@ fn animate_actors(
                 0.0,
             );
 
-        // Touch the material only around a hit; every change uploads it again.
-        if (was_hurt || actor.hurt > 0.0)
+        // A Nightmare glows while it gathers itself for its art.
+        let glow =
+            match actor.unit {
+                Unit::Foe(f) if fighting && dream.0.foes.get(f).is_some_and(Foe::gathers) => {
+                    if settings.calm { 1.6 } else { 1.6 + ops::sin(time.elapsed_secs() * 6.0) * 0.9 }
+                }
+                _ => 0.0,
+            };
+        let glowed = actor.glow > 0.0;
+        actor.glow = glow;
+        // Touch the material only around a hit or a glow; every change uploads it again.
+        if (was_hurt || actor.hurt > 0.0 || glow > 0.0 || glowed)
             && let Some(mut material) = materials.get_mut(&material.0)
         {
-            material.emissive = LinearRgba::gray(0.35 + 5.0 * actor.hurt / HURT_SECS);
+            let white = LinearRgba::gray(0.35 + 5.0 * actor.hurt / HURT_SECS);
+            material.emissive = white + LinearRgba::rgb(2.4, 0.7, 0.5) * glow;
         }
     }
 }
