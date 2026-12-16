@@ -94,7 +94,9 @@ A pull request that players will notice adds a line under *Unreleased*.
   `src/settings.rs`: what the player can change.
 - `src/sprites.rs`: pixel art as text. `src/stage.rs`: the 3D scene.
 - `src/sound.rs`: effects and music, made in code when the game starts.
-- `src/hud.rs`: the interface and story pages. `src/app.rs`: clock, window, wiring.
+- `src/hud/`: the interface. `mod.rs` has the cards and what each button does, `pages.rs`
+  the pages and what can be chosen on them, `labels.rs` the texts that follow the game,
+  `layout.rs` the shapes for phones. `src/app.rs`: clock, window, wiring.
 - `assets/`: locales, the font and the icon, compiled into the program. `build.rs`
   gives the icon to the Windows program.
 

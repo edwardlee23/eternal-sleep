@@ -1,0 +1,153 @@
+//! What the interface says about the game, as messages to translate.
+
+use super::{
+    FoeLine,
+    widgets::{LAMP, MUTED},
+};
+use crate::{
+    app::Dream,
+    i18n::Tr,
+    settings::Settings,
+    sim::{AWAKEN_DEPTH, Foe, Game, HEROES, Keepsake, LESSON_RANKS, MEMORIES},
+};
+use bevy::prelude::*;
+
+/// One row of the settings page; its button goes on to the next value.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(super) enum Choice {
+    Bonds,
+    Language,
+    TextSize,
+    Motion,
+    Screen,
+    Music,
+    Effects,
+}
+
+impl Choice {
+    pub(super) const ALL: [Self; 7] =
+        [Self::Bonds, Self::Language, Self::Music, Self::Effects, Self::TextSize, Self::Motion, Self::Screen];
+}
+
+/// A text that follows the game.
+#[derive(Component, Clone, Copy)]
+pub(super) enum Label {
+    Stratum,
+    Depth,
+    /// Who the party is facing, and what that one does.
+    Foe,
+    Reverie,
+    Lucidity,
+    Level(usize),
+    HitPoints(usize),
+    BondRank(usize),
+    BondCost(usize),
+    Surge,
+    Awaken,
+    Memories,
+    Wake,
+    Choice(Choice),
+}
+
+pub(super) fn version() -> Tr {
+    Tr::new("version").text("number", env!("CARGO_PKG_VERSION"))
+}
+
+pub(super) fn keepsake(keepsake: &Keepsake) -> Tr {
+    Tr::new(format!("keepsake-{}", keepsake.kind))
+        .message("rarity", format!("rarity-{}", keepsake.rarity))
+        .count("percent", keepsake.percent().round() as u64)
+}
+
+/// Names a foe and tells what it does, or that it is about to.
+pub(super) fn facing(game: &Game, foe: &Foe) -> Tr {
+    if !foe.boss {
+        return Tr::new(format!("foe-{}", foe.kind));
+    }
+    let stratum = game.stratum();
+    if foe.gathers() {
+        Tr::new("nightmare-gathers").message("name", format!("nightmare-{stratum}"))
+    } else {
+        Tr::new(format!("nightmare-{stratum}-art")).message("name", format!("nightmare-{stratum}"))
+    }
+}
+
+/// The line about the foe keeps its place between two fights, but says nothing, and
+/// lights up when a Nightmare gathers itself.
+pub(super) fn show_foe(dream: Res<Dream>, line: Single<(&mut Visibility, &mut TextColor), With<FoeLine>>) {
+    let (mut visibility, mut colour) = line.into_inner();
+    let foe = dream.0.foremost_foe();
+    visibility.set_if_neq(if foe.is_some() { Visibility::Inherited } else { Visibility::Hidden });
+    colour.set_if_neq(TextColor(if foe.is_some_and(Foe::gathers) { LAMP } else { MUTED }));
+}
+
+/// What the next rank of a lesson does and costs, or what all of them do.
+pub(super) fn lesson(game: &Game, lesson: usize) -> Tr {
+    let ranks = game.lessons[lesson];
+    let price = game.lesson_price(lesson);
+    let told = Tr::new(format!("lesson-{lesson}"))
+        .count("rank", ranks)
+        .count("ranks", LESSON_RANKS)
+        .count("effect", Game::lesson_effect(lesson, (ranks + 1).min(LESSON_RANKS)))
+        .count("price", price.unwrap_or(0));
+    if lesson < HEROES { told.message("hero", format!("hero-{lesson}")) } else { told }
+}
+
+pub(super) fn choice(game: &Game, settings: &Settings, choice: Choice) -> Tr {
+    match choice {
+        Choice::Bonds => Tr::new("setting-bonds")
+            .message("value", if game.tends_bonds { "bonds-themselves" } else { "bonds-by-hand" }),
+        Choice::Music => Tr::new("setting-music").count("percent", settings.music()),
+        Choice::Effects => Tr::new("setting-effects").count("percent", settings.effects()),
+        Choice::Language => Tr::new("setting-language").message("value", "language-name"),
+        Choice::TextSize => Tr::new("setting-text-size").count("percent", settings.text_percent()),
+        Choice::Motion => Tr::new("setting-motion")
+            .message("value", if settings.calm { "motion-calm" } else { "motion-full" }),
+        Choice::Screen => Tr::new("setting-screen")
+            .message("value", if settings.fullscreen { "screen-full" } else { "screen-window" }),
+    }
+}
+
+pub(super) fn label(game: &Game, settings: &Settings, label: Label) -> Tr {
+    match label {
+        Label::Choice(of) => choice(game, settings, of),
+        Label::Stratum => Tr::new(format!("stratum-{}", game.stratum())),
+        Label::Depth if Game::is_boss_depth(game.depth) => Tr::new("depth-boss").count("depth", game.depth),
+        Label::Depth => Tr::new("depth").count("depth", game.depth),
+        Label::Foe => game.foremost_foe().map_or(Tr::new("foe-none"), |foe| facing(game, foe)),
+        Label::Reverie => Tr::new("reverie").amount("amount", game.reverie),
+        Label::Lucidity => Tr::new("lucidity").amount("amount", game.lucidity as f64),
+        Label::Level(h) => Tr::new("level").count("level", game.heroes[h].level),
+        Label::HitPoints(h) => {
+            Tr::new("hit-points").amount("hp", game.heroes[h].hp.ceil()).amount("max", game.max_hp(h).ceil())
+        }
+        Label::BondRank(h) => Tr::new("bond-rank").count("rank", game.heroes[h].bond),
+        Label::BondCost(h) => Tr::new("bond").amount("cost", game.bond_cost(h)),
+        Label::Surge if game.surge >= 1.0 => Tr::new("surge"),
+        Label::Surge => Tr::new("surge-charging").count("percent", (game.surge * 100.0) as u64),
+        Label::Awaken if game.awaken_gain() == 0 => Tr::new("awaken-locked").count("depth", AWAKEN_DEPTH),
+        Label::Awaken => Tr::new("awaken").amount("amount", game.awaken_gain() as f64),
+        Label::Wake if game.ended => Tr::new("wake-again"),
+        Label::Wake => Tr::new("wake"),
+        Label::Memories => Tr::new("memories").count("found", game.memories).count("total", MEMORIES),
+    }
+}
+
+pub(super) fn write_labels(
+    mut commands: Commands,
+    dream: Res<Dream>,
+    settings: Res<Settings>,
+    mut labels: Query<(Entity, &Label, Option<&mut Tr>)>,
+) {
+    for (entity, kind, tr) in &mut labels {
+        let new = label(&dream.0, &settings, *kind);
+        match tr {
+            Some(mut tr) => {
+                tr.set_if_neq(new);
+            }
+            None => {
+                commands.entity(entity).insert(new);
+            }
+        }
+    }
+}

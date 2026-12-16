@@ -1,0 +1,469 @@
+//! The interface without a renderer: every text, and every button by keyboard.
+
+use super::{
+    labels::{facing, keepsake, label, lesson, version},
+    numbers::{NUMBER_CLEARS, NUMBER_SECS, free_place},
+    *,
+};
+use crate::{
+    i18n::Language,
+    sim::{
+        AWAKEN_DEPTH, FOE_KINDS, Foe, Game, HEROES, Journal, KEEPSAKE_KINDS, LESSON_RANKS, LESSONS, MEMORIES,
+        RARITIES, STRATA, Unit,
+    },
+};
+use bevy::input::{
+    ButtonState,
+    keyboard::{Key, KeyboardInput, NativeKey},
+};
+use bevy::input_focus::InputFocus;
+
+#[test]
+fn labels_and_pages_fill_every_variable() {
+    let mut game = Game::new(4);
+    game.fast_forward(7200.0);
+    let journal =
+        Journal { secs: 7384.0, falls: 2, bonds: 3, memories: 1, keepsakes: 2, ..Journal::default() };
+    let kinds = [
+        Label::Stratum,
+        Label::Depth,
+        Label::Foe,
+        Label::Reverie,
+        Label::Lucidity,
+        Label::Level(0),
+        Label::HitPoints(0),
+        Label::BondRank(0),
+        Label::BondCost(0),
+        Label::Surge,
+        Label::Awaken,
+        Label::Memories,
+        Label::Wake,
+    ];
+    let kinds: Vec<Label> = kinds.into_iter().chain(Choice::ALL.map(Label::Choice)).collect();
+    let mut settings = Settings::default();
+    settings.calm = true;
+    let mut fresh = Game::new(4);
+    fresh.tends_bonds = false;
+    let mut boss = Game::new(4);
+    boss.depth = 10;
+    let mut texts: Vec<Tr> = [&game, &fresh, &boss]
+        .iter()
+        .flat_map(|&g| kinds.iter().map(|&k| label(g, &settings, k)).collect::<Vec<_>>())
+        .collect();
+    texts.push(version());
+    let mut ended = game.clone();
+    (ended.ended, ended.found) = (true, 3);
+    texts.push(label(&ended, &settings, Label::Wake));
+    let pages =
+        [Page::journal(&journal), Page::awaken(&game), Page::settings(), Page::keepsakes(1), Page::wake()];
+    let refusals = [Refused::NotASave, Refused::Damaged, Refused::Newer].map(Page::refused);
+    let moves = refusals.into_iter().chain([Page::replace(&game, &fresh)]);
+    texts.extend(["save-copy", "save-paste", "copy-title", "copy-done", "copy-failed"].map(Tr::new));
+    for page in pages.into_iter().chain(moves).chain(Page::ending(&ended)) {
+        texts.push(page.title);
+        texts.extend(page.lines);
+        texts.extend(page.confirm.map(|(label, _)| label));
+    }
+    texts.extend([Page::lessons().title, Page::lessons().lines.remove(0)]);
+    texts.push(Tr::new("lessons-left").amount("left", 3.0).amount("all", 8.0));
+    let mut wise = game.clone();
+    wise.lessons = [LESSON_RANKS; LESSONS];
+    texts.extend((0..LESSONS).flat_map(|l| [lesson(&game, l), lesson(&wise, l)]));
+    let mut facing_it = boss.clone();
+    while facing_it.foremost_foe().is_none_or(|f| !f.boss) {
+        facing_it.advance(0.1, &mut Vec::new());
+    }
+    for stratum in 0..STRATA {
+        facing_it.depth = 10 * (stratum + 1);
+        for actions in [0, 2] {
+            facing_it.foes[0].actions = actions;
+            texts.push(facing(&facing_it, &facing_it.foes[0]));
+        }
+    }
+    for kind in 0..FOE_KINDS {
+        texts.push(facing(&game, &Foe { kind, boss: false, ..facing_it.foes[0].clone() }));
+    }
+    for kind in 0..KEEPSAKE_KINDS {
+        texts.extend((0..RARITIES).map(|rarity| keepsake(&Keepsake { kind, rarity, depth: 30 })));
+    }
+    for language in Language::ALL {
+        let locale = Locale::new(language);
+        for tr in &texts {
+            let text = locale.text(tr);
+            // Fluent leaves {$name} in place of a variable it was not given.
+            assert!(!text.contains('{') && text != tr.id, "{}: {text}", language.tag());
+        }
+    }
+}
+
+#[test]
+fn small_windows_stay_readable() {
+    let shapes = [
+        (1280.0, 720.0, Shape::Wide),
+        (1920.0, 1080.0, Shape::Wide),
+        (800.0, 450.0, Shape::Short),
+        (844.0, 390.0, Shape::Short),
+        (667.0, 375.0, Shape::Short),
+        (390.0, 844.0, Shape::Upright),
+        (360.0, 640.0, Shape::Upright),
+        (768.0, 1024.0, Shape::Upright),
+    ];
+    for (width, height, shape) in shapes {
+        let layout = Layout::of(width, height);
+        assert_eq!(layout.shape, shape, "{width} x {height}");
+        // The smallest text in the interface is 15 high.
+        assert!(15.0 * layout.scale > 9.99, "{width} x {height}: {layout:?}");
+        assert!(shape == Shape::Wide || layout.button_height() * layout.scale > 31.99);
+    }
+    assert_eq!(Layout::of(1280.0, 720.0).scale, 1.0);
+}
+
+#[test]
+fn a_button_lifted_after_scrolling_is_not_pressed() {
+    let mut app = keyboard(late_game());
+    app.world_mut().resource_mut::<Dragged>().0 = true;
+    let entity = app.world_mut().spawn(Action::Settings).id();
+    app.world_mut().trigger(Activate { entity });
+    app.update();
+    assert_eq!(pages(&app), 0);
+    app.world_mut().resource_mut::<Dragged>().0 = false;
+    app.world_mut().trigger(Activate { entity });
+    app.update();
+    assert_eq!(pages(&app), 1);
+}
+
+#[test]
+fn numbers_above_one_figure_keep_apart() {
+    const FRAME: f32 = 1.0 / 60.0;
+    let mut game = Game::new(1);
+    game.fast_forward(3600.0);
+    let mut floating: Vec<(Unit, usize, f32)> = Vec::new();
+    let (mut all, mut covered) = (0, 0);
+    for _ in 0..3600 * 60 {
+        for number in &mut floating {
+            number.2 += FRAME;
+        }
+        floating.retain(|n| n.2 < NUMBER_SECS);
+        let mut events = Vec::new();
+        game.advance(f64::from(FRAME), &mut events);
+        for event in events {
+            let (Event::Hurt { unit, .. } | Event::Healed { unit, .. }) = event else { continue };
+            let place = free_place(floating.iter().filter(|f| f.0 == unit).map(|f| (f.1, f.2)));
+            all += 1;
+            covered += u32::from(floating.iter().any(|n| n.0 == unit && n.1 == place && n.2 < NUMBER_CLEARS));
+            floating.push((unit, place, 0.0));
+        }
+    }
+    assert!(all > 5000);
+    assert!(covered * 200 < all, "{covered} of {all} numbers cover another");
+}
+
+#[test]
+fn a_number_takes_the_first_place_that_is_clear() {
+    let place = |floating: &[(usize, f32)]| free_place(floating.iter().copied());
+    assert_eq!(place(&[]), 0);
+    assert_eq!(place(&[(0, 0.1)]), 1);
+    assert_eq!(place(&[(0, 0.1), (1, 0.0)]), 2);
+    assert_eq!(place(&[(0, 0.5), (1, 0.0)]), 0);
+    assert_eq!(place(&[(0, 0.1), (1, 0.3), (2, 0.0)]), 1);
+}
+
+#[test]
+fn buttons_do_what_they_say() {
+    let mut app = App::new();
+    let mut game = Game::new(4);
+    game.reverie = 1000.0;
+    app.insert_resource(Dream(game))
+        .insert_resource(Locale::new(Language::English))
+        .init_resource::<Settings>()
+        .init_resource::<Pages>()
+        .init_resource::<Dragged>()
+        .init_resource::<Clipboard>()
+        .init_resource::<Pasted>()
+        .add_message::<TakeOver>()
+        .add_message::<Happened>()
+        .add_observer(activate);
+    app.world_mut().resource_mut::<Pages>().push(Page::memory(0));
+    let change = [Choice::Language, Choice::TextSize, Choice::Motion, Choice::Screen].map(Action::Change);
+    for action in change.into_iter().chain([Action::Bond(2), Action::TurnPage, Action::AskAwaken]) {
+        let entity = app.world_mut().spawn(action).id();
+        app.world_mut().trigger(Activate { entity });
+        app.update();
+    }
+    let world = app.world();
+    assert_eq!(world.resource::<Dream>().0.heroes[2].bond, 1);
+    assert_eq!(world.resource::<Locale>().language(), Language::TraditionalChinese);
+    let settings = world.resource::<Settings>();
+    assert_eq!((settings.text_percent(), settings.calm, settings.fullscreen), (115, true, true));
+    // The page was turned, and awakening is not on offer at depth 1.
+    assert!(world.resource::<Pages>().0.is_empty());
+}
+
+/// The HUD without a renderer, with a window to send keys to.
+fn keyboard(game: Game) -> App {
+    let mut app = App::new();
+    app.add_plugins((
+        MinimalPlugins,
+        bevy::input::InputPlugin,
+        bevy::input_focus::InputFocusPlugin,
+        bevy::input_focus::InputDispatchPlugin,
+        bevy::ui_widgets::ButtonPlugin,
+    ))
+    .insert_resource(Dream(game))
+    .insert_resource(Locale::new(Language::English))
+    .insert_resource(Portraits(std::array::from_fn(|_| Handle::default())))
+    .init_resource::<Settings>()
+    .init_resource::<Pages>()
+    .init_resource::<Layout>()
+    .init_resource::<Dragged>()
+    .init_resource::<Clipboard>()
+    .init_resource::<Pasted>()
+    .add_message::<TakeOver>()
+    .add_message::<Happened>()
+    .add_observer(activate)
+    .add_systems(Startup, build)
+    .add_systems(
+        Update,
+        (press_keys, walk_buttons, read_paste, enable_buttons, follow_bag, show_page, arrange).chain(),
+    );
+    app.world_mut().spawn((Window::default(), bevy::window::PrimaryWindow));
+    app.update();
+    app
+}
+
+fn send(app: &mut App, key_code: KeyCode, state: ButtonState) {
+    let window =
+        app.world_mut().query_filtered::<Entity, With<Window>>().single(app.world()).expect("one window");
+    app.world_mut().write_message(KeyboardInput {
+        key_code,
+        logical_key: Key::Unidentified(NativeKey::Unidentified),
+        state,
+        text: None,
+        repeat: false,
+        window,
+    });
+    app.update();
+}
+
+fn press(app: &mut App, key_code: KeyCode) {
+    send(app, key_code, ButtonState::Pressed);
+    send(app, key_code, ButtonState::Released);
+}
+
+fn focused(app: &App) -> Option<Action> {
+    app.world().get::<Action>(app.world().resource::<InputFocus>().get()?).copied()
+}
+
+fn pages(app: &App) -> usize {
+    app.world().resource::<Pages>().0.len()
+}
+
+/// A game far enough to awaken, with a full Surge and a fight to use it in.
+fn late_game() -> Game {
+    let mut game = Game::new(4);
+    while game.cleared < AWAKEN_DEPTH || !game.surge_ready() {
+        game.fast_forward(1.0);
+        for hero in 0..HEROES {
+            game.deepen_bond(hero);
+        }
+    }
+    game
+}
+
+#[test]
+fn an_awakening_needs_no_mouse() {
+    let mut app = keyboard(late_game());
+    for _ in 0..20 {
+        press(&mut app, KeyCode::Tab);
+        if focused(&app) == Some(Action::AskAwaken) {
+            break;
+        }
+    }
+    assert_eq!(focused(&app), Some(Action::AskAwaken));
+    press(&mut app, KeyCode::Enter);
+    assert_eq!(pages(&app), 1);
+    // The focus goes round inside the page and starts on the harmless button.
+    for expected in [Action::TurnPage, Action::Awaken, Action::TurnPage, Action::Awaken] {
+        assert_eq!(focused(&app), Some(expected));
+        press(&mut app, KeyCode::Tab);
+    }
+    send(&mut app, KeyCode::ShiftLeft, ButtonState::Pressed);
+    press(&mut app, KeyCode::Tab);
+    send(&mut app, KeyCode::ShiftLeft, ButtonState::Released);
+    assert_eq!(focused(&app), Some(Action::Awaken));
+    press(&mut app, KeyCode::Enter);
+    assert_eq!(app.world().resource::<Dream>().0.awakenings, 1);
+    assert_eq!(pages(&app), 0);
+    assert_eq!(focused(&app), Some(Action::AskAwaken), "the focus goes back where it was");
+}
+
+#[test]
+fn one_press_of_space_does_one_thing() {
+    let mut app = keyboard(late_game());
+    let surge = |app: &App| app.world().resource::<Dream>().0.surge;
+    app.world_mut().resource_mut::<Pages>().push(Page::memory(0));
+    app.update();
+    press(&mut app, KeyCode::Space);
+    assert_eq!((pages(&app), surge(&app)), (0, 1.0), "it turned the page only");
+    while focused(&app) != Some(Action::Settings) {
+        press(&mut app, KeyCode::Tab);
+    }
+    press(&mut app, KeyCode::Space);
+    assert_eq!((pages(&app), surge(&app)), (1, 1.0), "it opened the settings only");
+    press(&mut app, KeyCode::Escape);
+    assert_eq!(focused(&app), Some(Action::Settings));
+    press(&mut app, KeyCode::Escape);
+    assert_eq!(focused(&app), None);
+    press(&mut app, KeyCode::Space);
+    assert_eq!((pages(&app), surge(&app)), (0, 0.0), "it released the Surge");
+}
+
+#[test]
+fn the_ending_asks_first_and_can_be_read_again() {
+    let reach = |app: &mut App| {
+        for _ in 0..20 {
+            press(app, KeyCode::Tab);
+            if focused(app) == Some(Action::AskWake) {
+                return true;
+            }
+        }
+        false
+    };
+    let mut game = late_game();
+    game.memories = MEMORIES - 1;
+    assert!(!reach(&mut keyboard(game.clone())), "one memory is missing");
+
+    game.memories = MEMORIES;
+    let mut app = keyboard(game.clone());
+    assert!(reach(&mut app));
+    press(&mut app, KeyCode::Enter);
+    assert_eq!(focused(&app), Some(Action::TurnPage), "it starts on the harmless button");
+    press(&mut app, KeyCode::Escape);
+    assert_eq!(app.world().resource::<Dream>().0, game, "nothing happened");
+
+    press(&mut app, KeyCode::Enter);
+    press(&mut app, KeyCode::Tab);
+    assert_eq!(focused(&app), Some(Action::Wake));
+    press(&mut app, KeyCode::Enter);
+    let total = ENDING_PAGES as usize + 2;
+    assert_eq!(pages(&app), total);
+    assert!(app.world().resource::<Pages>().awake());
+    for _ in 0..total {
+        press(&mut app, KeyCode::Enter);
+    }
+    assert_eq!(pages(&app), 0);
+    assert!(!app.world().resource::<Pages>().awake());
+    game.ended = true;
+    assert_eq!(app.world().resource::<Dream>().0, game, "the dream goes on where it was");
+
+    assert_eq!(focused(&app), Some(Action::AskWake));
+    press(&mut app, KeyCode::Enter);
+    assert_eq!(pages(&app), total, "the second time it does not ask");
+}
+
+#[test]
+fn keepsakes_are_worn_and_let_go_on_their_page() {
+    let (first, second) =
+        (Keepsake { kind: 0, rarity: 2, depth: 9 }, Keepsake { kind: 1, rarity: 0, depth: 9 });
+    let mut game = Game::new(4);
+    game.bag = vec![first, second];
+    let mut app = keyboard(game);
+    while focused(&app) != Some(Action::Keepsakes(1)) {
+        press(&mut app, KeyCode::Tab);
+    }
+    press(&mut app, KeyCode::Enter);
+    assert_eq!(focused(&app), Some(Action::Wear(1, first)));
+    press(&mut app, KeyCode::Enter);
+    let game = |app: &App| app.world().resource::<Dream>().0.clone();
+    assert_eq!((game(&app).worn[1], game(&app).bag), (Some(first), vec![second]));
+    assert_eq!(focused(&app), Some(Action::TakeOff(1)), "the page shows what is worn now");
+    press(&mut app, KeyCode::Tab);
+    press(&mut app, KeyCode::Tab);
+    assert_eq!(focused(&app), Some(Action::LetGo(second)));
+
+    // A find while the page is open does not move the focus.
+    app.world_mut().resource_mut::<Dream>().0.bag.insert(0, first);
+    app.update();
+    assert_eq!(focused(&app), Some(Action::LetGo(second)));
+    press(&mut app, KeyCode::Enter);
+    assert_eq!((game(&app).reverie, game(&app).bag), (second.worth(), vec![first]));
+}
+
+#[test]
+fn lessons_are_bought_on_their_page() {
+    let game = |app: &App| app.world().resource::<Dream>().0.clone();
+    let mut start = Game::new(4);
+    let mut app = keyboard(start.clone());
+    press(&mut app, KeyCode::Tab);
+    assert_eq!(focused(&app), Some(Action::Settings), "without Lucidity there is nothing to open");
+
+    start.lucidity = 12;
+    let mut app = keyboard(start);
+    press(&mut app, KeyCode::Tab);
+    assert_eq!(focused(&app), Some(Action::Lessons));
+    press(&mut app, KeyCode::Enter);
+    assert_eq!(focused(&app), Some(Action::Learn(0)));
+    press(&mut app, KeyCode::Enter);
+    assert_eq!((game(&app).lessons, game(&app).lucidity_left()), ([1, 0, 0, 0, 0], 9));
+    assert_eq!(focused(&app), Some(Action::Learn(0)), "it stays there for the next rank");
+    press(&mut app, KeyCode::Enter);
+    assert_eq!(focused(&app), Some(Action::Learn(1)), "the third rank costs too much");
+    press(&mut app, KeyCode::Enter);
+    assert_eq!((game(&app).lessons, game(&app).lucidity_left()), ([2, 1, 0, 0, 0], 0));
+    assert_eq!(focused(&app), Some(Action::TurnPage), "nothing is left to spend");
+    press(&mut app, KeyCode::Enter);
+    assert_eq!((pages(&app), focused(&app)), (0, Some(Action::Lessons)));
+}
+
+#[test]
+fn a_pasted_save_waits_for_a_yes() {
+    let theirs = Save::new(late_game(), Language::English, Settings::default(), 5.0);
+    let text = save::to_text(&theirs).unwrap();
+    // The system's clipboard is left alone: the answer is put where it would arrive.
+    let paste = |app: &mut App, text: &str| {
+        press(app, KeyCode::KeyO);
+        *app.world_mut().resource_mut::<Pasted>() = Pasted::Asked(ClipboardRead::Ready(Ok(text.to_owned())));
+        app.update();
+        assert_eq!(pages(app), 1, "in place of the settings");
+    };
+    let taken = |app: &mut App| {
+        let mut messages = app.world_mut().resource_mut::<Messages<TakeOver>>();
+        messages.drain().map(|TakeOver(save)| *save).collect::<Vec<_>>()
+    };
+    let mut app = keyboard(Game::new(1));
+    press(&mut app, KeyCode::Tab);
+
+    paste(&mut app, &text[..500]);
+    assert!(!matches!(*app.world().resource::<Pasted>(), Pasted::Ready(_)));
+    press(&mut app, KeyCode::Enter);
+    assert_eq!(pages(&app), 0);
+
+    paste(&mut app, &text);
+    assert_eq!(focused(&app), Some(Action::TurnPage), "it starts on the harmless button");
+    press(&mut app, KeyCode::Escape);
+    assert!(taken(&mut app).is_empty());
+
+    paste(&mut app, &text);
+    press(&mut app, KeyCode::Tab);
+    assert_eq!(focused(&app), Some(Action::Replace));
+    press(&mut app, KeyCode::Enter);
+    assert_eq!(taken(&mut app), [theirs]);
+    assert_eq!(pages(&app), 0);
+}
+
+#[test]
+fn keys_open_memories_and_deepen_bonds() {
+    let mut game = late_game();
+    game.reverie = game.bond_cost(2);
+    let (memories, bond) = (game.memories as usize, game.heroes[2].bond);
+    assert!(memories > 1);
+    let mut app = keyboard(game);
+    press(&mut app, KeyCode::KeyM);
+    assert_eq!(pages(&app), memories);
+    press(&mut app, KeyCode::Digit3);
+    assert_eq!(app.world().resource::<Dream>().0.heroes[2].bond, bond, "a page is open");
+    press(&mut app, KeyCode::Escape);
+    assert_eq!(pages(&app), 0, "they close together");
+    press(&mut app, KeyCode::Digit3);
+    assert_eq!(app.world().resource::<Dream>().0.heroes[2].bond, bond + 1);
+}

@@ -215,9 +215,20 @@ mod tests {
     #[test]
     fn every_message_the_code_asks_for_exists() {
         let known = messages(Language::English);
-        let sources = [include_str!("hud.rs"), include_str!("app.rs")];
+        // Every file but this one, so that a new one cannot be forgotten.
+        let mut folders = vec![std::path::PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/src"))];
+        let mut sources = Vec::new();
+        while let Some(folder) = folders.pop() {
+            for path in std::fs::read_dir(folder).unwrap().map(|entry| entry.unwrap().path()) {
+                if path.is_dir() {
+                    folders.push(path);
+                } else if !path.ends_with("i18n.rs") {
+                    sources.push(std::fs::read_to_string(path).unwrap());
+                }
+            }
+        }
         let mut seen = 0;
-        for source in sources {
+        for source in &sources {
             for call in ["Tr::new(\"", "Page::new(\"", "Self::new(\"", ".message(\""] {
                 for part in source.split(call).skip(1) {
                     // A message's first text is the argument it is for, the next one its id.
@@ -231,7 +242,7 @@ mod tests {
                 }
             }
         }
-        assert!(seen > 15, "the scan found only {seen} ids");
+        assert!(seen > 60, "the scan found only {seen} ids");
         for i in 0..sim::HEROES {
             assert!(known.contains_key(&format!("hero-{i}")));
         }
