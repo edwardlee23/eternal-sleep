@@ -62,6 +62,8 @@ jobs:
   build:
     needs: version
     strategy:
+      # What fails on one system says nothing about the others.
+      fail-fast: false
       matrix:
         include:
           - { system: windows-x64, runner: windows-latest }

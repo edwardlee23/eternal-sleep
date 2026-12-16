@@ -11,11 +11,12 @@ use crate::{
 use bevy::{
     app::OnAppExitSystems,
     asset::AssetId,
+    camera::RenderTarget,
     ecs::system::NonSendMarker,
     prelude::*,
     render::{
         Render, RenderApp,
-        render_resource::PipelineCache,
+        render_resource::{PipelineCache, TextureFormat},
         view::screenshot::{Screenshot, ScreenshotCaptured, save_to_disk},
     },
     time::Real,
@@ -70,6 +71,7 @@ struct Shot {
     path: PathBuf,
     after: Timer,
     ready: Drawn,
+    picture: Handle<Image>,
 }
 
 /// Whether the renderer has made everything it needs to draw. Until then it leaves
@@ -135,11 +137,14 @@ pub fn run() -> AppExit {
 
     if let Some(path) = shot {
         let ready = Drawn::default();
+        let picture = Image::new_target_texture(1280, 720, TextureFormat::Rgba8UnormSrgb, None);
+        let picture = app.world_mut().resource_mut::<Assets<Image>>().add(picture);
         if let Some(render) = app.get_sub_app_mut(RenderApp) {
             render.insert_resource(ready.clone()).add_systems(Render, note_drawn);
         }
         app.insert_resource(WinitSettings::continuous())
-            .insert_resource(Shot { path, after: Timer::from_seconds(6.0, TimerMode::Once), ready })
+            .insert_resource(Shot { path, after: Timer::from_seconds(6.0, TimerMode::Once), ready, picture })
+            .add_systems(PostStartup, draw_aside)
             .add_systems(Update, take_shot);
     } else {
         app.insert_resource(frame_limits()).add_plugins(sound::plugin);
@@ -350,6 +355,13 @@ fn fill_screen(settings: Res<Settings>, mut window: Single<&mut Window>) {
     }
 }
 
+/// Draws into a picture instead of the window: some systems give a hidden window
+/// nothing to draw on, and then nothing at all is drawn.
+fn draw_aside(shot: Res<Shot>, camera: Single<Entity, With<Camera>>, mut commands: Commands) {
+    let target = RenderTarget::Image(shot.picture.clone().into());
+    commands.entity(*camera).insert((target, IsDefaultUiCamera));
+}
+
 fn note_drawn(pipelines: Res<PipelineCache>, ready: Res<Drawn>) {
     ready.0.store(pipelines.waiting_pipelines().next().is_none(), Ordering::Relaxed);
 }
@@ -360,11 +372,12 @@ fn take_shot(time: Res<Time>, mut shot: ResMut<Shot>, mut commands: Commands) {
         return;
     }
     if shot.after.tick(time.delta()).just_finished() {
-        commands.spawn(Screenshot::primary_window()).observe(save_to_disk(shot.path.clone())).observe(
-            |_: On<ScreenshotCaptured>, mut exit: MessageWriter<AppExit>| {
+        commands
+            .spawn(Screenshot::image(shot.picture.clone()))
+            .observe(save_to_disk(shot.path.clone()))
+            .observe(|_: On<ScreenshotCaptured>, mut exit: MessageWriter<AppExit>| {
                 exit.write(AppExit::Success);
-            },
-        );
+            });
     }
 }
 
