@@ -101,7 +101,7 @@ const WHIMSY: Figure = Figure {
 };
 
 /// Foes share letters (b body, B light, d dark, e glow) and take their stratum's colours.
-const FOES: [Half; 6] = [
+const FOES: [Half; crate::sim::FOE_KINDS as usize] = [
     [
         "........", "........", "........", ".....ooo", "...oobbb", "..obbBBb", ".obbBbbb", ".obbbbbb",
         "obbboobb", "obbboebb", "obbbbbbb", "obbbbddd", "obbbbbdd", ".obbbbbb", ".obobbob", "..o.oo.o",
@@ -122,9 +122,185 @@ const FOES: [Half; 6] = [
         "......oo", ".....o..", "......oo", "....oobb", "...obBBB", "..obBeee", "..oBeeee", "..oBeeed",
         "..oBeeed", "..oBeeee", "..obBeee", "...obBBB", "....oobb", "....o.oo", "...o....", "........",
     ],
+];
+
+/// The Nightmare of each stratum, finer than the rest since it stands twice as tall, in
+/// the letters and colours of the foes there.
+const NIGHTMARES: [[&str; SIZE * 2]; crate::sim::STRATA as usize] = [
+    // A wave with a face.
     [
-        ".o......", "obo.....", "obbo..oo", ".obboobb", "..obbbbB", "..obbbBB", "..obddBB", ".obbdedB",
-        ".obbbddB", "obbbbbBB", "obBbbbbb", "obBbdBdB", "obbbddBd", ".obbbbbb", ".oboobbo", "..o..oo.",
+        "................",
+        "......o.........",
+        "....ooBoo.......",
+        "...oBBBBBo......",
+        "..oBBBBBBBo.....",
+        ".oBBbbbbbBBo....",
+        "oBBbbbbbbbBBo...",
+        "oBBbbbooobbBo...",
+        "oBBbboo..obBo...",
+        "oBbbbbbo..oo....",
+        "oBbbbbbo.....ooo",
+        "oBbbbbbo...ooBBB",
+        "oBbbbbbooooBBBBb",
+        "obBbbbbobbBbbbbb",
+        "obbbbbbobBbbbbbb",
+        "obbbbbbbbbbdddbb",
+        "obbbbbbbbbdeeebb",
+        "obbbbbbbbbdeeedb",
+        "obbbbbbbbbdeeebb",
+        "obbbbbbbbbbdddbb",
+        "obbbbbbbbbbbbbbb",
+        "obbbbbbbbbbbdddd",
+        "obbbbbbbbbbbbddd",
+        "obbbbbbbbbbbbbbb",
+        "obbBBbbbbbBBbbbb",
+        "obBbbBBbbBbbBBbb",
+        "BBbbbbbBBbbbbbBB",
+        "BBbbbbBBBbbbbBBB",
+        "bbBbbBbbbBbbBbbb",
+        "bbbBBbbbbbBBbbbb",
+        "dddddddddddddddd",
+        "dddddddddddddddd",
+    ],
+    // The keeper of a tower of books.
+    [
+        "...........ooooo",
+        "..........obebbb",
+        "..........obbbbb",
+        ".........ooooooo",
+        "........odeddddd",
+        "........oddddddd",
+        "........oooooooo",
+        ".........ooBBBBB",
+        "........oooBBBBB",
+        ".......obebbbbbb",
+        ".......obbbbbbbb",
+        ".......ooooooooo",
+        "........ooBBBBBB",
+        ".........oBBBBBB",
+        "..........oobddd",
+        "..........obBBBd",
+        "..........oBeeeB",
+        "..........oBeeeB",
+        "..........obBBBd",
+        ".........obbbddd",
+        ".........obbbbbd",
+        "........obbbbbbb",
+        "........obbbbbbb",
+        ".......obBBBBBBd",
+        "......obbBBBBBBd",
+        "......obbBbbbbBd",
+        ".....obbbBBBBBBd",
+        ".....obbbbbbBBBd",
+        "....obbbbooooooo",
+        "....odbbdbbdbbdb",
+        "...obdbbdbbdbbdb",
+        "...obdbbdbbdbbdb",
+    ],
+    // A clock on a chain.
+    [
+        "..............oB",
+        "..............oB",
+        ".............oBo",
+        ".............oBo",
+        "..............oB",
+        "..............oB",
+        ".............obb",
+        "............obbo",
+        "............obbo",
+        "..........ooobbb",
+        ".........obbbbbb",
+        "........obbbbbbd",
+        ".......obbbbBBBd",
+        "......obbbBbBBBB",
+        ".....obbbBBBBBBB",
+        ".....obbbBBBBBBB",
+        "....obbbBBBdeeBB",
+        "....obbbBBBdeeBB",
+        "....obbBBBBdeeBB",
+        "....obbddBBBBBBd",
+        "....obbddBBBBBdd",
+        "....obbBBBBBBBdd",
+        "....obbbBBBBBddd",
+        "....odbbBBBBddBB",
+        ".....obbbBdddBBB",
+        ".....odbbBdBBBBB",
+        "......odbbBbBBBB",
+        ".......odbbbBBBd",
+        "........odbbbbbd",
+        ".........odddbbb",
+        "..........oooddd",
+        ".............ooo",
+    ],
+    // A bird of folded paper.
+    [
+        "................",
+        "o...............",
+        "Bo..............",
+        "oBo............o",
+        "oBBo..........oB",
+        "oBBBo........oBB",
+        "oBBBBo......oBBB",
+        "oBBBBBo....oBeeB",
+        "oBBBBBBo...obeeB",
+        "oBBBBBBo...obbbb",
+        ".obBBBBBo...obbb",
+        ".obbbBBBBo...obd",
+        ".obbbbBBBBo..oBd",
+        ".obbbbbbBBBooBBd",
+        ".obbbbbbbbBBBBBB",
+        ".obbbbbbbbbbBBBB",
+        "..obbbbbbbbBBBBB",
+        "..obbbbbbbBBBBBB",
+        "..odddddddddBBBB",
+        "...oddddddbbddBB",
+        "....oddddddbbbdd",
+        ".....oddddobbbbb",
+        "......oddo.obbbb",
+        ".......oo..obbbb",
+        "............obbb",
+        "............obbb",
+        ".............obb",
+        ".............obb",
+        "..............ob",
+        "..............ob",
+        "...............o",
+        "................",
+    ],
+    // One with eyes and no mouth.
+    [
+        ".............ooo",
+        "............obbb",
+        "...........obbbb",
+        "..........obbbbd",
+        "..........obbddd",
+        ".........obbddBB",
+        ".........obbdBBB",
+        ".........obbdBBB",
+        ".........obdBeeB",
+        ".........obdBddB",
+        ".........obbBBBB",
+        ".......oooobdBBB",
+        "......obbbbbdBBB",
+        "......obbbbbbddB",
+        "......obbbbbbbbd",
+        "......obbbobbbbd",
+        "......obbobbbbbd",
+        ".....obbbobbbbbd",
+        ".....obbbobbbbbd",
+        ".....obbbobbdbbd",
+        ".....obbbobbdbbd",
+        ".....obbbobbdbbd",
+        ".....obbbobbdbbd",
+        ".....obbbbbbdbbd",
+        ".....obbbbbbdbbd",
+        ".....oBBBbbbdbbd",
+        ".....oBBBbbbdbbd",
+        ".....oBoBbbbdbbd",
+        ".....oBoBbobdobd",
+        "......oobbobdobd",
+        ".......obbobdobd",
+        ".......obbobdobd",
     ],
 ];
 
@@ -208,13 +384,14 @@ const ICON_HALF: Half = [
     "nnmmkkmm", "nnrrmmmm", "nnmmmmmm", "nnnmmmmk", "nnnmmmmm", "nnnnnmmm", ".nnnnnnn", "..nnnnnn",
 ];
 
-fn paint(half: &Half, colour: impl Fn(char) -> Option<Rgb>) -> Vec<u8> {
-    let mut pixels = vec![0; SIZE * SIZE * 4];
+fn paint(half: &[&str], colour: impl Fn(char) -> Option<Rgb>) -> Vec<u8> {
+    let size = half.len();
+    let mut pixels = vec![0; size * size * 4];
     for (y, row) in half.iter().enumerate() {
         for (x, letter) in row.chars().enumerate() {
             let Some([r, g, b]) = colour(letter) else { continue };
-            for x in [x, SIZE - 1 - x] {
-                let at = (y * SIZE + x) * 4;
+            for x in [x, size - 1 - x] {
+                let at = (y * size + x) * 4;
                 pixels[at..at + 4].copy_from_slice(&[r, g, b, 255]);
             }
         }
@@ -253,8 +430,10 @@ pub fn hero(index: usize) -> Image {
     image(SIZE, pixels)
 }
 
+/// The kind after the last is the stratum's Nightmare, as in the rules.
 pub fn foe(kind: usize, stratum: usize) -> Image {
-    image(SIZE, paint(&FOES[kind], |l| find(&FOE_PALETTES[stratum], l)))
+    let half: &[&str] = FOES.get(kind).map_or(&NIGHTMARES[stratum], |half| half);
+    image(half.len(), paint(half, |l| find(&FOE_PALETTES[stratum], l)))
 }
 
 /// The game's icon as RGBA, each pixel of the art drawn as a square of this size.
@@ -354,9 +533,9 @@ mod tests {
 
     #[test]
     fn every_figure_is_whole_and_coloured() {
-        let check = |half: &Half, palette: &[(char, Rgb)]| {
+        let check = |half: &[&str], palette: &[(char, Rgb)]| {
             for row in half {
-                assert_eq!(row.len(), SIZE / 2, "{row}");
+                assert_eq!(row.len(), half.len() / 2, "{row}");
                 for letter in row.chars().filter(|&l| l != '.') {
                     assert!(find(palette, letter).is_some(), "{letter} in {row}");
                 }
@@ -370,11 +549,13 @@ mod tests {
                 check(half, palette);
             }
         }
+        for (nightmare, palette) in NIGHTMARES.iter().zip(&FOE_PALETTES) {
+            check(nightmare, palette);
+        }
         check(&ICON_HALF, &ICON);
         for half in &KEEPSAKES {
             check(half, &KEEPSAKE_PALETTE);
         }
-        assert_eq!(FOES.len(), crate::sim::FOE_KINDS as usize + 1);
         for index in 0..crate::sim::HEROES {
             hero(index);
         }

@@ -125,6 +125,8 @@ pub struct Actor {
     presence: f32,
     /// How brightly it gathers itself.
     glow: f32,
+    /// How much it moves with that, from 0 to 1.
+    stir: f32,
 }
 
 impl Actor {
@@ -226,7 +228,7 @@ fn figure(
 ) -> Entity {
     commands
         .spawn((
-            Actor { unit, home, height, lunge: 0.0, hurt: 0.0, presence: 0.0, glow: 0.0 },
+            Actor { unit, home, height, lunge: 0.0, hurt: 0.0, presence: 0.0, glow: 0.0, stir: 0.0 },
             Mesh3d(art.card.clone()),
             MeshMaterial3d(materials.add(StandardMaterial {
                 base_color_texture: Some(image.clone()),
@@ -594,14 +596,22 @@ fn animate_actors(
                 0.0,
             );
 
+        let gathers = match actor.unit {
+            Unit::Foe(f) => fighting && dream.0.foes.get(f).is_some_and(Foe::gathers),
+            Unit::Hero(_) => false,
+        };
+        // How far it is into what it does while it gathers, so that it starts and ends still.
+        actor.stir = (actor.stir + if gathers { dt } else { -dt } * 2.0).clamp(0.0, 1.0);
+        let (turn, rise) = stir(dream.0.stratum(), time.elapsed_secs(), actor.stir * sway);
+        transform.rotate_around(actor.home + Vec3::Y * actor.height, Quat::from_rotation_z(turn));
+        transform.translation.y += rise * actor.height;
+
         // A Nightmare glows while it gathers itself for its art.
-        let glow =
-            match actor.unit {
-                Unit::Foe(f) if fighting && dream.0.foes.get(f).is_some_and(Foe::gathers) => {
-                    if settings.calm { 1.6 } else { 1.6 + ops::sin(time.elapsed_secs() * 6.0) * 0.9 }
-                }
-                _ => 0.0,
-            };
+        let glow = match (gathers, settings.calm) {
+            (false, _) => 0.0,
+            (true, true) => 1.6,
+            (true, false) => 1.6 + ops::sin(time.elapsed_secs() * 6.0) * 0.9,
+        };
         let glowed = actor.glow > 0.0;
         actor.glow = glow;
         // Touch the material only around a hit or a glow; every change uploads it again.
@@ -612,6 +622,18 @@ fn animate_actors(
             let white = LinearRgba::gray(0.35 + flash);
             material.emissive = white + LinearRgba::rgb(2.4, 0.7, 0.5) * glow;
         }
+    }
+}
+
+/// How a Nightmare moves while it gathers itself: the angle it has turned about its top,
+/// and how far it has risen, in its heights. Only two of them move.
+fn stir(stratum: u32, secs: f32, much: f32) -> (f32, f32) {
+    match stratum {
+        // The Undertow draws back and comes up again.
+        0 => (0.0, (ops::cos(secs * 2.6) - 1.0) * 0.09 * much),
+        // The Pendulum swings on its chain.
+        2 => (ops::sin(secs * 3.0) * 0.24 * much, 0.0),
+        _ => (0.0, 0.0),
     }
 }
 
@@ -688,12 +710,21 @@ mod tests {
                 hurt: HURT_SECS,
                 presence: 1.0,
                 glow: 0.0,
+                stir: 0.0,
             },
             Transform::default(),
             MeshMaterial3d(material.clone()),
         ));
         app.update();
         app.world().resource::<Assets<StandardMaterial>>().get(&material).unwrap().emissive
+    }
+
+    #[test]
+    fn only_two_nightmares_move_while_they_gather() {
+        let moves = |stratum, much| (0..40).any(|n| stir(stratum, n as f32 * 0.1, much) != (0.0, 0.0));
+        assert_eq!(std::array::from_fn(|s| moves(s as u32, 1.0)), [true, false, true, false, false]);
+        // Calm motion comes in as zero.
+        assert!(!(0..STRATA).any(|s| moves(s, 0.0)));
     }
 
     #[test]

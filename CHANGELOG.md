@@ -5,6 +5,8 @@ its release.
 
 ## Unreleased
 
+- Each of the five Nightmares has a figure of its own, and two of them move while they
+  gather themselves.
 - Install the web version on a phone or a computer, and play it without a connection.
 - Letters and other small keepsakes show a decimal, so that two can be compared.
 - With calm motion nothing flashes white at a hit. Coming back to the browser tab no
