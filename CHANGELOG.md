@@ -10,6 +10,8 @@ its release.
   from behind.
 - Each kind of foe attacks in its own way, and the art of every Nightmare can be seen: a
   wave, flying pages, one great swing, a storm of paper, and a moment without light.
+- The settings and L show a list of the languages instead of stepping through them, with that
+  of the system as the first choice.
 
 ## 0.5.2 - 2026-12-16
 

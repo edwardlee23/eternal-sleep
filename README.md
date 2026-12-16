@@ -83,7 +83,7 @@ cargo run --release
 | J | The book |
 | Arrows, Page Up, Page Down | Move a long page |
 | O | Settings: bonds, awakening, language, volumes, text size, calm motion, full screen |
-| L | Change language |
+| L | Languages |
 | F11 | Full screen |
 
 The programs save every 15 seconds and when they close, in `eternal-sleep/save.json`

@@ -51,7 +51,7 @@ cancel = Not yet
 page-count = { $at } / { $total }
 
 settings = Settings
-settings-keys = Tab and Enter reach every button. 1 to 4 deepen a bond, B decides who deepens them, Space releases the Surge, M opens the memories, J the book, O these settings, L changes the language, F11 fills the screen.
+settings-keys = Tab and Enter reach every button. 1 to 4 deepen a bond, B decides who deepens them, Space releases the Surge, M opens the memories, J the book, O these settings, L the languages, F11 fills the screen.
 setting-bonds = Bonds · { $value }
 bonds-themselves = deepen by themselves
 bonds-by-hand = only by hand
@@ -61,6 +61,15 @@ awakening-by-hand = only by hand
 awakening-itself = when stuck for { $hours } h
 setting-language = Language · { $value }
 setting-language-system = Language · { $value }, as the system
+languages-title = Language
+language-system = As the system · { $name }{ $chosen ->
+        [0] {""}
+       *[other] { " " }· in use
+    }
+language-one = { $name }{ $chosen ->
+        [0] {""}
+       *[other] { " " }· in use
+    }
 setting-music = Music · { $percent ->
         [0] off
        *[other] { $percent }%

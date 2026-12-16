@@ -93,6 +93,8 @@ enum Action {
     Vow(usize),
     Settings,
     Change(Choice),
+    /// Goes on in this language, or in that of the system.
+    Speak(Option<Language>),
     /// Puts the save on the clipboard, or looks for one there.
     Copy,
     Paste,
@@ -417,9 +419,15 @@ fn perform(
             game.choose_awakening();
         }
         Action::Change(Choice::Language) => {
-            let language = locale.language().next();
-            settings.pick_language(language, Language::of_system());
-            *locale = Locale::new(language);
+            if pages.0.front().is_none_or(|p| p.offer != Offer::Languages) {
+                // Over what is being read, which then goes on in that language.
+                pages.0.push_front(Page::languages());
+            }
+        }
+        Action::Speak(language) => {
+            pages.turn();
+            settings.pick_language(language.is_some());
+            *locale = Locale::new(language.unwrap_or_else(Language::of_system));
         }
         Action::Change(Choice::TextSize) => settings.next_text_size(),
         Action::Change(Choice::Motion) => settings.calm = !settings.calm,
@@ -489,9 +497,8 @@ fn enable_buttons(
             Action::Learn(lesson) => game.can_learn(lesson),
             Action::Vow(_) => game.ended,
             Action::Change(Choice::Awakening) => game.can_choose_awakening(),
-            Action::Book | Action::Settings | Action::Change(_) | Action::TurnPage | Action::ClosePage => {
-                true
-            }
+            Action::Book | Action::Settings | Action::Change(_) | Action::Speak(_) => true,
+            Action::TurnPage | Action::ClosePage => true,
             Action::Copy | Action::Paste | Action::Replace => true,
         };
         if usable && disabled {

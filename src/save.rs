@@ -20,7 +20,11 @@ pub struct Save {
     version: u32,
     /// Unix seconds; time away is counted from here.
     pub saved_at: f64,
-    pub language: Language,
+    /// For versions up to 0.5.2. They know two languages and set a save with another one aside.
+    language: Language,
+    /// The tag of the language in use. The saves of those versions have only the one above.
+    #[serde(default)]
+    spoken: Option<String>,
     #[serde(default)]
     pub settings: Settings,
     pub game: Game,
@@ -28,7 +32,17 @@ pub struct Save {
 
 impl Save {
     pub fn new(game: Game, language: Language, settings: Settings, saved_at: f64) -> Self {
-        Self { version: VERSION, saved_at, language, settings, game }
+        let spoken = Some(language.tag().to_owned());
+        let language = match language {
+            Language::TraditionalChinese => language,
+            _ => Language::English,
+        };
+        Self { version: VERSION, saved_at, language, spoken, settings, game }
+    }
+
+    /// None when only a later version speaks it.
+    pub fn language(&self) -> Option<Language> {
+        self.spoken.as_ref().map_or(Some(self.language), |tag| Language::of_tag(tag))
     }
 }
 
@@ -155,7 +169,7 @@ mod tests {
         fs::create_dir_all(&folder).unwrap();
         fs::write(&path, include_str!("../tests/saves/0.1.0.json")).unwrap();
         let Loaded::Save(save) = load(&path).unwrap() else { panic!("the save was set aside") };
-        assert_eq!((save.saved_at, save.language), (1765785600.5, Language::TraditionalChinese));
+        assert_eq!((save.saved_at, save.language()), (1765785600.5, Some(Language::TraditionalChinese)));
         assert_eq!(save.settings, Settings::default());
         let mut game = save.game;
         assert_eq!((game.depth, game.cleared, game.best_depth), (47, 49, 50));
@@ -218,8 +232,32 @@ mod tests {
         fs::write(&path, include_str!("../tests/saves/0.5.0.json")).unwrap();
         let Loaded::Save(mut save) = load(&path).unwrap() else { panic!("the save was set aside") };
         assert!(save.game.awakens && save.game.fast_forward(24.0 * 3600.0).awakenings > 0);
-        assert_eq!(save.settings.language(save.language, Language::TraditionalChinese), Language::English);
+        assert_eq!(save.language(), Some(Language::English));
+        assert_eq!(
+            save.settings.language(Some(Language::English), Language::TraditionalChinese),
+            Language::English
+        );
         fs::remove_dir_all(folder).unwrap();
+    }
+
+    /// Going back to an older version takes no progress away.
+    #[test]
+    fn a_save_in_a_language_of_a_later_version_still_loads() {
+        let mut game = Game::new(9);
+        game.fast_forward(1234.5);
+        let save = Save::new(game, Language::English, Settings::default(), 5.0);
+        let json = String::from_utf8(serde_json::to_vec(&save).unwrap()).unwrap();
+        let later = json.replace(r#""spoken":"en""#, r#""spoken":"tlh""#);
+        assert_ne!(json, later);
+        let read = usable(later.as_bytes()).unwrap();
+        assert_eq!((read.language(), read.game), (None, save.game));
+
+        // Versions up to 0.5.2 read only this one, and know only these two.
+        for language in Language::ALL {
+            let save = Save::new(Game::new(1), language, Settings::default(), 0.0);
+            assert!(matches!(save.language, Language::English | Language::TraditionalChinese));
+            assert_eq!(save.language(), Some(language));
+        }
     }
 
     #[test]

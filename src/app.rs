@@ -100,11 +100,12 @@ pub fn run() -> AppExit {
     let (game, language, mut settings) = match saved {
         Some(mut save) => {
             come_back(&mut save.game, now - save.saved_at, &mut pages);
-            (save.game, save.language, save.settings)
+            let language = save.language();
+            (save.game, language, save.settings)
         }
         None => {
             pages.push(Page::new("intro-title", [Tr::new("intro-text"), Tr::new("intro-hint")]));
-            (Game::new(now.to_bits()), system, Settings::default())
+            (Game::new(now.to_bits()), Some(system), Settings::default())
         }
     };
     let locale = Locale::new(settings.language(language, system));
