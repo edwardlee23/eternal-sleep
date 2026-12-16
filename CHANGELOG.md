@@ -8,6 +8,8 @@ its release.
 - The dreamer can awaken without you. After the first awakening the settings offer it: a
   sleep that gets no deeper for two hours ends by itself, also while you are away, and the
   journal tells what it brought.
+- Each place of the dream has scenery of its own: a broken pier, leaning shelves, trees of
+  clockwork, a folded sea, and a door that stands ajar.
 
 ## 0.4.0 - 2026-12-16
 
