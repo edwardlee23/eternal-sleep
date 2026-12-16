@@ -535,9 +535,10 @@ fn offer_settings(panel: &mut ChildSpawnerCommands, upright: bool, reach: &mut R
 /// Every language by its own name, after that of the system.
 fn offer_languages(panel: &mut ChildSpawnerCommands, now: Option<Language>, reach: &mut Reach) {
     for of in std::iter::once(None).chain(Language::ALL.map(Some)) {
-        let name = of.unwrap_or_else(Language::of_system).name();
+        let language = of.unwrap_or_else(Language::of_system);
         let label = Tr::new(if of.is_none() { "language-system" } else { "language-one" })
-            .text("name", name)
+            .text("name", language.name())
+            .count("draft", u32::from(language.is_draft()))
             .count("chosen", u32::from(of == now));
         let row = panel.spawn(button(Action::Speak(of), percent(100), 16.0, label)).id();
         reach.add(Action::Speak(of), row);

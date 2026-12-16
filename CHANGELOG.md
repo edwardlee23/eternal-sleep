@@ -12,6 +12,7 @@ its release.
   wave, flying pages, one great swing, a storm of paper, and a moment without light.
 - The settings and L show a list of the languages instead of stepping through them, with that
   of the system as the first choice.
+- Spanish, as a draft that still needs a fluent reader.
 
 ## 0.5.2 - 2026-12-16
 

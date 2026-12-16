@@ -13,16 +13,19 @@ use std::borrow::Cow;
 pub enum Language {
     #[serde(rename = "en")]
     English,
+    #[serde(rename = "es")]
+    Spanish,
     #[serde(rename = "zh-TW")]
     TraditionalChinese,
 }
 
 impl Language {
-    pub const ALL: [Self; 2] = [Self::English, Self::TraditionalChinese];
+    pub const ALL: [Self; 3] = [Self::English, Self::Spanish, Self::TraditionalChinese];
 
     pub fn tag(self) -> &'static str {
         match self {
             Self::English => "en",
+            Self::Spanish => "es",
             Self::TraditionalChinese => "zh-TW",
         }
     }
@@ -30,13 +33,25 @@ impl Language {
     fn source(self) -> &'static str {
         match self {
             Self::English => include_str!("../assets/locales/en.ftl"),
+            Self::Spanish => include_str!("../assets/locales/es.ftl"),
             Self::TraditionalChinese => include_str!("../assets/locales/zh-TW.ftl"),
         }
     }
 
     /// Picks the language for a system locale such as "zh-Hant-HK" or "en-GB".
     pub fn for_locale(locale: &str) -> Self {
-        if locale.to_ascii_lowercase().starts_with("zh") { Self::TraditionalChinese } else { Self::English }
+        // Some systems write it as "es_MX.UTF-8".
+        let language = locale.split(['-', '_', '.']).next().unwrap_or_default().to_ascii_lowercase();
+        match language.as_str() {
+            "es" => Self::Spanish,
+            "zh" => Self::TraditionalChinese,
+            _ => Self::English,
+        }
+    }
+
+    /// No fluent reader has checked its texts yet, which the list of languages says.
+    pub fn is_draft(self) -> bool {
+        matches!(self, Self::Spanish)
     }
 
     pub fn of_system() -> Self {
@@ -168,10 +183,12 @@ impl Locale {
 }
 
 /// Three significant digits with the unit the language counts in: thousands in
-/// English, myriads (萬, 億, 兆) in Chinese.
+/// English and Spanish, myriads (萬, 億, 兆) in Chinese.
 pub fn short_number(value: f64, language: Language) -> String {
     let (step, units): (f64, &[&str]) = match language {
         Language::English => (1e3, &["", "K", "M", "B", "T"]),
+        // A thousand millions have no short name of their own, and "billón" is 10^12.
+        Language::Spanish => (1e3, &["", "k", "M", "kM", "B"]),
         Language::TraditionalChinese => (1e4, &["", "萬", "億", "兆", "京"]),
     };
     let mut scaled = value;
@@ -298,7 +315,7 @@ mod tests {
     fn the_font_can_draw_every_character() {
         let font = include_bytes!("../assets/fonts/LXGWWenKaiTC-Subset.ttf");
         let covered = covered_characters(font);
-        let units = "0123456789.eKMBT萬億兆京%+-";
+        let units = "0123456789.ekKMBT萬億兆京%+-";
         for language in Language::ALL {
             for c in language.source().chars().chain(units.chars()).filter(|&c| c != '\n') {
                 assert!(covered.contains(&(c as u32)), "{}: {c:?} has no glyph", language.tag());
@@ -362,13 +379,18 @@ mod tests {
             assert_eq!(Language::of_tag(language.tag()), Some(language));
         }
         assert_eq!(Language::of_tag("tlh"), None);
-        assert_eq!(Language::ALL.map(Language::name)[..2], ["English", "繁體中文"]);
+        assert_eq!(Language::ALL.map(Language::name), ["English", "Español", "繁體中文"]);
     }
 
     #[test]
     fn system_locales_map_to_a_language() {
         assert_eq!(Language::for_locale("zh-Hant-TW"), Language::TraditionalChinese);
         assert_eq!(Language::for_locale("en-GB"), Language::English);
+        assert_eq!(Language::for_locale("es-419"), Language::Spanish);
+        assert_eq!(Language::for_locale("es_MX.UTF-8"), Language::Spanish);
+        // Estonian is not Spanish, and nobody has translated Portuguese.
+        assert_eq!(Language::for_locale("est"), Language::English);
+        assert_eq!(Language::for_locale("pt-BR"), Language::English);
         assert_eq!(Language::for_locale(""), Language::English);
     }
 }

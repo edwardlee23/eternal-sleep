@@ -323,7 +323,7 @@ fn a_language_is_picked_from_the_list_over_what_is_read() {
     let chosen = |app: &mut App| {
         let texts = app.world_mut().query::<&Tr>().iter(app.world()).cloned().collect::<Vec<_>>();
         let rows = texts.iter().filter(|tr| tr.id == "language-system" || tr.id == "language-one");
-        rows.map(|tr| tr.args[1].1 == crate::i18n::Arg::Count(1)).collect::<Vec<_>>()
+        rows.map(|tr| tr.args[2].1 == crate::i18n::Arg::Count(1)).collect::<Vec<_>>()
     };
     assert_eq!(chosen(&mut app).len(), 1 + Language::ALL.len());
     press(&mut app, KeyCode::Tab);
