@@ -36,6 +36,9 @@ use winit::window::Icon;
 
 /// A gap in the clock this long (a sleeping computer) counts as time away.
 const AWAY_SECS: f64 = 60.0;
+/// After a gap longer than this nobody watched what happened in it, as in a hidden
+/// browser tab, so it is not shown all at once. Slow machines stay below it.
+const WATCHED_SECS: f64 = 1.0;
 /// A browser closes a page without telling the game, so there it saves every second.
 const AUTOSAVE_SECS: f32 = if cfg!(target_arch = "wasm32") { 1.0 } else { 15.0 };
 /// Frames a second. The game is left open for hours, and behind other windows it
@@ -249,12 +252,15 @@ fn pass_time(
         come_back(&mut dream.0, gap, &mut pages);
         return;
     }
-    dream.0.advance(time.delta_secs_f64().min(AWAY_SECS), &mut events);
+    let secs = time.delta_secs_f64().min(AWAY_SECS);
+    dream.0.advance(secs, &mut events);
     for event in events.drain(..) {
         if let Event::MemoryFound { index } = event {
             pages.push(Page::memory(index));
         }
-        happened.write(Happened(event));
+        if secs <= WATCHED_SECS {
+            happened.write(Happened(event));
+        }
     }
 }
 
@@ -471,6 +477,46 @@ mod tests {
         assert_eq!(kept.game, ours);
         drop(app);
         std::fs::remove_dir_all(folder).unwrap();
+    }
+
+    #[test]
+    fn what_nobody_watched_is_not_shown() {
+        // At a Nightmare that falls at once, with the next memory.
+        let mut start = Game::new(1);
+        (start.depth, start.best_depth, start.lucidity) = (10, 10, 1000);
+        let after = |secs: f64| {
+            let mut app = App::new();
+            app.insert_resource(Dream(start.clone()))
+                .init_resource::<Pages>()
+                .init_resource::<Time<Real>>()
+                .insert_resource(SaveFile {
+                    file: None,
+                    failing: false,
+                    last_seen: save::unix_now(),
+                    timer: Timer::from_seconds(AUTOSAVE_SECS, TimerMode::Repeating),
+                })
+                .add_message::<Happened>()
+                .add_systems(Update, pass_time);
+            let mut shown = 0;
+            // The clock starts at its first step; the second ends in the middle of the fight.
+            for step in [0.0, 2.5, secs] {
+                app.world_mut()
+                    .resource_mut::<Time<Real>>()
+                    .update_with_duration(Duration::from_secs_f64(step));
+                app.update();
+                shown = app.world_mut().resource_mut::<Messages<Happened>>().drain().count();
+            }
+            (app.world().resource::<Dream>().0.clone(), shown, app.world().resource::<Pages>().waiting())
+        };
+        let (_, shown, _) = after(0.9);
+        assert!(shown > 0, "a slow machine still shows the fight");
+        let (game, shown, pages) = after(30.0);
+        let mut same = start.clone();
+        same.advance(2.5, &mut Vec::new());
+        same.advance(30.0, &mut Vec::new());
+        assert_eq!(game, same, "the rules went on");
+        assert_eq!(shown, 0);
+        assert!(pages > 0 && pages == game.memories as usize, "memories are told all the same");
     }
 
     #[test]
