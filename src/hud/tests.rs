@@ -7,7 +7,6 @@ use super::{
     *,
 };
 use crate::{
-    i18n::Language,
     sim::{
         AWAKEN_DEPTH, FOE_KINDS, Foe, GOALS, Game, HEROES, Journal, KEEPSAKE_KINDS, LESSON_RANKS, LESSONS,
         LETTER, MEMORIES, RARITIES, SILENCE, STRATA, Unit, VOWS, WATCH,
@@ -67,6 +66,10 @@ fn labels_and_pages_fill_every_variable() {
         .flat_map(|&g| kinds.iter().map(|&k| label(g, &settings, k)).collect::<Vec<_>>())
         .collect();
     texts.push(version());
+    let mut following = Settings::default();
+    following.language(Language::English, Language::English);
+    texts.push(label(&game, &following, Label::Choice(Choice::Language)));
+    assert_eq!(texts.last().unwrap().id, "setting-language-system");
     let mut ended = game.clone();
     (ended.ended, ended.found) = (true, 3);
     let mut vowed = ended.clone();

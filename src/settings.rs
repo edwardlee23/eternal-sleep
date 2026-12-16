@@ -1,6 +1,7 @@
 //! What the player can change about how the game looks and behaves. It is kept in
 //! the save beside the game, so awakening leaves it alone.
 
+use crate::i18n::Language;
 use bevy::prelude::Resource;
 use serde::{Deserialize, Serialize};
 
@@ -16,13 +17,23 @@ pub struct Settings {
     /// No flashes, shaking, sparks or rushing scenery.
     pub calm: bool,
     pub fullscreen: bool,
+    /// The player wants another language than that of the system. Saves from before 0.5.2 do
+    /// not tell.
+    own_language: Option<bool>,
     music: u32,
     effects: u32,
 }
 
 impl Default for Settings {
     fn default() -> Self {
-        Self { text_percent: TEXT_SIZES[0], calm: false, fullscreen: false, music: 50, effects: 50 }
+        Self {
+            text_percent: TEXT_SIZES[0],
+            calm: false,
+            fullscreen: false,
+            own_language: None,
+            music: 50,
+            effects: 50,
+        }
     }
 }
 
@@ -35,6 +46,22 @@ impl Settings {
     pub fn next_text_size(&mut self) {
         self.text_percent =
             TEXT_SIZES.into_iter().find(|&size| size > self.text_percent).unwrap_or(TEXT_SIZES[0]);
+    }
+
+    /// The language to start in: that of the system, which may have changed since the save,
+    /// unless the player wants another.
+    pub fn language(&mut self, saved: Language, system: Language) -> Language {
+        let own = *self.own_language.get_or_insert(saved != system);
+        if own { saved } else { system }
+    }
+
+    /// The player picked this language. That of the system is followed from then on.
+    pub fn pick_language(&mut self, language: Language, system: Language) {
+        self.own_language = Some(language != system);
+    }
+
+    pub fn follows_system(&self) -> bool {
+        self.own_language == Some(false)
     }
 
     /// Volumes in percent; 0 is off.
@@ -78,6 +105,25 @@ mod tests {
         assert_eq!(settings.effects(), 100);
         settings.next_effects();
         assert_eq!(settings.effects(), 0);
+    }
+
+    #[test]
+    fn the_language_is_that_of_the_system_unless_the_player_picked_another() {
+        use Language::{English, TraditionalChinese as Chinese};
+        // A new game, then one whose system has changed.
+        let mut settings = Settings::default();
+        assert_eq!(settings.language(English, English), English);
+        assert!(settings.follows_system());
+        assert_eq!(settings.language(English, Chinese), Chinese);
+
+        settings.pick_language(English, Chinese);
+        assert!(!settings.follows_system());
+        assert_eq!(settings.language(English, Chinese), English);
+        settings.pick_language(Chinese, Chinese);
+        assert_eq!(settings.language(Chinese, English), English);
+
+        // A save from before: another language than the system's was picked.
+        assert_eq!(Settings::default().language(Chinese, English), Chinese);
     }
 
     #[test]

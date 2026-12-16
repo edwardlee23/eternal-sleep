@@ -60,6 +60,7 @@ awakening-first = by hand, the first time
 awakening-by-hand = only by hand
 awakening-itself = when stuck for { $hours } h
 setting-language = Language · { $value }
+setting-language-system = Language · { $value }, as the system
 setting-music = Music · { $percent ->
         [0] off
        *[other] { $percent }%

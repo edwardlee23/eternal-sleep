@@ -213,6 +213,12 @@ mod tests {
         assert_eq!((game.vow_depths, game.tally.foes[0], game.awakenings), ([79, 0, 0, 0], 144, 1));
         assert!(!game.awakens && game.fast_forward(24.0 * 3600.0).awakenings == 0);
         assert!(game.choose_awakening() && game.fast_forward(24.0 * 3600.0).awakenings > 0);
+
+        // With awakening by itself chosen, and before the game followed the system's language.
+        fs::write(&path, include_str!("../tests/saves/0.5.0.json")).unwrap();
+        let Loaded::Save(mut save) = load(&path).unwrap() else { panic!("the save was set aside") };
+        assert!(save.game.awakens && save.game.fast_forward(24.0 * 3600.0).awakenings > 0);
+        assert_eq!(save.settings.language(save.language, Language::TraditionalChinese), Language::English);
         fs::remove_dir_all(folder).unwrap();
     }
 
