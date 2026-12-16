@@ -56,7 +56,7 @@ pub(super) fn version() -> Tr {
 pub(super) fn keepsake(keepsake: &Keepsake) -> Tr {
     Tr::new(format!("keepsake-{}", keepsake.kind))
         .message("rarity", format!("rarity-{}", keepsake.rarity))
-        .count("percent", keepsake.percent().round() as u64)
+        .percent("percent", keepsake.percent())
 }
 
 /// Names a foe and tells what it does, or that it is about to.

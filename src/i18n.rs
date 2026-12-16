@@ -55,6 +55,8 @@ pub enum Arg {
     Count(u64),
     /// A quantity shown short, such as 12.3K or 1.23萬.
     Amount(f64),
+    /// With one decimal below ten, where a whole number would hide a difference.
+    Percent(f64),
     /// Another message.
     Message(Cow<'static, str>),
     /// The same in every language, such as a version.
@@ -81,6 +83,11 @@ impl Tr {
 
     pub fn amount(mut self, name: &'static str, value: f64) -> Self {
         self.args.push((name, Arg::Amount(value)));
+        self
+    }
+
+    pub fn percent(mut self, name: &'static str, value: f64) -> Self {
+        self.args.push((name, Arg::Percent(value)));
         self
     }
 
@@ -123,6 +130,9 @@ impl Locale {
             let value = match arg {
                 Arg::Count(n) => FluentValue::from(*n as f64),
                 Arg::Amount(n) => FluentValue::from(short_number(*n, self.language)),
+                // What would round up to 10.0 is one of the larger ones.
+                Arg::Percent(n) if *n < 9.95 => FluentValue::from(format!("{n:.1}")),
+                Arg::Percent(n) => FluentValue::from(format!("{n:.0}")),
                 Arg::Text(text) => FluentValue::from(*text),
                 Arg::Message(id) => FluentValue::from(self.text(&Tr::new(id.clone()))),
             };
