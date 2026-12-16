@@ -8,6 +8,8 @@ its release.
 - The four selves no longer all bump into their foes. Valor cuts and leaps, Reason casts
   bolts, Mercy's light climbs around whom it heals, and Whimsy throws knives and strikes
   from behind.
+- Each kind of foe attacks in its own way, and the art of every Nightmare can be seen: a
+  wave, flying pages, one great swing, a storm of paper, and a moment without light.
 
 ## 0.5.2 - 2026-12-16
 
