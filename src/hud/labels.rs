@@ -8,7 +8,9 @@ use crate::{
     app::Dream,
     i18n::Tr,
     settings::Settings,
-    sim::{AWAKEN_DEPTH, Foe, Game, HEROES, Keepsake, LESSON_RANKS, MEMORIES},
+    sim::{
+        AWAKEN_DEPTH, DREAD, Foe, Game, HASTE, HEROES, Keepsake, LESSON_RANKS, MEMORIES, SILENCE, SOLITUDE,
+    },
 };
 use bevy::prelude::*;
 
@@ -34,6 +36,8 @@ impl Choice {
 pub(super) enum Label {
     Stratum,
     Depth,
+    /// The vows that hold.
+    Vows,
     /// Who the party is facing, and what that one does.
     Foe,
     Reverie,
@@ -66,7 +70,8 @@ pub(super) fn facing(game: &Game, foe: &Foe) -> Tr {
     }
     let stratum = game.stratum();
     if foe.gathers() {
-        Tr::new("nightmare-gathers").message("name", format!("nightmare-{stratum}"))
+        let id = if game.vows[SILENCE] { "nightmare-gathers-silent" } else { "nightmare-gathers" };
+        Tr::new(id).message("name", format!("nightmare-{stratum}"))
     } else {
         Tr::new(format!("nightmare-{stratum}-art")).message("name", format!("nightmare-{stratum}"))
     }
@@ -93,6 +98,25 @@ pub(super) fn lesson(game: &Game, lesson: usize) -> Tr {
     if lesson < HEROES { told.message("hero", format!("hero-{lesson}")) } else { told }
 }
 
+/// The vows of this sleep, by name.
+fn vows(game: &Game) -> Tr {
+    let held = |vow: usize| u32::from(game.vows[vow]);
+    Tr::new("vows-held")
+        .count("silence", held(SILENCE))
+        .count("solitude", held(SOLITUDE))
+        .count("dread", held(DREAD))
+        .count("haste", held(HASTE))
+}
+
+/// What a vow does and brings, whether it is taken for the next sleep, and how deep the
+/// party ever got with it.
+pub(super) fn vow(game: &Game, vow: usize) -> Tr {
+    Tr::new(format!("vow-{vow}"))
+        .count("gain", Game::vow_gain(vow))
+        .count("taken", u32::from(game.next_vows[vow]))
+        .count("depth", game.vow_depths[vow])
+}
+
 pub(super) fn choice(game: &Game, settings: &Settings, choice: Choice) -> Tr {
     match choice {
         Choice::Bonds => Tr::new("setting-bonds")
@@ -114,6 +138,7 @@ pub(super) fn label(game: &Game, settings: &Settings, label: Label) -> Tr {
         Label::Stratum => Tr::new(format!("stratum-{}", game.stratum())),
         Label::Depth if Game::is_boss_depth(game.depth) => Tr::new("depth-boss").count("depth", game.depth),
         Label::Depth => Tr::new("depth").count("depth", game.depth),
+        Label::Vows => vows(game),
         Label::Foe => game.foremost_foe().map_or(Tr::new("foe-none"), |foe| facing(game, foe)),
         Label::Reverie => Tr::new("reverie").amount("amount", game.reverie),
         Label::Lucidity => Tr::new("lucidity").amount("amount", game.lucidity as f64),
@@ -123,6 +148,7 @@ pub(super) fn label(game: &Game, settings: &Settings, label: Label) -> Tr {
         }
         Label::BondRank(h) => Tr::new("bond-rank").count("rank", game.heroes[h].bond),
         Label::BondCost(h) => Tr::new("bond").amount("cost", game.bond_cost(h)),
+        Label::Surge if game.vows[SILENCE] => Tr::new("surge-silent"),
         Label::Surge if game.surge >= 1.0 => Tr::new("surge"),
         Label::Surge => Tr::new("surge-charging").count("percent", (game.surge * 100.0) as u64),
         Label::Awaken if game.awaken_gain() == 0 => Tr::new("awaken-locked").count("depth", AWAKEN_DEPTH),

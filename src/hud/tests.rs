@@ -2,7 +2,7 @@
 
 use super::{
     book::news,
-    labels::{facing, keepsake, label, lesson, version},
+    labels::{facing, keepsake, label, lesson, version, vow},
     numbers::{NUMBER_CLEARS, NUMBER_SECS, free_place},
     *,
 };
@@ -10,7 +10,7 @@ use crate::{
     i18n::Language,
     sim::{
         AWAKEN_DEPTH, FOE_KINDS, Foe, GOALS, Game, HEROES, Journal, KEEPSAKE_KINDS, LESSON_RANKS, LESSONS,
-        LETTER, MEMORIES, RARITIES, STRATA, Unit, WATCH,
+        LETTER, MEMORIES, RARITIES, SILENCE, STRATA, Unit, VOWS, WATCH,
     },
     stage::FoeArt,
 };
@@ -29,6 +29,7 @@ fn labels_and_pages_fill_every_variable() {
     let kinds = [
         Label::Stratum,
         Label::Depth,
+        Label::Vows,
         Label::Foe,
         Label::Reverie,
         Label::Lucidity,
@@ -55,6 +56,12 @@ fn labels_and_pages_fill_every_variable() {
     texts.push(version());
     let mut ended = game.clone();
     (ended.ended, ended.found) = (true, 3);
+    let mut vowed = ended.clone();
+    (vowed.vows, vowed.next_vows, vowed.vow_depths) = ([true; VOWS], [true; VOWS], [30; VOWS]);
+    texts.extend([&ended, &vowed].map(|g| label(g, &settings, Label::Vows)));
+    texts.push(label(&vowed, &settings, Label::Surge));
+    texts.extend((0..VOWS).flat_map(|v| [vow(&ended, v), vow(&vowed, v)]));
+    texts.push(Tr::new("vows-hint"));
     texts.push(label(&ended, &settings, Label::Wake));
     let pages =
         [Page::journal(&journal), Page::awaken(&game), Page::settings(), Page::keepsakes(1), Page::wake()];
@@ -82,6 +89,10 @@ fn labels_and_pages_fill_every_variable() {
             texts.push(facing(&facing_it, &facing_it.foes[0]));
         }
     }
+    // A Surge that never fills breaks nothing, so nothing promises that it does.
+    facing_it.vows[SILENCE] = true;
+    texts.push(facing(&facing_it, &facing_it.foes[0]));
+    assert_eq!(texts.last().unwrap().id, "nightmare-gathers-silent");
     for kind in 0..FOE_KINDS {
         texts.push(facing(&game, &Foe { kind, boss: false, ..facing_it.foes[0].clone() }));
     }
@@ -473,6 +484,33 @@ fn keepsakes_are_worn_and_let_go_on_their_page() {
     assert_eq!(focused(&app), Some(Action::LetGo(second)));
     press(&mut app, KeyCode::Enter);
     assert_eq!((game(&app).reverie, game(&app).bag), (second.worth(), vec![first]));
+}
+
+#[test]
+fn vows_are_taken_on_the_way_out_after_the_ending() {
+    let mut game = late_game();
+    assert_eq!(Page::awaken(&game).offer, Offer::Nothing, "the story comes first");
+    (game.memories, game.ended) = (MEMORIES, true);
+    let mut app = keyboard(game);
+    let now = |app: &App| app.world().resource::<Dream>().0.clone();
+    for _ in 0..20 {
+        press(&mut app, KeyCode::Tab);
+        if focused(&app) == Some(Action::AskAwaken) {
+            break;
+        }
+    }
+    press(&mut app, KeyCode::Enter);
+    assert_eq!(focused(&app), Some(Action::Vow(0)));
+    press(&mut app, KeyCode::Tab);
+    press(&mut app, KeyCode::Enter);
+    assert_eq!(focused(&app), Some(Action::Vow(1)), "the page was drawn again around it");
+    assert_eq!((now(&app).next_vows, now(&app).vows), ([false, true, false, false], [false; VOWS]));
+    for _ in 0..4 {
+        press(&mut app, KeyCode::Tab);
+    }
+    assert_eq!(focused(&app), Some(Action::Awaken));
+    press(&mut app, KeyCode::Enter);
+    assert_eq!(now(&app).vows, [false, true, false, false]);
 }
 
 #[test]

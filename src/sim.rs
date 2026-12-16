@@ -44,6 +44,19 @@ pub const RARITIES: u32 = 3;
 /// Chance in percent that a fight with no Nightmare leaves a keepsake.
 const FIND_CHANCE: u32 = 2;
 
+/// What the party can take upon itself for a sleep once the story has ended.
+pub const VOWS: usize = 4;
+/// The Surge does not fill.
+pub const SILENCE: usize = 0;
+/// What the heroes wear does nothing.
+pub const SOLITUDE: usize = 1;
+/// Foes strike harder.
+pub const DREAD: usize = 2;
+/// Foes act faster.
+pub const HASTE: usize = 3;
+/// For each vow how much more Lucidity the sleep brings, in percent.
+const VOW_GAIN: [u32; VOWS] = [20, 20, 30, 30];
+
 /// What the book asks for. It gives nothing but itself.
 pub const GOALS: usize = 12;
 
@@ -318,6 +331,15 @@ pub struct Game {
     /// Goals the player has heard about, one bit each.
     #[serde(default)]
     pub goals_told: u32,
+    /// Vows that hold in this sleep.
+    #[serde(default)]
+    pub vows: [bool; VOWS],
+    /// Vows for the next one.
+    #[serde(default)]
+    pub next_vows: [bool; VOWS],
+    /// The deepest depth cleared under each vow.
+    #[serde(default)]
+    pub vow_depths: [u32; VOWS],
 }
 
 fn yes() -> bool {
@@ -368,6 +390,9 @@ impl Game {
             lessons: [0; LESSONS],
             tally: Tally::default(),
             goals_told: 0,
+            vows: [false; VOWS],
+            next_vows: [false; VOWS],
+            vow_depths: [0; VOWS],
         };
         game.restore(1.0);
         game
@@ -393,6 +418,8 @@ impl Game {
             && share(self.surge)
             && self.memories <= MEMORIES
             && (!self.ended || self.can_wake())
+            && (self.ended || (self.vows, self.next_vows) == Default::default())
+            && self.vow_depths.iter().all(|&depth| depth < self.best_depth)
             && self.slept.is_none_or(fair)
             && self.lessons.iter().all(|&rank| rank <= LESSON_RANKS)
             && self.lucidity >= self.lucidity_spent()
@@ -514,7 +541,8 @@ impl Game {
         if self.cleared < AWAKEN_DEPTH {
             return 0;
         }
-        (f64::from(self.cleared) / 10.0).powf(1.6) as u64
+        let vowed: u32 = (0..VOWS).filter(|&v| self.vows[v]).map(|v| VOW_GAIN[v]).sum();
+        ((f64::from(self.cleared) / 10.0).powf(1.6) * f64::from(100 + vowed) / 100.0) as u64
     }
 
     /// Starts a new sleep, trading this one's progress for lucidity.
@@ -538,6 +566,9 @@ impl Game {
         self.lessons = old.lessons;
         self.tally = old.tally;
         self.goals_told = old.goals_told;
+        // They stay chosen for the sleep after that.
+        (self.vows, self.next_vows) = (old.next_vows, old.next_vows);
+        self.vow_depths = old.vow_depths;
         self.depth = (1 + Self::lesson_effect(PARTY, self.lessons[PARTY])).min(self.best_depth);
         self.restore(1.0);
         true
@@ -601,9 +632,23 @@ impl Game {
         self.can_wake()
     }
 
+    /// Takes a vow for the next sleep, or gives it up. The story comes first: before its
+    /// end there are none.
+    pub fn choose_vow(&mut self, vow: usize) -> bool {
+        self.next_vows[vow] ^= self.ended;
+        self.ended
+    }
+
+    /// How much more Lucidity a vow brings, in percent.
+    pub fn vow_gain(vow: usize) -> u32 {
+        VOW_GAIN[vow]
+    }
+
     /// What the keepsake of this kind adds for a hero, as a share; zero without one.
     fn gift(&self, hero: usize, kind: u32) -> f64 {
-        self.worn[hero].filter(|k| k.kind == kind).map_or(0.0, |k| k.percent() / 100.0)
+        self.worn[hero]
+            .filter(|k| k.kind == kind && !self.vows[SOLITUDE])
+            .map_or(0.0, |k| k.percent() / 100.0)
     }
 
     /// Puts a keepsake from the bag on a hero; what the hero wore goes into the bag.
@@ -745,7 +790,8 @@ impl Game {
     fn encounter(&mut self, events: &mut Vec<Event>) {
         let depth = f64::from(self.depth - 1);
         let hp = 45.0 * 1.135f64.powf(depth);
-        let atk = 9.0 * 1.12f64.powf(depth);
+        let atk = 9.0 * 1.12f64.powf(depth) * if self.vows[DREAD] { 1.25 } else { 1.0 };
+        let haste = if self.vows[HASTE] { 1.2 } else { 1.0 };
         let boss = Self::is_boss_depth(self.depth);
         let count = if boss { 1 } else { 1 + self.roll((1 + self.depth / 3).min(MAX_FOES as u32)) };
         self.foes = (0..count)
@@ -766,7 +812,7 @@ impl Game {
                     hp,
                     max_hp: hp,
                     atk,
-                    speed: (0.35 + 0.02 * f64::from(self.roll(10))) * base.map_or(1.0, |b| b.speed),
+                    speed: (0.35 + 0.02 * f64::from(self.roll(10))) * base.map_or(1.0, |b| b.speed) * haste,
                     gauge: 0.0,
                     actions: 0,
                 }
@@ -807,7 +853,9 @@ impl Game {
 
     fn hero_acts(&mut self, hero: usize, events: &mut Vec<Event>) {
         self.heroes[hero].actions += 1;
-        self.surge = (self.surge + 0.02 * (1.0 + self.gift(hero, LANTERN))).min(1.0);
+        if !self.vows[SILENCE] {
+            self.surge = (self.surge + 0.02 * (1.0 + self.gift(hero, LANTERN))).min(1.0);
+        }
         let art = self.heroes[hero].actions.is_multiple_of(BASES[hero].art_every);
         let power = self.attack(hero) * if art { 1.0 + self.gift(hero, MUSIC_BOX) } else { 1.0 };
         events.push(Event::Act { unit: Unit::Hero(hero), art });
@@ -936,6 +984,9 @@ impl Game {
         self.reverie += (6.0 * 1.11f64.powf(depth) * bonus * self.lucid() * luck).round();
         self.gain_xp(7.0 * 1.10f64.powf(depth) * bonus * self.lucid());
         self.cleared = self.cleared.max(self.depth).min(DEEPEST - 1);
+        for (deepest, _) in self.vow_depths.iter_mut().zip(self.vows).filter(|(_, held)| *held) {
+            *deepest = self.cleared.max(*deepest);
+        }
         self.find_keepsake(boss, events);
         if boss && self.memories < MEMORIES && self.depth / DEPTHS_PER_STRATUM > self.memories {
             events.push(Event::MemoryFound { index: self.memories });
@@ -1621,7 +1672,9 @@ mod tests {
             fighting.advance(TICK, &mut Vec::new());
         }
         assert!(fighting.is_sound());
-        let breaks: [(&str, fn(&mut Game)); 17] = [
+        let breaks: [(&str, fn(&mut Game)); 19] = [
+            ("a vow before the ending", |g| g.next_vows[0] = true),
+            ("a vow kept deeper than ever reached", |g| g.vow_depths[0] = g.best_depth),
             ("endless sinking", |g| g.phase = Phase::Sinking(1e300)),
             ("endless fall", |g| g.phase = Phase::Fallen(1e300)),
             ("negative timer", |g| g.phase = Phase::Sinking(-1.0)),
@@ -1783,6 +1836,92 @@ mod tests {
         assert!(game.deepen_bond(VALOR));
         assert_eq!(game.reverie, 5.0);
         assert!(game.attack(VALOR) > before);
+    }
+
+    /// A sleep after the ending, under these vows.
+    fn vowed(vows: &[usize], lucidity: u64) -> Game {
+        let mut game = Game::new(1);
+        (game.cleared, game.depth, game.best_depth) = (AWAKEN_DEPTH, 1, AWAKEN_DEPTH + 1);
+        assert!(!game.choose_vow(0), "the story comes first");
+        (game.memories, game.ended) = (MEMORIES, true);
+        for &vow in vows {
+            assert!(game.choose_vow(vow));
+        }
+        assert_eq!(game.vows, [false; VOWS], "only for the next sleep");
+        assert!(game.awaken() && game.is_sound());
+        game.lucidity = lucidity;
+        game.restore(1.0);
+        game
+    }
+
+    #[test]
+    fn each_vow_does_its_own_thing() {
+        let fight = |vows: &[usize]| {
+            let mut game = vowed(vows, 0);
+            game.worn[VALOR] = Some(Keepsake { kind: WATCH, rarity: 0, depth: 1 });
+            game.advance(2.0, &mut Vec::new());
+            assert_eq!(game.phase, Phase::Fighting);
+            game
+        };
+        let plain = fight(&[]);
+        let about = |a: f64, b: f64| (a / b - 1.0).abs() < 1e-9;
+        for vow in 0..VOWS {
+            let game = fight(&[vow]);
+            assert_eq!(game.gift(VALOR, WATCH) == 0.0, vow == SOLITUDE);
+            let harder = if vow == DREAD { 1.25 } else { 1.0 };
+            assert!(about(game.foes[0].atk, plain.foes[0].atk * harder));
+            let faster = if vow == HASTE { 1.2 } else { 1.0 };
+            assert!(about(game.foes[0].speed, plain.foes[0].speed * faster));
+            let mut later = game.clone();
+            later.fast_forward(60.0);
+            assert_eq!(later.surge == 0.0, vow == SILENCE);
+            // Only what was vowed is remembered.
+            later.fast_forward(600.0);
+            let kept = |v: usize| if v == vow { later.cleared } else { 0 };
+            assert!(later.cleared > 0 && later.vow_depths == std::array::from_fn(kept));
+        }
+    }
+
+    #[test]
+    fn vows_pay_at_the_next_awakening_and_stay_chosen() {
+        let gain = |vows: &[usize]| {
+            let mut game = vowed(vows, 0);
+            (game.cleared, game.best_depth) = (100, 101);
+            game.awaken_gain()
+        };
+        assert_eq!(gain(&[]), 39);
+        assert_eq!([gain(&[SILENCE]), gain(&[SOLITUDE]), gain(&[DREAD]), gain(&[HASTE])], [47, 47, 51, 51]);
+        assert_eq!(gain(&[SILENCE, SOLITUDE, DREAD, HASTE]), 79);
+        let mut game = vowed(&[DREAD], 0);
+        (game.cleared, game.best_depth) = (100, 101);
+        assert!(game.awaken());
+        assert_eq!((game.vows, game.next_vows), ([false, false, true, false], [false, false, true, false]));
+        assert!(game.choose_vow(DREAD) && game.vows[DREAD] && !game.next_vows[DREAD]);
+    }
+
+    #[test]
+    fn all_vows_leave_an_awakening_in_reach() {
+        let mut game = vowed(&[SILENCE, SOLITUDE, DREAD, HASTE], 50);
+        game.fast_forward(4.0 * 3600.0);
+        assert!(game.awaken_gain() > 0, "cleared {}", game.cleared);
+    }
+
+    #[test]
+    #[ignore = "prints how deep a sleep gets under each vow"]
+    fn vow_table() {
+        for lucidity in [40, 100, 300] {
+            for vows in [&[][..], &[0], &[1], &[2], &[3], &[0, 1, 2, 3]] {
+                let mut game = vowed(vows, lucidity);
+                let mut line = format!("lucidity {lucidity:>3} vows {vows:?}:");
+                for _ in 0..4 {
+                    for _ in 0..8 {
+                        play(&mut game, 15);
+                    }
+                    line += &format!(" {} (+{})", game.cleared, game.awaken_gain());
+                }
+                println!("{line}");
+            }
+        }
     }
 
     #[test]
