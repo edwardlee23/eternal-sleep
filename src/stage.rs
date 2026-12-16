@@ -608,7 +608,8 @@ fn animate_actors(
         if (was_hurt || actor.hurt > 0.0 || glow > 0.0 || glowed)
             && let Some(mut material) = materials.get_mut(&material.0)
         {
-            let white = LinearRgba::gray(0.35 + 5.0 * actor.hurt / HURT_SECS);
+            let flash = if settings.calm { 0.0 } else { 5.0 * actor.hurt / HURT_SECS };
+            let white = LinearRgba::gray(0.35 + flash);
             material.emissive = white + LinearRgba::rgb(2.4, 0.7, 0.5) * glow;
         }
     }
@@ -658,5 +659,46 @@ fn fly_sparks(
         spark.velocity.y -= 6.0 * dt;
         transform.translation += spark.velocity * dt;
         transform.scale = Vec3::splat(0.07 * spark.left / 0.45);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::sim::Game;
+
+    /// How much light of its own a hero gives off at the moment of a hit.
+    fn light_when_hurt(calm: bool) -> LinearRgba {
+        let mut app = App::new();
+        let mut materials = Assets::<StandardMaterial>::default();
+        let material = materials.add(StandardMaterial { emissive: LinearRgba::gray(0.35), ..default() });
+        let mut settings = Settings::default();
+        settings.calm = calm;
+        app.init_resource::<Time>()
+            .insert_resource(Dream(Game::new(1)))
+            .insert_resource(settings)
+            .insert_resource(materials)
+            .add_systems(Update, animate_actors);
+        app.world_mut().spawn((
+            Actor {
+                unit: Unit::Hero(0),
+                home: Vec3::ZERO,
+                height: 1.7,
+                lunge: 0.0,
+                hurt: HURT_SECS,
+                presence: 1.0,
+                glow: 0.0,
+            },
+            Transform::default(),
+            MeshMaterial3d(material.clone()),
+        ));
+        app.update();
+        app.world().resource::<Assets<StandardMaterial>>().get(&material).unwrap().emissive
+    }
+
+    #[test]
+    fn calm_motion_does_not_flash_at_a_hit() {
+        assert_eq!(light_when_hurt(true), LinearRgba::gray(0.35));
+        assert!(light_when_hurt(false).red > 5.0);
     }
 }
