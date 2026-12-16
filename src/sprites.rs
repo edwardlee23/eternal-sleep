@@ -276,6 +276,7 @@ pub fn keepsake(kind: usize) -> Image {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use bevy::image::{CompressedImageFormats, ImageType};
 
     /// The icon as a Windows .ico file with uncompressed pictures.
     fn ico() -> Vec<u8> {
@@ -312,10 +313,43 @@ mod tests {
         assert!(include_bytes!("../assets/icon.ico") == ico().as_slice(), "run the test draw_icon");
     }
 
+    /// The pictures for a home screen: name, and the icon in that size. Phones cut the
+    /// last one to a shape of their own, so its corners are filled.
+    fn web_icons() -> [(&'static str, Image); 3] {
+        let night = find(&ICON, 'n').unwrap();
+        let mut full = icon(32);
+        for pixel in full.chunks_mut(4).filter(|p| p[3] == 0) {
+            pixel.copy_from_slice(&[night[0], night[1], night[2], 255]);
+        }
+        [
+            ("web/icon-192.png", image(192, icon(12))),
+            ("web/icon-512.png", image(512, icon(32))),
+            ("web/icon-full.png", image(512, full)),
+        ]
+    }
+
     #[test]
-    #[ignore = "writes assets/icon.ico"]
+    fn the_web_icons_are_drawn_from_the_art() {
+        for (file, picture) in web_icons() {
+            let kept = Image::from_buffer(
+                &std::fs::read(file).unwrap(),
+                ImageType::Extension("png"),
+                CompressedImageFormats::NONE,
+                true,
+                ImageSampler::nearest(),
+                RenderAssetUsages::RENDER_WORLD,
+            );
+            assert!(kept.unwrap().data == picture.data, "{file}: run the test draw_icon");
+        }
+    }
+
+    #[test]
+    #[ignore = "writes assets/icon.ico and the icons in web/"]
     fn draw_icon() {
         std::fs::write("assets/icon.ico", ico()).unwrap();
+        for (file, picture) in web_icons() {
+            picture.try_into_dynamic().unwrap().save(file).unwrap();
+        }
     }
 
     #[test]

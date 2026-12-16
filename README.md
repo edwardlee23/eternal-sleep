@@ -35,6 +35,10 @@ download, and it needs WebGL 2. Phones will do, held either way. The save stays 
 that browser, until you take it along. The surroundings are not blurred there as they
 are in the programs below.
 
+It can be installed, and then also starts without a connection: in Chrome and Edge with
+*Install* in the address bar or the menu, on an iPhone with *Share*, *Add to Home
+Screen*. A browser keeps the save of an installed game more carefully.
+
 ### Programs
 
 Download the archive for your system from the

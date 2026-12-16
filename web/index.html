@@ -5,7 +5,10 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Eternal Sleep · 永眠</title>
     <meta name="description" content="A 2.5D idle JRPG about a dreamer who cannot wake up" />
+    <meta name="theme-color" content="#08081c" />
     <link rel="icon" href="icon.ico" />
+    <link rel="apple-touch-icon" href="icon-full.png" />
+    <link rel="manifest" href="manifest.webmanifest" />
     <style>
       html,
       body {
@@ -88,10 +91,19 @@
           navigator.locks.request("eternal-sleep", { ifAvailable: true }, held).catch(fail);
         });
 
+      /** Keeps the program for web/worker.js, so that it is downloaded only once. */
+      const store = async (file, response) => {
+        const kept = await caches.open(NAME);
+        if (!(await kept.match(file))) await kept.put(file, response);
+      };
+      let stored;
+
       /** The program, with the progress bar following its download. */
       const download = async () => {
-        const response = await fetch(`${NAME}_bg.wasm`);
+        const file = `${NAME}_bg.wasm`;
+        const response = await fetch(file);
         if (!response.ok) throw new Error(`${response.status} for the program`);
+        stored = store(file, response.clone()).catch(console.warn);
         const bar = document.getElementById("progress");
         let loaded = 0;
         const count = new TransformStream({
@@ -108,19 +120,29 @@
 
       try {
         if (!document.createElement("canvas").getContext("webgl2")) throw new Error("no WebGL 2");
-        const [game, program] = await Promise.all([import(`./${NAME}.js`), download()]);
+        const program = download().then((response) => WebAssembly.compileStreaming(response));
+        const [game, module] = await Promise.all([import(`./${NAME}.js`), program]);
+        // Once the game runs, it leaves the page little time for this.
+        await stored;
         // A page that is being reloaded may let go of its claim a moment late.
         for (let tries = 0; tries < 5 && !window.eternalSleepAlone; tries++) {
           if (tries > 0) await new Promise((next) => setTimeout(next, 200));
           window.eternalSleepAlone = await claim().catch(() => undefined);
         }
-        const start = game.default({ module_or_path: program });
+        const start = game.default({ module_or_path: module });
         await start.catch((error) => {
           // winit leaves the start function by throwing this.
           if (!String(error).includes("Using exceptions for control flow")) throw error;
         });
         document.getElementById("loading").hidden = true;
         document.getElementById("game").focus();
+        // To play without a connection, and to have the browser keep the save. The game
+        // goes on without either.
+        navigator.storage?.persist?.().catch(console.warn);
+        navigator.serviceWorker
+          ?.register("worker.js")
+          .then((worker) => worker.update())
+          .catch(console.warn);
       } catch (error) {
         console.error(error);
         document.getElementById("progress").hidden = true;

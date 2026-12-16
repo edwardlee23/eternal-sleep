@@ -1,5 +1,6 @@
 // Opens the built page in a browser without a window, and fails unless the game starts,
-// saves, counts time away after a reload, and leaves the save alone in a second tab.
+// saves, counts time away after a reload, leaves the save alone in a second tab, can be
+// installed, and starts again without a connection.
 //   node web/smoke.cjs dist picture.png
 // It needs the npm package playwright-core and an installed Chrome.
 const fs = require("node:fs");
@@ -8,7 +9,13 @@ const path = require("node:path");
 const { chromium } = require("playwright-core");
 
 const [folder, picture] = process.argv.slice(2);
-const TYPES = { ".html": "text/html", ".js": "text/javascript", ".wasm": "application/wasm" };
+const TYPES = {
+  ".html": "text/html",
+  ".js": "text/javascript",
+  ".wasm": "application/wasm",
+  ".png": "image/png",
+  ".webmanifest": "application/manifest+json",
+};
 const KEY = "eternal-sleep/save.json";
 // Without a graphics card a frame can take seconds.
 const PATIENCE = { timeout: 180_000 };
@@ -71,6 +78,21 @@ const run = async (browser, address) => {
   await saved(again, before.saved_at);
   const gained = (await read(again)).game.slept - before.game.slept;
   check(gained >= 3599 && gained < 3900, `an hour away is played out (${gained.toFixed()} s)`);
+
+  const devtools = await context.newCDPSession(again);
+  const { installabilityErrors } = await devtools.send("Page.getInstallabilityErrors");
+  // The test has no profile of its own, which Chrome takes for a private window.
+  const missing = installabilityErrors.filter(({ errorId }) => errorId !== "in-incognito");
+  check(missing.length === 0, `it can be installed ${JSON.stringify(missing)}`);
+  await again.evaluate(() => navigator.serviceWorker.ready.then(() => undefined));
+  await again.close();
+  server.close();
+  server.closeAllConnections();
+  const last = Date.now() / 1000;
+  const offline = await open();
+  check(await offline.evaluate(() => window.eternalSleepAlone), "without a connection it has the save to itself");
+  await saved(offline, last);
+  check((await read(offline)).game.slept > before.game.slept + 3599, "and goes on from it");
 };
 
 server.listen(0, "127.0.0.1", async () => {

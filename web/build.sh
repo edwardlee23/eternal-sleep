@@ -19,6 +19,7 @@ wasm-opt -Os --strip-debug --strip-producers --enable-bulk-memory --enable-nontr
   "dist/${name}_bg.wasm" -o "dist/${name}_bg.wasm"
 size=$(wc -c < "dist/${name}_bg.wasm" | tr -d ' ')
 sed -e "s/{{NAME}}/$name/" -e "s/{{SIZE}}/$size/" web/index.html > dist/index.html
-cp assets/icon.ico LICENSE assets/fonts/OFL.txt dist
+sed "s/{{NAME}}/$name/" web/worker.js > dist/worker.js
+cp web/manifest.webmanifest web/*.png assets/icon.ico LICENSE assets/fonts/OFL.txt dist
 cargo about generate --locked --fail about.hbs -o dist/THIRD-PARTY.html
 echo "dist: $size bytes of program, $(gzip -c "dist/${name}_bg.wasm" | wc -c | tr -d ' ') compressed"
