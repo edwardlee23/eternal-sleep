@@ -8,8 +8,8 @@ use super::{
 use crate::{
     i18n::Language,
     sim::{
-        AWAKEN_DEPTH, FOE_KINDS, Foe, Game, HEROES, Journal, KEEPSAKE_KINDS, LESSON_RANKS, LESSONS, MEMORIES,
-        RARITIES, STRATA, Unit,
+        AWAKEN_DEPTH, FOE_KINDS, Foe, Game, HEROES, Journal, KEEPSAKE_KINDS, LESSON_RANKS, LESSONS, LETTER,
+        MEMORIES, RARITIES, STRATA, Unit, WATCH,
     },
 };
 use bevy::input::{
@@ -359,6 +359,21 @@ fn the_ending_asks_first_and_can_be_read_again() {
     assert_eq!(focused(&app), Some(Action::AskWake));
     press(&mut app, KeyCode::Enter);
     assert_eq!(pages(&app), total, "the second time it does not ask");
+}
+
+#[test]
+fn keepsakes_that_differ_read_differently() {
+    let letters = [(0, 10), (0, 30), (1, 5), (1, 10)]
+        .map(|(rarity, depth)| keepsake(&Keepsake { kind: LETTER, rarity, depth }));
+    let watch = keepsake(&Keepsake { kind: WATCH, rarity: 0, depth: 66 });
+    for language in Language::ALL {
+        let locale = Locale::new(language);
+        let told = letters.each_ref().map(|letter| locale.text(letter));
+        for (text, percent) in told.iter().zip(["1.7%", "2.0%", "2.4%", "2.5%"]) {
+            assert!(text.contains(percent), "{text}: not {percent}");
+        }
+        assert!(locale.text(&watch).contains(" 10%"), "{}", locale.text(&watch));
+    }
 }
 
 #[test]

@@ -154,7 +154,7 @@ lesson-2 = { $hero } { $rank }/{ $ranks } · art raises the fallen with { $effec
         [0] learned
        *[other] { $price } Lucidity
     }
-lesson-3 = { $hero } { $rank }/{ $ranks } · strikes true { $effect }% more often · { $price ->
+lesson-3 = { $hero } { $rank }/{ $ranks } · +{ $effect }% chance to strike true · { $price ->
         [0] learned
        *[other] { $price } Lucidity
     }
