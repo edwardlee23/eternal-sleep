@@ -1,13 +1,15 @@
 //! The interface: status, the party's cards, floating numbers and story pages.
 
 use crate::{
-    app::{Dream, Happened},
+    app::{Dream, Happened, TakeOver},
     i18n::{Locale, Tr, short_number},
+    save::{self, Refused, Save},
     settings::Settings,
     sim::{AWAKEN_DEPTH, BAG, Event, Game, HEROES, Journal, Keepsake, MEMORIES, Phase, Unit},
     stage::{Actor, KeepsakeArt, Portraits},
 };
 use bevy::{
+    clipboard::{Clipboard, ClipboardRead},
     input_focus::{FocusCause, InputFocus, InputFocusVisible},
     picking::{
         events::{PointerDrag, PointerDragEnd},
@@ -31,7 +33,7 @@ const HEALTH: Color = Color::srgb(0.47, 0.80, 0.62);
 const GAUGE: Color = Color::srgb(0.55, 0.66, 0.95);
 
 pub fn plugin(app: &mut App) {
-    app.init_resource::<Layout>().init_resource::<Dragged>();
+    app.init_resource::<Layout>().init_resource::<Dragged>().init_resource::<Pasted>();
     app.add_systems(PostStartup, build)
         .add_observer(activate)
         .add_observer(drag_page)
@@ -42,6 +44,7 @@ pub fn plugin(app: &mut App) {
                 press_keys,
                 walk_buttons,
                 fit_window,
+                read_paste,
                 enable_buttons,
                 paint_buttons,
                 fill_bars,
@@ -140,6 +143,11 @@ enum Action {
     LetGo(Keepsake),
     Settings,
     Change(Choice),
+    /// Puts the save on the clipboard, or looks for one there.
+    Copy,
+    Paste,
+    /// Goes on with the pasted save.
+    Replace,
     TurnPage,
     /// Turns the page, or puts away all that were opened together.
     ClosePage,
@@ -212,6 +220,8 @@ pub struct Page {
     place: Option<(u32, u32)>,
     /// The hero whose keepsakes are chosen here.
     wearer: Option<usize>,
+    /// Offers to take the save along.
+    moves_save: bool,
     /// Takes place in the room, which the stage then lights.
     awake: bool,
 }
@@ -233,6 +243,7 @@ impl Page {
             choices: Vec::new(),
             place: None,
             wearer: None,
+            moves_save: false,
             awake: false,
         }
     }
@@ -299,7 +310,39 @@ impl Page {
     }
 
     fn settings() -> Self {
-        Self { choices: Choice::ALL.to_vec(), ..Self::new("settings", [Tr::new("settings-keys")]) }
+        Self {
+            choices: Choice::ALL.to_vec(),
+            moves_save: true,
+            ..Self::new("settings", [Tr::new("settings-keys")])
+        }
+    }
+
+    /// Asks before a pasted save takes the place of this one.
+    fn replace(ours: &Game, pasted: &Game) -> Self {
+        let sum = |id: &'static str, game: &Game| {
+            Tr::new(id)
+                .count("depth", game.depth)
+                .count("memories", game.memories)
+                .count("awakenings", game.awakenings)
+        };
+        Self {
+            confirm: Some((Tr::new("paste-replace"), Action::Replace)),
+            ..Self::new(
+                "paste-title",
+                [sum("paste-pasted", pasted), sum("paste-ours", ours), Tr::new("paste-hint")],
+            )
+        }
+    }
+
+    fn refused(why: Refused) -> Self {
+        Self::new(
+            "paste-refused",
+            [Tr::new(match why {
+                Refused::NotASave => "paste-nothing",
+                Refused::Damaged => "paste-damaged",
+                Refused::Newer => "paste-newer",
+            })],
+        )
     }
 
     pub fn journal(journal: &Journal) -> Self {
@@ -380,6 +423,17 @@ impl Pages {
     pub fn unread_journal(&self) -> Option<Journal> {
         self.0.iter().find_map(|p| p.journal)
     }
+}
+
+/// A save on its way in from the clipboard.
+#[derive(Resource, Default)]
+enum Pasted {
+    #[default]
+    Nothing,
+    /// A browser asks the player first, which takes as long as it takes.
+    Asked(ClipboardRead),
+    /// Waiting for the player's word.
+    Ready(Box<Save>),
 }
 
 /// The picture or the sign on the button for what a hero wears.
@@ -632,6 +686,9 @@ fn perform(
     mut locale: ResMut<Locale>,
     mut settings: ResMut<Settings>,
     mut happened: MessageWriter<Happened>,
+    mut clipboard: ResMut<Clipboard>,
+    mut pasted: ResMut<Pasted>,
+    mut take_over: MessageWriter<TakeOver>,
 ) {
     let game = &mut dream.0;
     match action {
@@ -706,11 +763,47 @@ fn perform(
         Action::Change(Choice::Screen) => settings.fullscreen = !settings.fullscreen,
         Action::Change(Choice::Music) => settings.next_music(),
         Action::Change(Choice::Effects) => settings.next_effects(),
+        Action::Copy => {
+            let save = Save::new(game.clone(), locale.language(), settings.clone(), save::unix_now());
+            let copied = save::to_text(&save).is_ok_and(|text| clipboard.set_text(text).is_ok());
+            pages.turn();
+            let told = if copied { "copy-done" } else { "copy-failed" };
+            pages.0.push_front(Page::new("copy-title", [Tr::new(told)]));
+        }
+        Action::Paste => *pasted = Pasted::Asked(clipboard.fetch_text()),
+        Action::Replace => {
+            pages.turn();
+            if let Pasted::Ready(save) = std::mem::take(&mut *pasted) {
+                take_over.write(TakeOver(save));
+            }
+        }
         Action::ClosePage => pages.close(),
         Action::TurnPage => {
             pages.turn();
         }
     }
+}
+
+/// Shows what the clipboard held once it is known, in place of the settings.
+fn read_paste(dream: Res<Dream>, mut pasted: ResMut<Pasted>, mut pages: ResMut<Pages>) {
+    let Pasted::Asked(asked) = &mut *pasted else { return };
+    let Some(answer) = asked.poll_result() else { return };
+    if pages.0.front().is_some_and(|p| p.moves_save) {
+        pages.turn();
+    }
+    // A refusal by the player and an empty clipboard look the same here.
+    let page = match answer.map_err(|_| Refused::NotASave).and_then(|text| save::from_text(&text)) {
+        Ok(save) => {
+            let page = Page::replace(&dream.0, &save.game);
+            *pasted = Pasted::Ready(Box::new(save));
+            page
+        }
+        Err(why) => {
+            *pasted = Pasted::Nothing;
+            Page::refused(why)
+        }
+    };
+    pages.0.push_front(page);
 }
 
 fn press_keys(
@@ -874,6 +967,7 @@ fn enable_buttons(
             Action::TakeOff(_) => game.bag.len() < BAG,
             Action::Wear(..) | Action::LetGo(_) => true,
             Action::Settings | Action::Change(_) | Action::TurnPage | Action::ClosePage => true,
+            Action::Copy | Action::Paste | Action::Replace => true,
         };
         if usable && disabled {
             commands.entity(entity).remove::<InteractionDisabled>();
@@ -1173,6 +1267,16 @@ fn show_page(
                                 }
                             });
                         }
+                        if page.moves_save {
+                            panel.spawn(Node { column_gap: px(10), ..default() }).with_children(|row| {
+                                for (action, id) in
+                                    [(Action::Copy, "save-copy"), (Action::Paste, "save-paste")]
+                                {
+                                    let one = button(action, percent(50), 16.0, Tr::new(id));
+                                    reach(action, row.spawn(one).id());
+                                }
+                            });
+                        }
                         if let Some(hero) = page.wearer {
                             if let Some(worn) = &dream.0.worn[hero] {
                                 panel.spawn((Tr::new("keepsakes-worn"), text(16.0, MUTED)));
@@ -1343,7 +1447,10 @@ mod tests {
         texts.push(label(&ended, &settings, Label::Wake));
         let pages =
             [Page::journal(&journal), Page::awaken(3), Page::settings(), Page::keepsakes(1), Page::wake()];
-        for page in pages.into_iter().chain(Page::ending(&ended)) {
+        let refusals = [Refused::NotASave, Refused::Damaged, Refused::Newer].map(Page::refused);
+        let moves = refusals.into_iter().chain([Page::replace(&game, &fresh)]);
+        texts.extend(["save-copy", "save-paste", "copy-title", "copy-done", "copy-failed"].map(Tr::new));
+        for page in pages.into_iter().chain(moves).chain(Page::ending(&ended)) {
             texts.push(page.title);
             texts.extend(page.lines);
             texts.extend(page.confirm.map(|(label, _)| label));
@@ -1444,6 +1551,9 @@ mod tests {
             .init_resource::<Settings>()
             .init_resource::<Pages>()
             .init_resource::<Dragged>()
+            .init_resource::<Clipboard>()
+            .init_resource::<Pasted>()
+            .add_message::<TakeOver>()
             .add_message::<Happened>()
             .add_observer(activate);
         app.world_mut().resource_mut::<Pages>().push(Page::memory(0));
@@ -1479,12 +1589,15 @@ mod tests {
         .init_resource::<Pages>()
         .init_resource::<Layout>()
         .init_resource::<Dragged>()
+        .init_resource::<Clipboard>()
+        .init_resource::<Pasted>()
+        .add_message::<TakeOver>()
         .add_message::<Happened>()
         .add_observer(activate)
         .add_systems(Startup, build)
         .add_systems(
             Update,
-            (press_keys, walk_buttons, enable_buttons, follow_bag, show_page, arrange).chain(),
+            (press_keys, walk_buttons, read_paste, enable_buttons, follow_bag, show_page, arrange).chain(),
         );
         app.world_mut().spawn((Window::default(), bevy::window::PrimaryWindow));
         app.update();
@@ -1647,6 +1760,43 @@ mod tests {
         assert_eq!(focused(&app), Some(Action::LetGo(second)));
         press(&mut app, KeyCode::Enter);
         assert_eq!((game(&app).reverie, game(&app).bag), (second.worth(), vec![first]));
+    }
+
+    #[test]
+    fn a_pasted_save_waits_for_a_yes() {
+        let theirs = Save::new(late_game(), Language::English, Settings::default(), 5.0);
+        let text = save::to_text(&theirs).unwrap();
+        // The system's clipboard is left alone: the answer is put where it would arrive.
+        let paste = |app: &mut App, text: &str| {
+            press(app, KeyCode::KeyO);
+            *app.world_mut().resource_mut::<Pasted>() =
+                Pasted::Asked(ClipboardRead::Ready(Ok(text.to_owned())));
+            app.update();
+            assert_eq!(pages(app), 1, "in place of the settings");
+        };
+        let taken = |app: &mut App| {
+            let mut messages = app.world_mut().resource_mut::<Messages<TakeOver>>();
+            messages.drain().map(|TakeOver(save)| *save).collect::<Vec<_>>()
+        };
+        let mut app = keyboard(Game::new(1));
+        press(&mut app, KeyCode::Tab);
+
+        paste(&mut app, &text[..500]);
+        assert!(!matches!(*app.world().resource::<Pasted>(), Pasted::Ready(_)));
+        press(&mut app, KeyCode::Enter);
+        assert_eq!(pages(&app), 0);
+
+        paste(&mut app, &text);
+        assert_eq!(focused(&app), Some(Action::TurnPage), "it starts on the harmless button");
+        press(&mut app, KeyCode::Escape);
+        assert!(taken(&mut app).is_empty());
+
+        paste(&mut app, &text);
+        press(&mut app, KeyCode::Tab);
+        assert_eq!(focused(&app), Some(Action::Replace));
+        press(&mut app, KeyCode::Enter);
+        assert_eq!(taken(&mut app), [theirs]);
+        assert_eq!(pages(&app), 0);
     }
 
     #[test]

@@ -10,7 +10,9 @@ publish = false
 
 [dependencies]
 # The game makes its own sound as WAV, so Bevy's other audio formats stay off.
-bevy = { version = "0.20.1", default-features = false, features = ["3d", "ui", "bevy_audio", "wav"] }
+bevy = { version = "0.20.1", default-features = false, features = ["3d", "ui", "bevy_audio", "wav", "system_clipboard"] }
+base64 = "0.23"
+crc32fast = "1"
 fluent-bundle = "0.16"
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["float_roundtrip"] }

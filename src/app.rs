@@ -37,6 +37,10 @@ pub struct Dream(pub Game);
 #[derive(Message, Clone, Copy)]
 pub struct Happened(pub Event);
 
+/// The player goes on with a pasted save.
+#[derive(Message, Clone)]
+pub struct TakeOver(pub Box<Save>);
+
 #[derive(Resource)]
 struct SaveFile {
     /// The path with the claim on it; None when this game cannot be saved.
@@ -131,12 +135,14 @@ pub fn run() -> AppExit {
             timer: Timer::from_seconds(AUTOSAVE_SECS, TimerMode::Repeating),
         })
         .add_message::<Happened>()
+        .add_message::<TakeOver>()
         .add_plugins((stage::plugin, hud::plugin))
         .add_systems(PreUpdate, pass_time)
         .add_systems(
             Update,
             (
                 show_icon,
+                take_over,
                 title_window.run_if(resource_changed::<Locale>),
                 fill_screen.run_if(resource_changed::<Settings>),
             ),
@@ -222,6 +228,34 @@ fn pass_time(
             pages.push(Page::memory(index));
         }
         happened.write(Happened(event));
+    }
+}
+
+/// Puts a pasted save in the place of this one, which is kept beside it.
+fn take_over(
+    mut asked: MessageReader<TakeOver>,
+    mut file: ResMut<SaveFile>,
+    mut dream: ResMut<Dream>,
+    locale: Res<Locale>,
+    settings: Res<Settings>,
+    mut pages: ResMut<Pages>,
+) {
+    for TakeOver(save) in asked.read() {
+        if let Some((path, _)) = &file.file {
+            let ours = Save::new(dream.0.clone(), locale.language(), settings.clone(), file.last_seen);
+            if let Err(error) = save::keep_aside(path, &ours) {
+                error!("cannot keep the save that is to be replaced: {error}");
+                pages.push(Page::notice(Notice::NotSaving));
+                continue;
+            }
+        }
+        dream.0 = save.game.clone();
+        // What is still to be read is about the dream that was here.
+        *pages = Pages::default();
+        come_back(&mut dream.0, file.last_seen - save.saved_at, &mut pages);
+        // The next frame writes it.
+        let whole = file.timer.duration();
+        file.timer.set_elapsed(whole);
     }
 }
 
@@ -348,6 +382,47 @@ mod tests {
         }
         come_back(&mut game, 3600.0, &mut pages);
         assert_eq!(pages.unread_journal().unwrap().secs, 3600.0);
+    }
+
+    #[test]
+    fn a_pasted_save_replaces_ours_and_ours_is_kept() {
+        let folder = std::env::temp_dir().join(format!("eternal-sleep-{}-take-over", std::process::id()));
+        let _ = std::fs::remove_dir_all(&folder);
+        let path = folder.join("save.json");
+        let lock = save::claim(&path).unwrap().unwrap();
+        let (mut ours, mut theirs) = (Game::new(1), Game::new(2));
+        ours.fast_forward(600.0);
+        theirs.fast_forward(7200.0);
+        let mut pages = Pages::default();
+        come_back(&mut ours, 600.0, &mut pages);
+        assert_eq!(pages.waiting(), 1);
+        let mut app = App::new();
+        app.insert_resource(Dream(ours.clone()))
+            .insert_resource(Locale::new(Language::English))
+            .init_resource::<Settings>()
+            .insert_resource(pages)
+            .insert_resource(SaveFile {
+                file: Some((path, lock)),
+                failing: false,
+                last_seen: 10_000.0,
+                timer: Timer::from_seconds(AUTOSAVE_SECS, TimerMode::Repeating),
+            })
+            .add_message::<TakeOver>()
+            .add_systems(Update, take_over);
+        let save = Save::new(theirs.clone(), Language::English, Settings::default(), 10_000.0 - 3600.0);
+        app.world_mut().write_message(TakeOver(Box::new(save)));
+        app.update();
+
+        theirs.fast_forward(3600.0);
+        assert_eq!(app.world().resource::<Dream>().0, theirs);
+        assert_eq!(app.world().resource::<Pages>().unread_journal().unwrap().secs, 3600.0);
+        let kept = std::fs::read_dir(&folder).unwrap().map(|e| e.unwrap().path());
+        let kept: Vec<_> = kept.filter(|p| p.extension().is_some_and(|e| e == "json")).collect();
+        assert_eq!(kept.len(), 1);
+        let Loaded::Save(kept) = save::load(&kept[0]).unwrap() else { panic!("ours is not usable") };
+        assert_eq!(kept.game, ours);
+        drop(app);
+        std::fs::remove_dir_all(folder).unwrap();
     }
 
     #[test]

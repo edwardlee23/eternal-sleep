@@ -28,7 +28,8 @@ away. Every tenth depth a Nightmare guards one of the memories you lost.
 ## Play
 
 **[Play in the browser](https://edwardlee23.github.io/eternal-sleep/)**: about 15 MB to
-download, and it needs WebGL 2. Phones will do, held either way. The save stays in that browser. The surroundings
+download, and it needs WebGL 2. Phones will do, held either way. The save stays in that browser, until you take it
+along. The surroundings
 are not blurred there as they are in the programs below.
 
 ### Programs
@@ -73,6 +74,10 @@ cargo run --release
 The programs save every 15 seconds and when they close, in `eternal-sleep/save.json`
 under your user data folder (`%APPDATA%` on Windows, `~/.local/share` on Linux,
 `~/Library/Application Support` on macOS).
+
+To go on in another browser or on another computer, choose *Copy save* in the
+settings, bring the text there, and choose *Paste save*. The dream that was there is
+kept beside the save.
 
 ## Development
 

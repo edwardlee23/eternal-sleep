@@ -5,6 +5,8 @@ its release.
 
 ## Unreleased
 
+- Take your save along: *Copy save* and *Paste save* in the settings move a dream
+  between browsers, the programs and computers.
 - The web version fits phones, upright and on their side, and small windows have
   larger text and buttons.
 - The party deepens its bonds by itself, so it also gets stronger while you are
