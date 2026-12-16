@@ -3,7 +3,7 @@
 What players notice, newest first. The section of a version becomes the notes of
 its release.
 
-## Unreleased
+## 0.4.0 - 2026-12-16
 
 - After the ending, vows: take any of four upon you when you awaken, for a harder sleep
   that brings more Lucidity.
