@@ -10,7 +10,25 @@ publish = false
 
 [dependencies]
 # The game makes its own sound as WAV, so Bevy's other audio formats stay off.
-bevy = { version = "0.20.1", default-features = false, features = ["3d", "ui", "bevy_audio", "wav", "system_clipboard"] }
+# Bevy's own collections of features, "3d" and "ui", bring much that this game does not
+# use (glTF, animation, gamepads, gizmos, ...), and a browser would download all of it.
+bevy = { version = "0.20.1", default-features = false, features = [
+    # The engine itself, and windows on each system.
+    "std", "async_executor", "multi_threaded", "bevy_asset", "bevy_log", "bevy_window", "bevy_winit",
+    "webgl2", "x11", "wayland",
+    # The stage.
+    "bevy_camera", "bevy_color", "bevy_image", "bevy_light", "bevy_mesh", "bevy_material", "bevy_shader",
+    "bevy_render", "bevy_core_pipeline", "bevy_pbr", "bevy_post_process", "hdr",
+    # The tables of the tone mapping are pictures of this kind.
+    "tonemapping_luts", "ktx2", "zstd_rust",
+    # ETERNAL_SLEEP_SHOT, and the test of the icons.
+    "png",
+    # The interface.
+    "bevy_text", "bevy_ui", "bevy_ui_render", "bevy_ui_widgets", "bevy_input_focus", "bevy_picking", "ui_picking",
+    "bevy_clipboard", "system_clipboard",
+    # Sound.
+    "bevy_audio", "wav",
+] }
 base64 = "0.23"
 crc32fast = "1"
 fluent-bundle = "0.16"
@@ -50,3 +68,10 @@ opt-level = 1
 [profile.release]
 lto = "thin"
 codegen-units = 1
+
+# In a browser the program is downloaded first, so there its size counts more. The time
+# of a frame stayed the same.
+[profile.web]
+inherits = "release"
+opt-level = "s"
+lto = "fat"
