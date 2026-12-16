@@ -139,6 +139,9 @@ pub(super) fn choice(game: &Game, settings: &Settings, choice: Choice) -> Tr {
         Choice::Awakening => Tr::new("setting-awakening").message("value", "awakening-by-hand"),
         Choice::Music => Tr::new("setting-music").count("percent", settings.music()),
         Choice::Effects => Tr::new("setting-effects").count("percent", settings.effects()),
+        Choice::Language if settings.follows_system() => {
+            Tr::new("setting-language-system").message("value", "language-name")
+        }
         Choice::Language => Tr::new("setting-language").message("value", "language-name"),
         Choice::TextSize => Tr::new("setting-text-size").count("percent", settings.text_percent()),
         Choice::Motion => Tr::new("setting-motion")

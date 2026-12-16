@@ -15,7 +15,7 @@ pub use pages::{ENDING_PAGES, Notice, Page, Pages};
 
 use crate::{
     app::{Dream, Happened, TakeOver},
-    i18n::{Locale, Tr},
+    i18n::{Language, Locale, Tr},
     save::{self, Refused, Save},
     settings::Settings,
     sim::{BAG, Event, Keepsake, Phase},
@@ -416,7 +416,11 @@ fn perform(
         Action::Change(Choice::Awakening) => {
             game.choose_awakening();
         }
-        Action::Change(Choice::Language) => *locale = Locale::new(locale.language().next()),
+        Action::Change(Choice::Language) => {
+            let language = locale.language().next();
+            settings.pick_language(language, Language::of_system());
+            *locale = Locale::new(language);
+        }
         Action::Change(Choice::TextSize) => settings.next_text_size(),
         Action::Change(Choice::Motion) => settings.calm = !settings.calm,
         Action::Change(Choice::Screen) => settings.fullscreen = !settings.fullscreen,

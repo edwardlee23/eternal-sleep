@@ -60,6 +60,7 @@ awakening-first = 第一次由你決定
 awakening-by-hand = 只由你決定
 awakening-itself = 受困 { $hours } 小時後自動
 setting-language = 語言 · { $value }
+setting-language-system = 語言 · { $value }，跟隨系統
 setting-music = 音樂 · { $percent ->
         [0] 關閉
        *[other] { $percent }%

@@ -96,17 +96,18 @@ pub fn run() -> AppExit {
         Some((path, lock, saved)) => (Some((path, lock)), saved),
         None => (None, None),
     };
-    let (game, language, settings) = match saved {
+    let system = Language::of_system();
+    let (game, language, mut settings) = match saved {
         Some(mut save) => {
             come_back(&mut save.game, now - save.saved_at, &mut pages);
             (save.game, save.language, save.settings)
         }
         None => {
             pages.push(Page::new("intro-title", [Tr::new("intro-text"), Tr::new("intro-hint")]));
-            (Game::new(now.to_bits()), Language::of_system(), Settings::default())
+            (Game::new(now.to_bits()), system, Settings::default())
         }
     };
-    let locale = Locale::new(language);
+    let locale = Locale::new(settings.language(language, system));
     let shot = std::env::var_os("ETERNAL_SLEEP_SHOT").map(PathBuf::from);
 
     let mut app = App::new();

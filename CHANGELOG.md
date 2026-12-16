@@ -3,6 +3,11 @@
 What players notice, newest first. The section of a version becomes the notes of
 its release.
 
+## Unreleased
+
+- The game follows the language of the system, also when that changes later, until you pick
+  another in the settings.
+
 ## 0.5.1 - 2026-12-16
 
 - In a browser, the first visit no longer stands still for seconds after the loading screen.
