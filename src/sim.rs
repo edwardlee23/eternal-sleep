@@ -624,14 +624,28 @@ impl Game {
         true
     }
 
-    /// How often this Nightmare was laid to rest. Each of the first memories was won from
-    /// one, also before they were counted.
+    /// Starts the count of a save from before there was one with what that save shows: each of
+    /// the first memories was won from a Nightmare, and what the party carries was found.
+    pub fn count_what_shows(&mut self) {
+        if self.tally != Tally::default() {
+            return;
+        }
+        for (stratum, count) in self.tally.nightmares.iter_mut().enumerate() {
+            *count = u64::from(self.memories as usize > stratum);
+        }
+        for keepsake in self.worn.iter().flatten().chain(&self.bag) {
+            self.tally.keepsakes[keepsake.kind as usize][keepsake.rarity as usize] += 1;
+        }
+    }
+
+    /// How often this Nightmare was laid to rest. The first versions that counted did not
+    /// start with what the save showed, so it can be more than the count.
     pub fn nightmares_rested(&self, stratum: usize) -> u64 {
         self.tally.nightmares[stratum].max(u64::from(self.memories as usize > stratum))
     }
 
-    /// How many such keepsakes the party has found; at least those that it carries, which
-    /// may be from before they were counted.
+    /// How many such keepsakes the party has found; at least those that it carries, for the
+    /// same reason.
     pub fn keepsakes_found(&self, kind: u32, rarity: u32) -> u64 {
         let carried = self.worn.iter().flatten().chain(&self.bag);
         let carried = carried.filter(|k| (k.kind, k.rarity) == (kind, rarity)).count();
