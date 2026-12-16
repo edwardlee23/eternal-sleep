@@ -31,13 +31,14 @@ away. Every tenth depth a Nightmare guards one of the memories you lost.
 - **Sound**: effects and a music box, made by the game itself. The tune is missing
   its last bar, as long as a memory is, and each place plays it in its own way. It is
   silent behind other windows.
-- **Languages**: English, Spanish (Español, a draft) and Traditional Chinese (繁體中文).
-  The game follows the system until you pick another in the settings. A draft is a
-  translation that no fluent reader has checked yet: corrections are welcome.
+- **Languages**: English, Traditional Chinese (繁體中文), and as drafts Spanish (Español)
+  and Japanese (日本語). The game follows the system until you pick another in the
+  settings. A draft is a translation that no fluent reader has checked yet: corrections
+  are welcome.
 
 ## Play
 
-**[Play in the browser](https://edwardlee23.github.io/eternal-sleep/)**: about 11 MB to
+**[Play in the browser](https://edwardlee23.github.io/eternal-sleep/)**: about 9 MB to
 download, and it needs WebGL 2. Phones will do, held either way. The save stays in
 that browser, until you take it along. The surroundings are not blurred there as they
 are in the programs below.
@@ -101,8 +102,9 @@ Commands, rules and how to add a language are in [AGENTS.md](AGENTS.md).
 
 ## License
 
-The code, art and text are under the [MIT License](LICENSE). The font, a subset
-of [LXGW WenKai TC](https://github.com/lxgw/LxgwWenkaiTC), is under the
+The code, art and text are under the [MIT License](LICENSE). The fonts, subsets
+of [LXGW WenKai TC](https://github.com/lxgw/LxgwWenkaiTC) and
+[Klee One](https://github.com/fontworks-fonts/Klee), are under the
 [SIL Open Font License](assets/fonts/OFL.txt). The libraries inside and their
 licences are in `THIRD-PARTY.html`, in each archive and
 [with the web version](https://edwardlee23.github.io/eternal-sleep/THIRD-PARTY.html).

@@ -33,7 +33,7 @@ use labels::{Choice, Label, show_foe, write_labels};
 use layout::{Part, arrange, fit_window};
 use numbers::{float_numbers, spawn_numbers};
 use pages::{Dragged, Offer, drag_page, end_drag, follow_bag, follow_sleep, show_page};
-use widgets::{GAUGE, HEALTH, LAMP, MOONLIGHT, MUTED, bar, button, paint_buttons, panel, size_text, text};
+use widgets::{GAUGE, HEALTH, LAMP, MOONLIGHT, MUTED, bar, button, paint_buttons, panel, set_text, text};
 
 pub fn plugin(app: &mut App) {
     app.init_resource::<Layout>().init_resource::<Dragged>().init_resource::<Pasted>();
@@ -41,6 +41,7 @@ pub fn plugin(app: &mut App) {
         .add_observer(activate)
         .add_observer(drag_page)
         .add_observer(end_drag)
+        .init_resource::<widgets::Fonts>()
         .add_systems(
             Update,
             (
@@ -61,9 +62,10 @@ pub fn plugin(app: &mut App) {
                 (follow_bag, follow_sleep),
                 show_page,
                 arrange,
-                size_text,
                 spawn_numbers,
                 float_numbers,
+                // After everything that makes texts.
+                set_text,
             )
                 .chain(),
         );

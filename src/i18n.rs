@@ -15,17 +15,40 @@ pub enum Language {
     English,
     #[serde(rename = "es")]
     Spanish,
+    #[serde(rename = "ja")]
+    Japanese,
     #[serde(rename = "zh-TW")]
     TraditionalChinese,
 }
 
+/// A font. The same character is drawn in one way in Chinese and in another in Japanese, so
+/// each has its own; assets/fonts/subset.py makes them.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Letters {
+    /// Traditional Chinese, and all that is written in Latin letters.
+    Traditional,
+    Japanese,
+}
+
+impl Letters {
+    pub const ALL: [Self; 2] = [Self::Traditional, Self::Japanese];
+
+    pub fn font(self) -> &'static [u8] {
+        match self {
+            Self::Traditional => include_bytes!("../assets/fonts/traditional.ttf"),
+            Self::Japanese => include_bytes!("../assets/fonts/japanese.ttf"),
+        }
+    }
+}
+
 impl Language {
-    pub const ALL: [Self; 3] = [Self::English, Self::Spanish, Self::TraditionalChinese];
+    pub const ALL: [Self; 4] = [Self::English, Self::Spanish, Self::Japanese, Self::TraditionalChinese];
 
     pub fn tag(self) -> &'static str {
         match self {
             Self::English => "en",
             Self::Spanish => "es",
+            Self::Japanese => "ja",
             Self::TraditionalChinese => "zh-TW",
         }
     }
@@ -34,6 +57,7 @@ impl Language {
         match self {
             Self::English => include_str!("../assets/locales/en.ftl"),
             Self::Spanish => include_str!("../assets/locales/es.ftl"),
+            Self::Japanese => include_str!("../assets/locales/ja.ftl"),
             Self::TraditionalChinese => include_str!("../assets/locales/zh-TW.ftl"),
         }
     }
@@ -44,6 +68,7 @@ impl Language {
         let language = locale.split(['-', '_', '.']).next().unwrap_or_default().to_ascii_lowercase();
         match language.as_str() {
             "es" => Self::Spanish,
+            "ja" => Self::Japanese,
             "zh" => Self::TraditionalChinese,
             _ => Self::English,
         }
@@ -51,7 +76,14 @@ impl Language {
 
     /// No fluent reader has checked its texts yet, which the list of languages says.
     pub fn is_draft(self) -> bool {
-        matches!(self, Self::Spanish)
+        matches!(self, Self::Spanish | Self::Japanese)
+    }
+
+    pub fn letters(self) -> Letters {
+        match self {
+            Self::Japanese => Letters::Japanese,
+            Self::English | Self::Spanish | Self::TraditionalChinese => Letters::Traditional,
+        }
     }
 
     pub fn of_system() -> Self {
@@ -183,12 +215,13 @@ impl Locale {
 }
 
 /// Three significant digits with the unit the language counts in: thousands in
-/// English and Spanish, myriads (萬, 億, 兆) in Chinese.
+/// English and Spanish, myriads (萬, 億, 兆) in Chinese and Japanese.
 pub fn short_number(value: f64, language: Language) -> String {
     let (step, units): (f64, &[&str]) = match language {
         Language::English => (1e3, &["", "K", "M", "B", "T"]),
         // A thousand millions have no short name of their own, and "billón" is 10^12.
         Language::Spanish => (1e3, &["", "k", "M", "kM", "B"]),
+        Language::Japanese => (1e4, &["", "万", "億", "兆", "京"]),
         Language::TraditionalChinese => (1e4, &["", "萬", "億", "兆", "京"]),
     };
     let mut scaled = value;
@@ -313,12 +346,14 @@ mod tests {
 
     #[test]
     fn the_font_can_draw_every_character() {
-        let font = include_bytes!("../assets/fonts/LXGWWenKaiTC-Subset.ttf");
-        let covered = covered_characters(font);
-        let units = "0123456789.ekKMBT萬億兆京%+-";
         for language in Language::ALL {
-            for c in language.source().chars().chain(units.chars()).filter(|&c| c != '\n') {
-                assert!(covered.contains(&(c as u32)), "{}: {c:?} has no glyph", language.tag());
+            let covered = covered_characters(language.letters().font());
+            // Every unit, and all that a number can be made of.
+            let numbers: String = (0..25).map(|n| short_number(1.5 * 10f64.powi(n), language)).collect();
+            let all = language.source().chars().chain(numbers.chars()).chain("0123456789.e%+-".chars());
+            for c in all.filter(|&c| c != '\n') {
+                let help = "run assets/fonts/subset.py";
+                assert!(covered.contains(&(c as u32)), "{}: {c:?} has no glyph: {help}", language.tag());
             }
         }
     }
@@ -371,6 +406,7 @@ mod tests {
         assert_eq!(zh(9_999.0), "9999");
         assert_eq!(zh(12_345.0), "1.23萬");
         assert_eq!(zh(2.5e8), "2.50億");
+        assert_eq!(short_number(12_345.0, Language::Japanese), "1.23万");
     }
 
     #[test]
@@ -379,7 +415,7 @@ mod tests {
             assert_eq!(Language::of_tag(language.tag()), Some(language));
         }
         assert_eq!(Language::of_tag("tlh"), None);
-        assert_eq!(Language::ALL.map(Language::name), ["English", "Español", "繁體中文"]);
+        assert_eq!(Language::ALL.map(Language::name), ["English", "Español", "日本語", "繁體中文"]);
     }
 
     #[test]
@@ -388,6 +424,7 @@ mod tests {
         assert_eq!(Language::for_locale("en-GB"), Language::English);
         assert_eq!(Language::for_locale("es-419"), Language::Spanish);
         assert_eq!(Language::for_locale("es_MX.UTF-8"), Language::Spanish);
+        assert_eq!(Language::for_locale("ja-JP"), Language::Japanese);
         // Estonian is not Spanish, and nobody has translated Portuguese.
         assert_eq!(Language::for_locale("est"), Language::English);
         assert_eq!(Language::for_locale("pt-BR"), Language::English);
