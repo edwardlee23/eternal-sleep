@@ -3,7 +3,7 @@
 What players notice, newest first. The section of a version becomes the notes of
 its release.
 
-## Unreleased
+## 0.5.2 - 2026-12-16
 
 - The game follows the language of the system, also when that changes later, until you pick
   another in the settings.
