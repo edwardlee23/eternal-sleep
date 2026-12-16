@@ -6,7 +6,7 @@
 A 2.5D idle JRPG about a dreamer who cannot wake up, built with
 [Bevy](https://bevy.org).
 
-![The party fights two shadows in the Paper Sea](docs/screenshot.png)
+![The party fights the Paper Tide, a Nightmare, in the Paper Sea](docs/screenshot.png)
 
 You are asleep. Four figures with your face, Valor, Reason, Mercy and Whimsy,
 fight their way down through the dream, and they keep sinking while you are
