@@ -274,7 +274,7 @@ sleep-awakenings = { $count ->
        *[other] 途中你睜開過 { $count } 次眼睛。
     }
 credits-title = 永眠
-credits-text = 以 Rust 與 Bevy 引擎製作。字體是 LXGW WenKai TC，採用 SIL Open Font License 授權。圖像、鈴聲與那首歌，都由遊戲自己產生。
+credits-text = 以 Rust 與 Bevy 引擎製作。字體是 LXGW WenKai TC 與 Klee One，採用 SIL Open Font License 授權。圖像、鈴聲與那首歌，都由遊戲自己產生。
 credits-libraries = 遊戲使用的程式庫與授權，列在隨附的 THIRD-PARTY.html。
 credits-thanks = 謝謝你留到最後一小節。
 

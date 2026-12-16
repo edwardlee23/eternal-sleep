@@ -11,7 +11,6 @@ use crate::{
 };
 use bevy::{
     app::OnAppExitSystems,
-    asset::AssetId,
     camera::RenderTarget,
     ecs::system::NonSendMarker,
     prelude::*,
@@ -134,13 +133,6 @@ pub fn run() -> AppExit {
     if let Some((_, detail)) = problem {
         error!("{detail}");
     }
-
-    // Replacing the default font spares every text from naming one.
-    let font = Font::from_bytes(include_bytes!("../assets/fonts/LXGWWenKaiTC-Subset.ttf").to_vec());
-    app.world_mut()
-        .resource_mut::<Assets<Font>>()
-        .insert(AssetId::default(), font)
-        .expect("the default font has a fixed id");
 
     if let Some(path) = shot {
         let ready = Drawn::default();

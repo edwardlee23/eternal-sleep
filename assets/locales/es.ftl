@@ -296,7 +296,7 @@ sleep-awakenings = { $count ->
        *[other] Abriste los ojos { $count } veces por el camino.
     }
 credits-title = Sueño eterno
-credits-text = Hecho en Rust con el motor Bevy. Las letras son LXGW WenKai TC, con la licencia SIL Open Font License. Las imágenes, las campanas y la canción las crea el propio juego.
+credits-text = Hecho en Rust con el motor Bevy. Las letras son LXGW WenKai TC y Klee One, con la licencia SIL Open Font License. Las imágenes, las campanas y la canción las crea el propio juego.
 credits-libraries = Las bibliotecas que contiene y sus licencias están en THIRD-PARTY.html, que viene con el juego.
 credits-thanks = Gracias por quedarte hasta el último compás.
 

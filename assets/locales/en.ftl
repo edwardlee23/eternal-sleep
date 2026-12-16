@@ -296,7 +296,7 @@ sleep-awakenings = { $count ->
        *[other] You opened your eyes { $count } times on the way.
     }
 credits-title = Eternal Sleep
-credits-text = Made in Rust with the Bevy engine. The letters are LXGW WenKai TC, under the SIL Open Font License. The pictures, the bells and the song are made by the game itself.
+credits-text = Made in Rust with the Bevy engine. The letters are LXGW WenKai TC and Klee One, under the SIL Open Font License. The pictures, the bells and the song are made by the game itself.
 credits-libraries = The libraries inside and their licences are listed in THIRD-PARTY.html, which comes with the game.
 credits-thanks = Thank you for staying until the last bar.
 

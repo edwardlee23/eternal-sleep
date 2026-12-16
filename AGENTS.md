@@ -63,9 +63,12 @@ Environment variables for development:
 2. Add a variant to `Language` in `src/i18n.rs`, to `ALL` and to each match, and
    its number units to `short_number`. Until a fluent reader has checked every text,
    `is_draft` says so, and the list of languages shows it.
-3. Run the tests: they check ids, variables and that the font has every glyph.
-   The font is a subset of LXGW WenKai TC (Latin, punctuation and Big5), so
-   another script needs a new subset or a further font.
+3. Latin letters are in the fonts. For another script add a font to
+   `assets/fonts/subset.py`, its copyright line to `OFL.txt`, and a variant to `Letters`.
+4. Run the tests: they check ids, variables and that the font has every glyph.
+
+The fonts hold only the characters that the texts use. When a changed text needs another,
+the test says so: run `uv run assets/fonts/subset.py` and commit the fonts with the text.
 
 ## Releasing
 
@@ -103,11 +106,12 @@ A pull request that players will notice adds a line under *Unreleased*.
   `layout.rs` the shapes for phones. `src/app.rs`: clock, window, wiring.
 - `web/`: the page, the worker that keeps the game for playing offline, and their test,
   `smoke.cjs`.
-- `assets/`: locales, the font and the icon, compiled into the program. `build.rs`
+- `assets/`: locales, the fonts and the icon, compiled into the program. `build.rs`
   gives the icon to the Windows program.
 
 ## Status
 
 Playable: battle, growth, offline progress, ten memories, an ending, awakening, English,
-Spanish (a draft) and Traditional Chinese, sound, keepsakes (equipment), lessons for Lucidity, a
-book with goals, vows after the ending, a web version that can be installed.
+Traditional Chinese, drafts of Spanish and Japanese, sound, keepsakes (equipment),
+lessons for Lucidity, a book with goals, vows after the ending, a web version that can be
+installed.

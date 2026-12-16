@@ -1,0 +1,301 @@
+# Eternal Sleep: Japanese (the same ids and variables as en.ftl)
+
+game-title = 永眠
+language-name = 日本語
+
+hero-0 = 勇気
+hero-1 = 理性
+hero-2 = 慈悲
+hero-3 = 気まぐれ
+
+stratum-0 = 浅瀬
+stratum-1 = 沈んだ図書館
+stratum-2 = ぜんまいの果樹園
+stratum-3 = 紙の海
+stratum-4 = 静寂
+
+foe-none = …
+foe-0 = 甲羅 · 軽い攻撃は滑る
+foe-1 = はばたき · 速いがもろい
+foe-2 = 歯車 · だんだん速く回る
+foe-3 = 繕い手 · 仲間の傷を癒やす
+foe-4 = まなざし · 当てた相手を遅くする
+nightmare-0 = 引き波
+nightmare-1 = 司書
+nightmare-2 = 振り子
+nightmare-3 = 紙の潮
+nightmare-4 = 黙する者
+nightmare-0-art = { $name } · 全員に波を浴びせる
+nightmare-1-art = { $name } · 全員の行動をやり直させる
+nightmare-2-art = { $name } · 最も元気な者に重い一撃
+nightmare-3-art = { $name } · 全員を切り、自分を繕う
+nightmare-4-art = { $name } · 全員を打ち、うねりを呑み込む
+nightmare-gathers = { $name }が力を溜めている · うねりで砕ける
+nightmare-gathers-silent = { $name }が力を溜めている
+
+depth = 深度 { $depth }
+depth-boss = 深度 { $depth } · 悪夢
+reverie = 夢想 { $amount }
+lucidity = 明晰 { $amount }
+level = Lv { $level }
+hit-points = { $hp } / { $max }
+bond = 絆 · { $cost }
+bond-rank = 絆 { $rank }
+surge = うねり
+surge-charging = うねり { $percent }%
+awaken = 目覚め +{ $amount }
+awaken-locked = 深度 { $depth } の先で目覚め
+memories = 記憶 { $found }/{ $total }
+continue = 続ける
+cancel = まだ
+page-count = { $at } / { $total }
+
+settings = 設定
+settings-keys = Tab と Enter ですべてのボタンを使えます。1 から 4 で絆を深め、B で深め方を切り替え、スペースでうねりを放ちます。M は記憶、J は夢の本、O はこの設定、L は言語、F11 は全画面です。
+setting-bonds = 絆 · { $value }
+bonds-themselves = 自然に深まる
+bonds-by-hand = 手動のみ
+setting-awakening = 目覚め · { $value }
+awakening-first = 最初の一度は手動
+awakening-by-hand = 手動のみ
+awakening-itself = { $hours } 時間進めないとき
+setting-language = 言語 · { $value }
+setting-language-system = 言語 · { $value }（システムに合わせる）
+languages-title = 言語
+language-system = システムに合わせる · { $name }{ $draft ->
+        [0] {""}
+       *[other] { " " }· 下書き
+    }{ $chosen ->
+        [0] {""}
+       *[other] { " " }· 使用中
+    }
+language-one = { $name }{ $draft ->
+        [0] {""}
+       *[other] { " " }· 下書き
+    }{ $chosen ->
+        [0] {""}
+       *[other] { " " }· 使用中
+    }
+setting-music = 音楽 · { $percent ->
+        [0] オフ
+       *[other] { $percent }%
+    }
+setting-effects = 効果音 · { $percent ->
+        [0] オフ
+       *[other] { $percent }%
+    }
+setting-text-size = 文字の大きさ · { $percent }%
+setting-motion = 動き · { $value }
+motion-full = すべて
+motion-calm = 穏やか
+setting-screen = 画面 · { $value }
+screen-window = ウィンドウ
+screen-full = 全画面
+save-copy = セーブをコピー
+save-paste = セーブを貼り付け
+copy-title = 持っていく
+copy-done = セーブは長い一行の文字としてクリップボードに入りました。メモに残すか、自分宛てに送ってください。別のブラウザやパソコンで続けるには、そこでこの文字をコピーし、設定の「セーブを貼り付け」を選びます。
+copy-failed = クリップボードを使えなかったため、何もコピーされませんでした。
+paste-title = もう一つの夢を続けますか？
+paste-pasted = 貼り付けた夢：深度 { $depth }、記憶 { $memories }、目覚め { $awakenings } 回。
+paste-ours = この夢：深度 { $depth }、記憶 { $memories }、目覚め { $awakenings } 回。
+paste-hint = 貼り付けた夢がこの夢と入れ替わります。この夢は別の名前でセーブの隣に残ります。
+paste-replace = そちらを続ける
+paste-refused = この夢のまま
+paste-nothing = クリップボードにセーブがないか、読み取りが許可されませんでした。先にセーブをコピーし、ブラウザに尋ねられたら許可してください。
+paste-damaged = 文字が壊れているか、セーブの一部しかありません。もう一度、全体をコピーしてください。
+paste-newer = このセーブは新しいバージョンのゲームのものです。先にこちらを更新してください。
+version = バージョン { $number }
+
+intro-title = あなたは眠っている
+intro-text = 横になった覚えはない。暗闇で四つの人影が待っている。どれもあなたの顔をしている。「下へ」と、いちばん勇敢な一人が言う。「なくしたものは、もっと下にある」
+intro-hint = 四人は自分で戦い、沈み、夢想で絆を深めます。あなたがいない間も続きます。好きなときに自分の手で絆を深め、うねりが満ちたら押してください。
+
+notice-title = セーブについて
+notice-not-saving = 現在セーブを書き込めません。ゲームを閉じると、進行が失われるかもしれません。
+notice-set-aside = セーブを読み込めませんでした。別の名前でセーブのフォルダに残してあり、新しいゲームが始まっています。
+notice-already-open = ゲームはすでに別のウィンドウで開いています。このウィンドウでの進行は保存されません。
+
+journal-title = あなたがいない間に
+journal-time = 夢は{ $hours ->
+        [0] {""}
+       *[other] {" "}{ $hours } 時間
+    } { $minutes } 分続いた。
+journal-awakenings = 夢見る人は { $count } 回目を覚まし、また眠った。明晰 +{ $lucidity }
+journal-depth = 深度 { $from } から深度 { $to } へ。
+journal-victories = 影の群れを { $count } 組鎮めた。
+journal-falls = { $count ->
+        [0] 一行は一度も倒れなかった。
+       *[other] 一行は { $count } 回倒れ、また立ち上がった。
+    }
+journal-gains = 夢想 +{ $reverie } · レベル +{ $levels }
+journal-bonds = 絆が { $count } 回深まった。
+journal-keepsakes = 形見を { $count } 個見つけた。
+
+keepsakes-title = 形見 · { $hero }
+keepsakes-hint = 一人が一つ身につけられます。悪夢は必ず一つ残していきます。目覚めると、身につけたものだけが残ります。
+keepsakes-worn = 身につけている
+keepsakes-bag = 袋の中 · { $count }/{ $most }
+keepsake-none = +
+keepsake-let-go = 手放す · { $amount }
+keepsake-0 = { $rarity }時計 · 行動が { $percent }% 速い
+keepsake-1 = { $rarity }オルゴール · 奥義 +{ $percent }%
+keepsake-2 = { $rarity }手紙 · 行動ごとに { $percent }% 回復
+keepsake-3 = { $rarity }ランタン · うねり +{ $percent }%
+keepsake-4 = { $rarity }硬貨 · 夢想 +{ $percent }%
+rarity-0 = 色あせた
+rarity-1 = 澄んだ
+rarity-2 = 鮮やかな
+
+book = 夢の本
+book-foes = 敵
+book-rested = 鎮めた数 { $count }
+book-nightmare = 鎮めた数 { $count } · 砕いた奥義 { $broken }
+book-finds = 形見
+book-found = { $rarity } · { $count }
+find-0 = 時計
+find-1 = オルゴール
+find-2 = 手紙
+find-3 = ランタン
+find-4 = 硬貨
+book-goals = 目標
+goal-progress = { $done } / { $goal }
+goal-reached = 達成
+awoke = 夢見る人は目を覚まし、また眠った · 明晰 +{ $lucidity }
+goal-told = 目標達成 · { $goal }
+goals-told = { $count } 個の目標を達成 · 夢の本にあります
+goal-0 = 深度 { $goal } を越える
+goal-1 = 深度 { $goal } を越える
+goal-2 = 深度 { $goal } を越える
+goal-3 = { $goal } 回目覚める
+goal-4 = { $goal } 回目覚める
+goal-5 = { $goal } の記憶をすべて見つける
+goal-6 = 本当に目を覚ます
+goal-7 = すべての悪夢の奥義をうねりで砕く
+goal-8 = どの敵も百体ずつ鎮める
+goal-9 = 悪夢を { $goal } 体鎮める
+goal-10 = 形見をすべて見つける：色あせた、澄んだ、鮮やかな
+goal-11 = すべての学びを最後まで修める
+
+lessons-title = 学び
+lessons-hint = 学んだことは、何度目覚めても残ります。ここで使った明晰も、一行を強くし続けます。
+lessons-left = 使える明晰 · { $left } / { $all }
+lesson-0 = { $hero } { $rank }/{ $ranks } · 受けるダメージ -{ $effect }% · { $price ->
+        [0] 修了
+       *[other] 明晰 { $price }
+    }
+lesson-1 = { $hero } { $rank }/{ $ranks } · 奥義が当たる敵一体ごとに +{ $effect }% · { $price ->
+        [0] 修了
+       *[other] 明晰 { $price }
+    }
+lesson-2 = { $hero } { $rank }/{ $ranks } · 奥義で倒れた仲間が体力 { $effect }% で起きる · { $price ->
+        [0] 修了
+       *[other] 明晰 { $price }
+    }
+lesson-3 = { $hero } { $rank }/{ $ranks } · 会心の確率 +{ $effect }% · { $price ->
+        [0] 修了
+       *[other] 明晰 { $price }
+    }
+lesson-4 = 全員 { $rank }/{ $ranks } · 新しい眠りが { $effect } 深く始まる · { $price ->
+        [0] 修了
+       *[other] 明晰 { $price }
+    }
+
+awaken-title = 目を開けますか？
+awaken-text = ほんの一瞬、部屋が見えます。そして眠りがあなたを水面へ連れ戻します。深度、レベル、絆、夢想、袋の中身は消えます。記憶と身につけたものは残り、明晰を { $amount } 得ます。
+awaken-hint = 明晰 1 につき、一行の強さも得るものも 10% 増えます。
+awaken-lesson = 何かを学ぶのに足ります。また眠ったら、上の「明晰」を押してください。
+
+vows-held = 誓い ·{ $silence ->
+        [0] {""}
+       *[other] {" "}沈黙
+    }{ $solitude ->
+        [0] {""}
+       *[other] {" "}孤独
+    }{ $dread ->
+        [0] {""}
+       *[other] {" "}畏れ
+    }{ $haste ->
+        [0] {""}
+       *[other] {" "}疾さ
+    }
+vows-hint = 次の眠りへの誓い。守った分だけ、眠りの終わりに得る明晰が増えます。
+vow-0 = 沈黙 +{ $gain }% · うねりが満ちない · { $taken ->
+        [0] まだ
+       *[other] 誓った
+    }{ $depth ->
+        [0] {""}
+       *[other] {" "}· 深度 { $depth } まで守った
+    }
+vow-1 = 孤独 +{ $gain }% · 身につけたものが働かない · { $taken ->
+        [0] まだ
+       *[other] 誓った
+    }{ $depth ->
+        [0] {""}
+       *[other] {" "}· 深度 { $depth } まで守った
+    }
+vow-2 = 畏れ +{ $gain }% · 敵の攻撃が 25% 重い · { $taken ->
+        [0] まだ
+       *[other] 誓った
+    }{ $depth ->
+        [0] {""}
+       *[other] {" "}· 深度 { $depth } まで守った
+    }
+vow-3 = 疾さ +{ $gain }% · 敵の行動が 20% 速い · { $taken ->
+        [0] まだ
+       *[other] 誓った
+    }{ $depth ->
+        [0] {""}
+       *[other] {" "}· 深度 { $depth } まで守った
+    }
+surge-silent = 沈黙
+
+wake = 目を覚ます
+wake-again = 結末
+wake-title = 本当に目を覚ましますか？
+wake-text = 扉に鍵がかかっていたことは一度もない。その向こうには部屋があり、誰かが長いあいだ待っている。
+wake-hint = 夢の中のものは何も失われません。離れたところから続き、結末はまた読めます。
+ending-0-title = 部屋
+ending-0-text = 月は明かりで、明かりはただの明かりだ。天井に、川の形をしたひびがある。こんなに美しいものは見たことがない。手は家のように重い。あなたは指を一本動かす。
+ending-1-title = 最後のページ
+ending-1-text = 倒れた椅子のそばに彼女が立っている。手には手紙、隣の家のひどい猫の話の途中だった。「歌い終えたね」と彼女は言う。「いつも最後まで歌わないのに」ごめんと言いたかった。出てきたのは、あの歌だった。
+ending-2-title = あの冗談
+ending-2-text = それからは、何を話す時間もある。雨のこと、道のこと、空の座席のこと。許すことなんて最初からなかった、と彼女は言い、それでも許してくれる。あの冗談もまだ覚えていた。出来はよくなかった。二人で笑っていると、看護師が何事かと見に来る。
+ending-3-title = 明かり
+ending-3-text = 夜、あなたはみんなと同じように眠る。ときどき四つの人影が待っていて、どれもあなたの顔をしている。明かりはつけたままにしてくれている。「もっと下へ？」と、いちばん勇敢な一人が聞く。今度は、帰り道を知っている。
+sleep-title = この眠り
+sleep-time = あなたは{ $hours ->
+        [0] {""}
+       *[other] {" "}{ $hours } 時間
+    } { $minutes } 分眠った。
+sleep-depth = いちばん深いところは深度 { $depth }。
+sleep-awakenings = { $count ->
+        [0] 途中で目を開けたことは一度もなかった。
+       *[other] 途中で { $count } 回目を開けた。
+    }
+credits-title = 永眠
+credits-text = Rust と Bevy エンジンで作りました。文字は LXGW WenKai TC と Klee One で、SIL Open Font License によるものです。絵も、鐘の音も、あの歌も、ゲーム自身が作り出しています。
+credits-libraries = 使用しているライブラリとライセンスは、ゲームに付属の THIRD-PARTY.html にあります。
+credits-thanks = 最後の一小節まで、ありがとうございました。
+
+memory-found = 記憶が一つ戻った
+memory-0-title = 椅子
+memory-0-text = ベッドのそばに椅子がある。誰かがずっと座っていたので、座面がその人の形になっている。背にかかったあの上着を、あなたは知っている。
+memory-1-title = 雨
+memory-1-text = フロントガラスに雨。あなたは何かに笑っていた。何だったのか思い出したい。ほかの何を望むよりも。
+memory-2-title = あの歌
+memory-2-text = 誰かの声が同じ四小節を口ずさみ、いつも終わりの手前で止まる。あなたはずっと、その拍子で戦っていた。
+memory-3-title = 白い光
+memory-3-text = 月ではない。天井の明かりと、それをのぞき込む人たち。「しっかりして」と声がした。あなたは、下へ沈んでいった。
+memory-4-title = 四つの顔
+memory-4-text = ハンドルを握っていた勇気。秒を数えていた理性。隣の座席へ手を伸ばした慈悲。冗談を言った気まぐれ。みんな、あなただった。
+memory-5-title = 隣の座席
+memory-5-text = 扉が開けられたとき、そこは空だった。彼女はもう自分で外へ出ていた。助けを呼んだのは彼女だった。彼女は無事だ。彼女は無事だ。
+memory-6-title = 暦
+memory-6-text = 誰かが、あなたに分かるように、声に出して日付を消していく。その数が聞こえて、暗闇はとても静かになる。
+memory-7-title = 手紙
+memory-7-text = 彼女が読んでくれる。天気、うわさ話、隣の家のひどい猫。毎晩、同じ言葉で終わる。「急がなくていいよ。でも、ここにいるから」
+memory-8-title = 扉
+memory-8-text = 眠りの底に怪物はいない。扉があるだけで、それを押さえているのはあなただ。彼女が許してくれないのが怖かった。
+memory-9-title = 最後の一小節
+memory-9-text = またあの歌。今度は止まらない。あなたは終わりを口ずさみ、どこか上のほうで椅子が倒れる。もう、いつでも目を覚ませる。夢は明かりをつけたままにしておく。

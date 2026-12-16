@@ -1,7 +1,10 @@
 //! The pieces the interface is made of: colours, texts, buttons and bars.
 
 use super::{Action, Bar};
-use crate::settings::Settings;
+use crate::{
+    i18n::{Letters, Locale},
+    settings::Settings,
+};
 use bevy::{
     input_focus::{InputFocus, InputFocusVisible},
     picking::hover::Hovered,
@@ -118,12 +121,41 @@ pub(super) fn paint_buttons(
     }
 }
 
-/// Scales every text by the player's setting.
-pub(super) fn size_text(settings: Res<Settings>, mut texts: Query<(Ref<TextSize>, &mut TextFont)>) {
+/// The fonts, in the order of [Letters::ALL].
+#[derive(Resource)]
+pub(super) struct Fonts([Handle<Font>; Letters::ALL.len()]);
+
+impl FromWorld for Fonts {
+    fn from_world(world: &mut World) -> Self {
+        let mut fonts = world.resource_mut::<Assets<Font>>();
+        Self(Letters::ALL.map(|letters| fonts.add(Font::from_bytes(letters.font().to_vec()))))
+    }
+}
+
+impl Fonts {
+    /// The font of these letters, and the others for what it lacks: every language is listed
+    /// by its own name.
+    fn of(&self, letters: Letters) -> FontSource {
+        let first = letters as usize;
+        let others = (0..self.0.len()).filter(|&other| other != first);
+        FontSource::list(std::iter::once(first).chain(others).map(|font| &self.0[font]))
+    }
+}
+
+/// Gives every text the font of the language, and scales it by the player's setting.
+pub(super) fn set_text(
+    settings: Res<Settings>,
+    locale: Res<Locale>,
+    fonts: Res<Fonts>,
+    mut texts: Query<(Ref<TextSize>, &mut TextFont)>,
+) {
     let scale = settings.text_percent() as f32 / 100.0;
     for (size, mut font) in &mut texts {
         if settings.is_changed() || size.is_added() {
             font.font_size = FontSize::Px(size.0 * scale);
+        }
+        if locale.is_changed() || size.is_added() {
+            font.font = fonts.of(locale.language().letters());
         }
     }
 }
