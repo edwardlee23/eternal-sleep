@@ -9,6 +9,7 @@ its release.
 - Each of the four can learn a second art, for another kind of fight: Valor stands, Reason
   throws a lance, Mercy scatters embers and Whimsy plays a prank on the whole crowd. They
   are on the page of lessons, and you can switch back at any time.
+- A button with two lines of text is no longer squeezed to the height of one on a long page.
 
 ## 0.6.0 - 2026-12-17
 
