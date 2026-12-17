@@ -3,6 +3,10 @@
 What players notice, newest first. The section of a version becomes the notes of
 its release.
 
+## Unreleased
+
+- On phones the numbers above a figure by the edge no longer run out of the window.
+
 ## 0.6.0 - 2026-12-17
 
 - The four selves no longer all bump into their foes. Valor cuts and leaps, Reason casts
