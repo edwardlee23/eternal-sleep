@@ -27,6 +27,8 @@ away. Every tenth depth a Nightmare guards one of the memories you lost.
   can do so without you, once a sleep gets nowhere.
 - **Meetings**: now and then somebody waits beside the way, with two answers to choose from.
   Whoever is not answered goes by and leaves a little.
+- **Talk**: the four say something to each other now and then, about the place, a fall or a
+  memory. The settings can turn it off.
 - **A book** of whom the party met, what it found, and what there is left to do.
 - **An ending** for whoever finds all ten memories. The dream goes on after it, with vows
   that make a sleep harder and pay for it in Lucidity.
@@ -86,7 +88,7 @@ cargo run --release
 | M | Memories |
 | J | The book |
 | Arrows, Page Up, Page Down | Move a long page |
-| O | Settings: bonds, awakening, language, volumes, text size, calm motion, full screen |
+| O | Settings: bonds, awakening, language, volumes, text size, calm motion, talk, full screen |
 | L | Languages |
 | F11 | Full screen |
 
