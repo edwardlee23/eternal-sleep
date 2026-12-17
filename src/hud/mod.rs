@@ -5,6 +5,7 @@ mod keys;
 mod labels;
 mod layout;
 mod numbers;
+mod pad;
 mod pages;
 #[cfg(test)]
 mod tests;
@@ -32,6 +33,7 @@ use keys::{press_keys, scroll_page, walk_buttons};
 use labels::{Choice, Label, show_foe, write_labels};
 use layout::{Part, arrange, fit_window};
 use numbers::{float_numbers, spawn_numbers};
+use pad::press_pad;
 use pages::{Dragged, Offer, drag_page, end_drag, follow_bag, follow_meeting, follow_sleep, show_page};
 use widgets::{GAUGE, HEALTH, LAMP, MOONLIGHT, MUTED, bar, button, paint_buttons, panel, set_text, text};
 
@@ -45,7 +47,7 @@ pub fn plugin(app: &mut App) {
         .add_systems(
             Update,
             (
-                press_keys,
+                (press_keys, press_pad).chain(),
                 walk_buttons,
                 scroll_page,
                 fit_window,
@@ -364,6 +366,7 @@ fn perform(
     mut clipboard: ResMut<Clipboard>,
     mut pasted: ResMut<Pasted>,
     mut take_over: MessageWriter<TakeOver>,
+    gamepads: Query<(), With<Gamepad>>,
 ) {
     let game = &mut dream.0;
     match action {
@@ -468,7 +471,7 @@ fn perform(
         }
         Action::Settings => {
             if pages.0.is_empty() {
-                pages.push(Page::settings());
+                pages.push(Page::settings(!gamepads.is_empty()));
             }
         }
         Action::Change(Choice::Bonds) => game.tends_bonds = !game.tends_bonds,

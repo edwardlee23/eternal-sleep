@@ -59,6 +59,7 @@ page-count = { $at } / { $total }
 
 settings = Ajustes
 settings-keys = Tab y Enter llegan a todos los botones. De 1 a 4 se estrecha un lazo, B decide quién los estrecha, Espacio suelta la Oleada, T atiende a quien espera, M abre los recuerdos, J el libro, O estos ajustes, L los idiomas y F11 llena la pantalla.
+settings-gamepad = Mando: la palanca izquierda o la cruceta va de botón en botón. De los cuatro botones de la derecha, el de abajo pulsa, el derecho vuelve atrás, el izquierdo suelta la Oleada y el de arriba abre el libro. La palanca derecha mueve una página larga, Start abre estos ajustes y Select atiende a quien espera.
 setting-bonds = Lazos · { $value }
 bonds-themselves = se estrechan solos
 bonds-by-hand = solo a mano

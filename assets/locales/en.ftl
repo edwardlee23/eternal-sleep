@@ -59,6 +59,7 @@ page-count = { $at } / { $total }
 
 settings = Settings
 settings-keys = Tab and Enter reach every button. 1 to 4 deepen a bond, B decides who deepens them, Space releases the Surge, T turns to whoever waits, M opens the memories, J the book, O these settings, L the languages, F11 fills the screen.
+settings-gamepad = Gamepad: the left stick or the cross goes from button to button. Of the four buttons on the right, the lower one presses, the right one goes back, the left one releases the Surge and the upper one opens the book. The right stick moves a long page, Start opens these settings, and Select turns to whoever waits.
 setting-bonds = Bonds · { $value }
 bonds-themselves = deepen by themselves
 bonds-by-hand = only by hand

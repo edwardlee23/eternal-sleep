@@ -58,7 +58,7 @@ warns the first time:
 - **Windows** (x64): choose *More info*, then *Run anyway*.
 - **macOS** (Apple silicon): open it once, then allow it under *System Settings*,
   *Privacy & Security*, *Open Anyway*.
-- **Linux** (x64): needs a Vulkan driver and ALSA, which desktop systems have.
+- **Linux** (x64): needs a Vulkan driver, ALSA and udev, which desktop systems have.
 
 `SHA256SUMS.txt` on the release page has the checksum of each archive.
 
@@ -89,6 +89,19 @@ cargo run --release
 | O | Settings: bonds, awakening, language, volumes, text size, calm motion, full screen |
 | L | Languages |
 | F11 | Full screen |
+
+### Gamepad
+
+| Button | Action |
+|---|---|
+| Left stick, D-pad | Go from button to button in that direction |
+| Lower button (A, ✕) | Press the button, or turn the page |
+| Right button (B, ○) | Close the page, or let go of the button |
+| Left button (X, □) | Release the Surge |
+| Upper button (Y, △) | The book |
+| Right stick | Move a long page |
+| Start | Settings |
+| Select | Turn to whoever waits beside the way |
 
 The programs save every 15 seconds and when they close, in `eternal-sleep/save.json`
 under your user data folder (`%APPDATA%` on Windows, `~/.local/share` on Linux,

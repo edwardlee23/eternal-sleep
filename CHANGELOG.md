@@ -15,6 +15,8 @@ its release.
 - Now and then somebody waits beside the way: twelve meetings with two answers each, for
   Reverie, the Surge, health, a keepsake or a harder fight. Nobody has to answer. T opens
   it, and the book tells whom you met.
+- The whole game can be played with a gamepad. The settings tell its buttons when one is
+  connected.
 - A button with two lines of text is no longer squeezed to the height of one on a long page.
 
 ## 0.6.0 - 2026-12-17

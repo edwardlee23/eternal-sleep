@@ -59,6 +59,7 @@ page-count = { $at } / { $total }
 
 settings = 設定
 settings-keys = Tab と Enter ですべてのボタンを使えます。1 から 4 で絆を深め、B で深め方を切り替え、スペースでうねりを放ちます。T は待っている相手、M は記憶、J は夢の本、O はこの設定、L は言語、F11 は全画面です。
+settings-gamepad = ゲームパッド：左スティックか十字キーでボタンを移ります。右側の四つのボタンは、下で押し、右で戻り、左でうねりを放ち、上で夢の本を開きます。右スティックで長いページを動かし、Start でこの設定、Select で待っている相手を開きます。
 setting-bonds = 絆 · { $value }
 bonds-themselves = 自然に深まる
 bonds-by-hand = 手動のみ
