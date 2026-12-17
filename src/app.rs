@@ -57,6 +57,10 @@ pub struct Happened(pub Event);
 #[derive(Message, Clone)]
 pub struct TakeOver(pub Box<Save>);
 
+/// The pasted save is in the place of the old one.
+#[derive(Message, Clone, Copy)]
+pub struct Replaced;
+
 #[derive(Resource)]
 struct SaveFile {
     /// The path with the claim on it; None when this game cannot be saved.
@@ -161,6 +165,7 @@ pub fn run() -> AppExit {
         })
         .add_message::<Happened>()
         .add_message::<TakeOver>()
+        .add_message::<Replaced>()
         .add_plugins((matter::plugin, stage::plugin, hud::plugin))
         .add_systems(PreUpdate, pass_time)
         .add_systems(
@@ -268,6 +273,7 @@ fn take_over(
     locale: Res<Locale>,
     settings: Res<Settings>,
     mut pages: ResMut<Pages>,
+    mut replaced: MessageWriter<Replaced>,
 ) {
     for TakeOver(save) in asked.read() {
         if let Some((path, _)) = &file.file {
@@ -281,6 +287,7 @@ fn take_over(
         dream.0 = save.game.clone();
         // What is still to be read is about the dream that was here.
         *pages = Pages::default();
+        replaced.write(Replaced);
         come_back(&mut dream.0, file.last_seen - save.saved_at, &mut pages);
         // The next frame writes it.
         let whole = file.timer.duration();
@@ -458,6 +465,7 @@ mod tests {
                 timer: Timer::from_seconds(AUTOSAVE_SECS, TimerMode::Repeating),
             })
             .add_message::<TakeOver>()
+            .add_message::<Replaced>()
             .add_systems(Update, take_over);
         let save = Save::new(theirs.clone(), Language::English, Settings::default(), 10_000.0 - 3600.0);
         app.world_mut().write_message(TakeOver(Box::new(save)));
@@ -465,6 +473,7 @@ mod tests {
 
         theirs.fast_forward(3600.0);
         assert_eq!(app.world().resource::<Dream>().0, theirs);
+        assert_eq!(app.world().resource::<Messages<Replaced>>().len(), 1);
         assert_eq!(app.world().resource::<Pages>().unread_journal().unwrap().secs, 3600.0);
         let kept = std::fs::read_dir(&folder).unwrap().map(|e| e.unwrap().path());
         let kept: Vec<_> = kept.filter(|p| p.extension().is_some_and(|e| e == "json")).collect();

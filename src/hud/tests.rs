@@ -4,11 +4,12 @@ use super::{
     book::news,
     labels::{answer, facing, how_it_ended, keepsake, label, lesson, second_art, version, vow},
     numbers::{NUMBER_CLEARS, NUMBER_PLACES, NUMBER_SECS, free_place, number_left},
-    talk::{LINES, Talk, Words, words},
+    talk::{Face, LINES, Talk, Words, words},
     *,
 };
 use super::{keys::Reachable, pad::nearest};
 use crate::{
+    app::Replaced,
     sim::{
         AWAKEN_DEPTH, FOE_KINDS, Foe, GOALS, Game, HEROES, Journal, KEEPSAKE_KINDS, LESSON_RANKS, LESSONS,
         LETTER, MEETINGS, MEMORIES, Meeting, RARITIES, SECOND_ART_PRICE, SILENCE, STRATA, Unit, VOWS, WATCH,
@@ -266,6 +267,7 @@ fn buttons_do_what_they_say() {
         .init_resource::<Clipboard>()
         .init_resource::<Pasted>()
         .add_message::<TakeOver>()
+        .add_message::<Replaced>()
         .add_message::<Happened>()
         .add_observer(activate);
     app.world_mut().resource_mut::<Pages>().push(Page::memory(0));
@@ -310,6 +312,7 @@ fn keyboard(game: Game) -> App {
     .init_resource::<Clipboard>()
     .init_resource::<Pasted>()
     .add_message::<TakeOver>()
+    .add_message::<Replaced>()
     .add_message::<Happened>()
     .add_observer(activate)
     .add_systems(Startup, build)
@@ -551,19 +554,81 @@ fn the_four_talk_while_it_is_quiet_and_change_nothing() {
 fn somebody_speaks_up_after_a_silence_unless_the_player_wants_none() {
     for talks in [true, false] {
         let mut app = keyboard(Game::new(4));
-        app.insert_resource(TimeUpdateStrategy::ManualDuration(Duration::from_millis(250)));
+        app.insert_resource(TimeUpdateStrategy::ManualDuration(Duration::from_secs(1)));
+        app.world_mut().resource_mut::<Time<Virtual>>().set_max_delta(Duration::from_secs(1));
         app.world_mut().resource_mut::<Settings>().talks = talks;
         app.world_mut().resource_mut::<Dream>().0.phase = Phase::Sinking(1.0);
-        let mut heard = 0;
-        let mut before = None;
-        // Half an hour.
-        for _ in 0..7200 {
-            app.update();
-            let now = talked(&mut app);
-            heard += u32::from(now.is_some() && before.is_none());
-            before = now;
+        // It must not run out of things to say in one place.
+        for hour in 0..if talks { 3 } else { 1 } {
+            let mut heard = 0;
+            let mut before = None;
+            for _ in 0..3600 {
+                app.update();
+                let now = talked(&mut app);
+                heard += u32::from(now.is_some() && before.is_none());
+                before = now;
+            }
+            let fine = if talks { (11..=20).contains(&heard) } else { heard == 0 };
+            assert!(fine, "{talks}, hour {hour}: {heard}");
         }
-        assert!(if talks { (6..=10).contains(&heard) } else { heard == 0 }, "{talks}: {heard}");
+    }
+}
+
+/// Who speaks above the cards, by name and by face.
+fn speaker(app: &mut App) -> (String, Handle<Image>) {
+    let mut texts = app.world_mut().query::<(&Words, &Tr)>();
+    let (_, name) = texts.iter(app.world()).find(|(part, _)| **part == Words::Name).unwrap();
+    let name = Locale::new(Language::English).text(name);
+    let face = app.world_mut().query_filtered::<&ImageNode, With<Face>>().single(app.world()).unwrap();
+    (name, face.image.clone())
+}
+
+#[test]
+fn a_memory_is_talked_about_by_two_and_the_switch_ends_it() {
+    let mut app = keyboard(Game::new(4));
+    let faces: [Handle<Image>; HEROES] =
+        std::array::from_fn(|n| Handle::Uuid(bevy::asset::uuid::Uuid::from_u128(n as u128 + 1), default()));
+    app.insert_resource(Portraits(faces.clone()));
+    app.insert_resource(TimeUpdateStrategy::ManualDuration(Duration::from_millis(250)));
+    app.update();
+    app.world_mut().resource_mut::<Dream>().0.memories = 1;
+    app.update();
+    let said = talked(&mut app).expect("a memory came back");
+    assert!(said.starts_with("Someone sat in that chair"), "{said}");
+    assert_eq!(speaker(&mut app), ("Mercy".into(), faces[2].clone()));
+    for _ in 0..28 {
+        app.update();
+    }
+    let answer = talked(&mut app).expect("another answers");
+    assert!(answer.starts_with("Long enough"), "{answer}");
+    assert_eq!(speaker(&mut app), ("Reason".into(), faces[1].clone()));
+
+    app.world_mut().resource_mut::<Settings>().talks = false;
+    app.update();
+    assert_eq!(talked(&mut app), None);
+}
+
+#[test]
+fn nothing_is_said_about_what_is_long_over_or_was_in_another_dream() {
+    let mut app = keyboard(Game::new(4));
+    app.insert_resource(TimeUpdateStrategy::ManualDuration(Duration::from_millis(250)));
+    app.update();
+    app.world_mut().resource_mut::<Pages>().push(Page::memory(0));
+    app.world_mut().write_message(Happened(Event::PartyFell));
+    app.update();
+    press(&mut app, KeyCode::Escape);
+    app.update();
+    assert_eq!(talked(&mut app), None, "the fall was behind the page");
+
+    app.world_mut().resource_mut::<Pages>().push(Page::memory(0));
+    app.world_mut().resource_mut::<Dream>().0.memories = 1;
+    app.update();
+    app.world_mut().resource_mut::<Dream>().0 = Game::new(5);
+    app.world_mut().write_message(Replaced);
+    press(&mut app, KeyCode::Escape);
+    for _ in 0..20 {
+        app.update();
+        assert_eq!(talked(&mut app), None, "the new dream has no memory yet");
     }
 }
 
@@ -1022,6 +1087,7 @@ fn laid_out(game: Game, width: u32, height: u32) -> App {
     .init_resource::<Settings>()
     .init_resource::<Pages>()
     .add_message::<TakeOver>()
+    .add_message::<Replaced>()
     .add_message::<Happened>();
     plugin(&mut app);
     app.world_mut().spawn(Camera2d);
