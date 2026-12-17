@@ -86,8 +86,8 @@ impl Language {
         }
     }
 
-    /// No fluent reader has checked its texts yet, which the list of languages says.
-    pub fn is_draft(self) -> bool {
+    /// An AI translated its texts, which the list of languages says.
+    pub fn by_ai(self) -> bool {
         matches!(self, Self::Spanish | Self::Japanese | Self::SimplifiedChinese)
     }
 

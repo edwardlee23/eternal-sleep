@@ -62,16 +62,16 @@ awakening-itself = tras { $hours } h sin avanzar
 setting-language = Idioma · { $value }
 setting-language-system = Idioma · { $value }, como el sistema
 languages-title = Idioma
-language-system = Como el sistema · { $name }{ $draft ->
+language-system = Como el sistema · { $name }{ $ai ->
         [0] {""}
-       *[other] { " " }· borrador
+       *[other] { " " }· traducción de IA
     }{ $chosen ->
         [0] {""}
        *[other] { " " }· en uso
     }
-language-one = { $name }{ $draft ->
+language-one = { $name }{ $ai ->
         [0] {""}
-       *[other] { " " }· borrador
+       *[other] { " " }· traducción de IA
     }{ $chosen ->
         [0] {""}
        *[other] { " " }· en uso

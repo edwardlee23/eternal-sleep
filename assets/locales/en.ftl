@@ -62,16 +62,16 @@ awakening-itself = when stuck for { $hours } h
 setting-language = Language · { $value }
 setting-language-system = Language · { $value }, as the system
 languages-title = Language
-language-system = As the system · { $name }{ $draft ->
+language-system = As the system · { $name }{ $ai ->
         [0] {""}
-       *[other] { " " }· a draft
+       *[other] { " " }· AI translation
     }{ $chosen ->
         [0] {""}
        *[other] { " " }· in use
     }
-language-one = { $name }{ $draft ->
+language-one = { $name }{ $ai ->
         [0] {""}
-       *[other] { " " }· a draft
+       *[other] { " " }· AI translation
     }{ $chosen ->
         [0] {""}
        *[other] { " " }· in use

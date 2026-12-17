@@ -62,16 +62,16 @@ awakening-itself = { $hours } 時間進めないとき
 setting-language = 言語 · { $value }
 setting-language-system = 言語 · { $value }（システムに合わせる）
 languages-title = 言語
-language-system = システムに合わせる · { $name }{ $draft ->
+language-system = システムに合わせる · { $name }{ $ai ->
         [0] {""}
-       *[other] { " " }· 下書き
+       *[other] { " " }· AI翻訳
     }{ $chosen ->
         [0] {""}
        *[other] { " " }· 使用中
     }
-language-one = { $name }{ $draft ->
+language-one = { $name }{ $ai ->
         [0] {""}
-       *[other] { " " }· 下書き
+       *[other] { " " }· AI翻訳
     }{ $chosen ->
         [0] {""}
        *[other] { " " }· 使用中

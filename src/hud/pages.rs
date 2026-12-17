@@ -538,7 +538,7 @@ fn offer_languages(panel: &mut ChildSpawnerCommands, now: Option<Language>, reac
         let language = of.unwrap_or_else(Language::of_system);
         let label = Tr::new(if of.is_none() { "language-system" } else { "language-one" })
             .text("name", language.name())
-            .count("draft", u32::from(language.is_draft()))
+            .count("ai", u32::from(language.by_ai()))
             .count("chosen", u32::from(of == now));
         let row = panel.spawn(button(Action::Speak(of), percent(100), 16.0, label)).id();
         reach.add(Action::Speak(of), row);
