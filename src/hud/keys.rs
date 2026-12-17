@@ -18,12 +18,13 @@ use bevy::{
 pub(super) fn press_keys(
     keys: Res<ButtonInput<KeyCode>>,
     pages: Res<Pages>,
-    buttons: Query<(), With<Button>>,
+    reachable: Reachable,
     mut focus: ResMut<InputFocus>,
     mut commands: Commands,
 ) {
     const BONDS: [KeyCode; HEROES] = [KeyCode::Digit1, KeyCode::Digit2, KeyCode::Digit3, KeyCode::Digit4];
-    let on_button = focus.get().is_some_and(|e| buttons.contains(e));
+    // Not one that is gone, such as that of somebody who no longer waits.
+    let on_button = focus.get().is_some_and(|e| reachable.on_screen().iter().any(|&(b, _)| b == e));
     let reading = !pages.is_empty();
     let action = if keys.just_pressed(KeyCode::Space) && !on_button {
         // With the focus on a button, the press is that button's.
@@ -86,8 +87,8 @@ pub(super) fn scroll_by(
     }
 }
 
-/// The buttons that can be pressed now, in the order in which they are read; while a page is
-/// open, only its own.
+/// The buttons on screen, in the order in which they are read; while a page is open, only
+/// its own.
 #[derive(SystemParam)]
 pub(super) struct Reachable<'w, 's> {
     page: Query<'w, 's, Entity, With<PageRoot>>,
@@ -99,13 +100,14 @@ pub(super) struct Reachable<'w, 's> {
 }
 
 impl Reachable<'_, '_> {
-    pub(super) fn buttons(&self) -> Vec<Entity> {
+    /// Each button with whether it can be pressed now.
+    pub(super) fn on_screen(&self) -> Vec<(Entity, bool)> {
         let Some(root) = self.page.iter().chain(&self.hud).next() else { return Vec::new() };
         let left_out = |e| self.nodes.get(e).is_ok_and(|node| node.display == Display::None);
         self.children
             .iter_descendants_depth_first(root)
-            .filter(|&e| self.buttons.get(e) == Ok(false))
-            .filter(|&e| !left_out(e) && !self.parents.iter_ancestors(e).any(left_out))
+            .filter_map(|e| Some((e, !self.buttons.get(e).ok()?)))
+            .filter(|&(e, _)| !left_out(e) && !self.parents.iter_ancestors(e).any(left_out))
             .collect()
     }
 }
@@ -122,20 +124,16 @@ pub(super) fn walk_buttons(
     if !keys.just_pressed(KeyCode::Tab) || keys.any_pressed([KeyCode::AltLeft, KeyCode::AltRight]) {
         return;
     }
-    let reachable = reachable.buttons();
-    if reachable.is_empty() {
-        return;
+    let mut buttons = reachable.on_screen();
+    if keys.any_pressed([KeyCode::ShiftLeft, KeyCode::ShiftRight]) {
+        buttons.reverse();
     }
-    let back = keys.any_pressed([KeyCode::ShiftLeft, KeyCode::ShiftRight]);
-    let last = reachable.len() - 1;
-    let at = focus.get().and_then(|e| reachable.iter().position(|&r| r == e));
-    let next = match (at, back) {
-        (None, false) => 0,
-        (None, true) => last,
-        (Some(at), false) => (at + 1) % reachable.len(),
-        (Some(at), true) => at.checked_sub(1).unwrap_or(last),
-    };
-    focus_on(reachable[next], &mut focus, &mut visible, &mut commands);
+    // On from where it is, also when that button has gone out of use.
+    let at = focus.get().and_then(|e| buttons.iter().position(|&(b, _)| b == e));
+    buttons.rotate_left(at.map_or(0, |at| at + 1));
+    if let Some(&(next, _)) = buttons.iter().find(|(_, in_use)| *in_use) {
+        focus_on(next, &mut focus, &mut visible, &mut commands);
+    }
 }
 
 /// Puts the focus on a button and shows it, also when that is further down a long page.

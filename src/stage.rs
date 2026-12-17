@@ -642,13 +642,14 @@ fn sync_foes(
         let carried = burdens(game.depth).take(if foe.boss { usize::MAX } else { 0 });
         for (slot, burden) in carried.enumerate() {
             let (mesh, tint, size) = mark(&art, burden);
+            let size = size * height / 3.3;
             commands.entity(entity).with_children(|parent| {
                 for piece in 0..MARKS {
                     parent.spawn((
-                        Mark { slot, piece },
+                        Mark { slot, piece, size },
                         Mesh3d(mesh.clone()),
                         MeshMaterial3d(art.tint(tint)),
-                        Transform::from_scale(size * height / 3.3),
+                        Transform::from_scale(size),
                         NotShadowCaster,
                     ));
                 }
@@ -681,6 +682,7 @@ fn sync_foes(
 struct Mark {
     slot: usize,
     piece: usize,
+    size: Vec3,
 }
 
 const MARKS: usize = 3;
@@ -711,6 +713,7 @@ fn turn_marks(
         let angle = turned + share * std::f32::consts::TAU + 0.5;
         let around = actor.height * 0.46;
         // They go with a Nightmare that dissolves.
+        place.scale = mark.size * actor.presence.max(0.001);
         place.translation = Vec3::new(
             ops::cos(angle) * around,
             actor.height * (0.30 + 0.34 * mark.slot as f32) + (1.0 - actor.presence),

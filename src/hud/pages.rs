@@ -3,7 +3,7 @@
 
 use super::{
     Action, book,
-    labels::{Choice, Label, answer, keepsake, lesson, second_art, version, vow},
+    labels::{Choice, Label, keepsake, lesson, second_art, version, vow},
     layout::{Layout, Shape},
     widgets::{LAMP, LINE, MOONLIGHT, MUTED, button, text},
 };
@@ -510,7 +510,7 @@ pub(super) fn show_page(
                                 }
                                 Offer::Foes => book::show_foes(panel, &dream.0, &foe_art, upright),
                                 Offer::Finds => book::show_finds(panel, &dream.0, &keepsake_art, upright),
-                                Offer::Meeting(kind) => offer_answers(panel, &dream.0, kind, &mut reach),
+                                Offer::Meeting(_) => offer_answers(panel, &mut reach),
                                 Offer::Meetings => book::show_meetings(panel, &dream.0),
                                 Offer::Goals => book::show_goals(panel, &dream.0),
                             }
@@ -607,9 +607,10 @@ fn offer_lessons(panel: &mut ChildSpawnerCommands, game: &Game, reach: &mut Reac
     }
 }
 
-fn offer_answers(panel: &mut ChildSpawnerCommands, game: &Game, kind: u32, reach: &mut Reach) {
+/// What they bring follows the depth, and the party goes on while the player reads.
+fn offer_answers(panel: &mut ChildSpawnerCommands, reach: &mut Reach) {
     for of in 0..2 {
-        let row = button(Action::Answer(of), percent(100), 16.0, answer(game, kind, of));
+        let row = button(Action::Answer(of), percent(100), 16.0, Label::Answer(of));
         reach.add(Action::Answer(of), panel.spawn(row).id());
     }
 }

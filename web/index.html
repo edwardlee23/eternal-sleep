@@ -78,10 +78,19 @@
         },
       };
       if (Sound) window.AudioContext = new Proxy(Sound, waking);
-      for (const touch of ["pointerup", "keydown"]) {
-        const wake = () => sounds.filter((s) => s.state === "suspended").forEach((s) => s.resume());
-        window.addEventListener(touch, wake, { capture: true });
-      }
+      const asleep = () => sounds.filter((s) => s.state === "suspended");
+      const wake = () => asleep().forEach((s) => s.resume());
+      for (const touch of ["pointerup", "keydown"]) window.addEventListener(touch, wake, { capture: true });
+      // The buttons of a gamepad count as well, but send no events.
+      setInterval(() => {
+        if (asleep().length === 0) return;
+        try {
+          const pads = [...navigator.getGamepads()];
+          if (pads.some((pad) => pad?.buttons.some((button) => button.pressed))) wake();
+        } catch {
+          // Without gamepads, or where the page may not use them.
+        }
+      }, 100);
 
       /** Claims the save for this tab until it is closed; false when another tab holds it. */
       const claim = () =>

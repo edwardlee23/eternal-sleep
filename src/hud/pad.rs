@@ -84,31 +84,41 @@ pub(super) fn press_pad(
         scroll_by(&mut areas, -leans * time.delta_secs() * 900.0, 0.0);
     }
 
-    let now = pads.iter().find_map(way);
-    let counts = if now != held.way {
-        held.left = HELD_SECS;
-        true
-    } else {
-        held.left -= time.delta_secs();
-        let again = held.left <= 0.0;
-        if again {
-            held.left = STEP_SECS;
-        }
-        again
-    };
-    held.way = now;
+    let buttons = reachable.on_screen();
+    let at = focus.get().and_then(|e| buttons.iter().find(|b| b.0 == e)).copied();
+    let first = buttons.iter().find(|(_, in_use)| *in_use).map(|b| b.0);
 
-    let buttons = reachable.buttons();
-    let at = focus.get().filter(|e| buttons.contains(e));
-    let place = |e: Entity| {
-        places.get(e).ok().map(|(node, place)| (e, Rect::from_center_size(place.translation, node.size())))
-    };
-    if let Some(way) = now.filter(|_| counts) {
-        let to = match at.and_then(place) {
-            Some((at, from)) => {
-                nearest(from, way, buttons.iter().filter(|&&e| e != at).filter_map(|&e| place(e)))
+    const PRESSED: [GamepadButton; 6] = [
+        GamepadButton::South,
+        GamepadButton::East,
+        GamepadButton::West,
+        GamepadButton::North,
+        GamepadButton::Start,
+        GamepadButton::Select,
+    ];
+    // A direction that is held at the same time waits for the next frame.
+    if !PRESSED.into_iter().any(pressed) {
+        let now = pads.iter().find_map(way);
+        if now == held.way {
+            held.left -= time.delta_secs();
+            if held.left > 0.0 {
+                return;
             }
-            None => buttons.first().copied(),
+            held.left = STEP_SECS;
+        } else {
+            *held = Held { way: now, left: HELD_SECS };
+        }
+        let Some(way) = now else { return };
+        let place = |e: Entity| {
+            let (node, place) = places.get(e).ok()?;
+            Some((e, Rect::from_center_size(place.translation, node.size())))
+        };
+        let to = match at.and_then(|(at, _)| place(at)) {
+            Some((at, from)) => {
+                let others = buttons.iter().filter(|&&(e, in_use)| in_use && e != at);
+                nearest(from, way, others.filter_map(|&(e, _)| place(e)))
+            }
+            None => first,
         };
         if let Some(to) = to {
             focus_on(to, &mut focus, &mut visible, &mut commands);
@@ -118,13 +128,16 @@ pub(super) fn press_pad(
 
     let action = if pressed(GamepadButton::South) {
         match at {
-            Some(entity) if visible.0 => {
-                commands.trigger(Activate { entity });
+            // One that is out of use keeps the focus until it can be pressed again.
+            Some((entity, in_use)) if visible.0 => {
+                if in_use {
+                    commands.trigger(Activate { entity });
+                }
                 return;
             }
             _ if reading => Action::TurnPage,
             _ => {
-                if let Some(first) = at.or(buttons.first().copied()) {
+                if let Some(first) = at.map(|b| b.0).or(first) {
                     focus_on(first, &mut focus, &mut visible, &mut commands);
                 }
                 return;
