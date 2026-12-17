@@ -103,7 +103,7 @@ A pull request that players will notice adds a line under *Unreleased*.
 - `src/sound.rs`: effects and music, made in code when the game starts.
 - `src/hud/`: the interface. `mod.rs` has the cards and what each button does, `pages.rs`
   the pages and what can be chosen on them, `book.rs` the book, `labels.rs` the texts that follow the game,
-  `layout.rs` the shapes for phones. `src/app.rs`: clock, window, wiring.
+  `layout.rs` the shapes for phones, `keys.rs` and `pad.rs` the keyboard and the gamepad. `src/app.rs`: clock, window, wiring.
 - `web/`: the page, the worker that keeps the game for playing offline, and their test,
   `smoke.cjs`.
 - `assets/`: locales, the fonts and the icon, compiled into the program. `build.rs`
@@ -113,5 +113,6 @@ A pull request that players will notice adds a line under *Unreleased*.
 
 Playable: battle, growth, offline progress, ten memories, an ending, awakening, English,
 Traditional Chinese, AI translations into Spanish, Japanese and Simplified Chinese, sound,
-keepsakes (equipment), lessons for Lucidity, a book with goals, vows after the ending, a web
-version that can be installed.
+keepsakes (equipment), lessons and second arts for Lucidity, burdens of the deep Nightmares,
+meetings, a book with goals, vows after the ending, keyboard and gamepad, a web version that
+can be installed.
