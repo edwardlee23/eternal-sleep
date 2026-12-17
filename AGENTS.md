@@ -32,7 +32,7 @@ Environment variables for development:
 
 ## Never
 
-- Never use `bevy` in `src/sim.rs`. The rules run without a renderer, which is
+- Never use `bevy` in `src/sim/`. The rules run without a renderer, which is
   what makes time away and the tests possible.
 - Never write text that players see in Rust code. It goes in every file under
   `assets/locales/`.
@@ -93,7 +93,9 @@ A pull request that players will notice adds a line under *Unreleased*.
 
 ## Layout
 
-- `src/sim.rs`: the rules. `src/save.rs`: the save, also as text to take along, kept in files by `src/disk.rs` and
+- `src/sim/`: the rules. `mod.rs` has the state, its check, the ticks and time away, `fight.rs`
+  the fight, `growth.rs` what the party becomes, `meetings.rs` who waits beside the way.
+  `src/save.rs`: the save, also as text to take along, kept in files by `src/disk.rs` and
   in the browser by `src/browser.rs`. `src/i18n.rs`: languages.
   `src/settings.rs`: what the player can change.
 - `src/sprites.rs`: pixel art as text. `src/stage.rs`: the 3D scene. `src/moves.rs`:
