@@ -3,7 +3,7 @@
 What players notice, newest first. The section of a version becomes the notes of
 its release.
 
-## Unreleased
+## 0.6.0 - 2026-12-17
 
 - The four selves no longer all bump into their foes. Valor cuts and leaps, Reason casts
   bolts, Mercy's light climbs around whom it heals, and Whimsy throws knives and strikes
