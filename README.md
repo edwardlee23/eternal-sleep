@@ -8,7 +8,7 @@
 A 2.5D idle JRPG about a dreamer who cannot wake up, built with
 [Bevy](https://bevy.org).
 
-![The party fights in the Drowned Library, then a Nightmare in the Clockwork Orchard and another in the Paper Sea](docs/screenshot.gif)
+![The party defeats the Librarian and a memory returns, two of the four talk about it in the Clockwork Orchard, and a Surge strikes a Nightmare of the deep in the Paper Sea](docs/screenshot.gif)
 
 You are asleep. Four figures with your face, Valor, Reason, Mercy and Whimsy,
 fight their way down through the dream, and they keep sinking while you are

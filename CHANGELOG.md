@@ -3,7 +3,7 @@
 What players notice, newest first. The section of a version becomes the notes of
 its release.
 
-## Unreleased
+## 0.8.0 - 2026-12-17
 
 - The four talk to each other now and then, above the cards: about where they are, a fall, a
   Nightmare they know, or a memory that came back. The settings can turn it off.
