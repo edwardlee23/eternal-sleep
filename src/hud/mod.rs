@@ -7,6 +7,7 @@ mod layout;
 mod numbers;
 mod pad;
 mod pages;
+mod talk;
 #[cfg(test)]
 mod tests;
 mod widgets;
@@ -35,6 +36,7 @@ use layout::{Part, arrange, fit_window};
 use numbers::{float_numbers, spawn_numbers};
 use pad::press_pad;
 use pages::{Dragged, Offer, drag_page, end_drag, follow_bag, follow_meeting, follow_sleep, show_page};
+use talk::{talk, talk_line};
 use widgets::{GAUGE, HEALTH, LAMP, MOONLIGHT, MUTED, bar, button, paint_buttons, panel, set_text, text};
 
 pub fn plugin(app: &mut App) {
@@ -60,7 +62,7 @@ pub fn plugin(app: &mut App) {
                 show_wake,
                 (show_vows, show_meeting),
                 show_foe,
-                tell_goals,
+                (tell_goals, talk).chain(),
                 (follow_bag, follow_sleep, follow_meeting),
                 show_page,
                 arrange,
@@ -257,6 +259,7 @@ fn build(mut commands: Commands, portraits: Res<Portraits>) {
                 Pickable::IGNORE,
             ));
 
+            root.spawn(talk_line());
             root.spawn(meeting_button(Shape::Upright));
 
             root.spawn((
@@ -491,6 +494,7 @@ fn perform(
         }
         Action::Change(Choice::TextSize) => settings.next_text_size(),
         Action::Change(Choice::Motion) => settings.calm = !settings.calm,
+        Action::Change(Choice::Talk) => settings.talks = !settings.talks,
         Action::Change(Choice::Screen) => settings.fullscreen = !settings.fullscreen,
         Action::Change(Choice::Music) => settings.next_music(),
         Action::Change(Choice::Effects) => settings.next_effects(),

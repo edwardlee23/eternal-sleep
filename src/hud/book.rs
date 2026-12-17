@@ -23,6 +23,12 @@ pub(super) struct GoalLine {
     met: Option<Tr>,
 }
 
+impl GoalLine {
+    pub(super) fn tells(&self) -> bool {
+        self.left > 0.0
+    }
+}
+
 const GOAL_SECS: f32 = 6.0;
 
 /// A picture on a tile. What is not known yet is only a shape.

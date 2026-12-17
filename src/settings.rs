@@ -17,6 +17,8 @@ pub struct Settings {
     /// No flashes, shaking, sparks or rushing scenery.
     pub calm: bool,
     pub fullscreen: bool,
+    /// The four talk to each other.
+    pub talks: bool,
     /// The player wants another language than that of the system. Saves from before 0.5.2 do
     /// not tell.
     own_language: Option<bool>,
@@ -30,6 +32,7 @@ impl Default for Settings {
             text_percent: TEXT_SIZES[0],
             calm: false,
             fullscreen: false,
+            talks: true,
             own_language: None,
             music: 50,
             effects: 50,
