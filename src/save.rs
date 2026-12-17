@@ -237,6 +237,13 @@ mod tests {
             save.settings.language(Some(Language::English), Language::TraditionalChinese),
             Language::English
         );
+
+        // With a language picked by hand, and before saves told it by its tag.
+        fs::write(&path, include_str!("../tests/saves/0.5.2.json")).unwrap();
+        let Loaded::Save(mut save) = load(&path).unwrap() else { panic!("the save was set aside") };
+        assert_eq!(save.language(), Some(Language::TraditionalChinese));
+        assert_eq!(save.settings.language(save.language(), Language::English), Language::TraditionalChinese);
+        assert_eq!((save.game.depth, save.game.cleared, save.game.victories), (8, 7, 7));
         fs::remove_dir_all(folder).unwrap();
     }
 
