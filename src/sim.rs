@@ -17,6 +17,9 @@ pub const FOE_KINDS: u32 = 5;
 /// There is nothing below this. A little further down the health of foes would leave
 /// the numbers; a party that plays never gets near.
 pub const DEEPEST: u32 = 5000;
+/// More than a party could ever count, for what is kept in 64 bits and in 32.
+const MOST_COUNTED: u64 = 1 << 53;
+const MOST_COUNTED_SMALL: u32 = 1 << 29;
 /// Depth that must be cleared in this sleep before the dreamer can awaken.
 pub const AWAKEN_DEPTH: u32 = 20;
 
@@ -583,6 +586,7 @@ impl Game {
     }
 
     /// False for a state the rules could never reach, as in a save edited by hand.
+    /// A change of any one value has to end here or play on; a test tries them all.
     pub fn is_sound(&self) -> bool {
         let fair = |v: f64| v.is_finite() && v >= 0.0;
         let share = |v: f64| (0.0..=1.0).contains(&v);
@@ -629,8 +633,24 @@ impl Game {
                     && f.speed > 0.0
                     && share(f.gauge)
             })
+            && self.counts_are_fair()
             && self.heroes.iter().all(|h| h.level >= 1 && fair(h.xp) && fair(h.hp) && share(h.gauge))
             && (0..HEROES).all(|h| fair(self.max_hp(h)) && fair(self.attack(h)))
+    }
+
+    /// Nobody has counted so far that the next one, or their sum, would leave the numbers.
+    fn counts_are_fair(&self) -> bool {
+        let tally = &self.tally;
+        let many = [self.victories, self.falls, self.found];
+        let kinds = [tally.foes, tally.nightmares, tally.broken, tally.burdens];
+        let counts = many
+            .iter()
+            .chain(kinds.iter().flatten())
+            .chain(tally.keepsakes.iter().flatten())
+            .chain(tally.meetings.iter().flatten());
+        let small = self.heroes.iter().flat_map(|h| [h.level, h.actions]);
+        let mut small = small.chain(self.foes.iter().map(|f| f.actions)).chain([self.awakenings]);
+        counts.copied().all(|count| count <= MOST_COUNTED) && small.all(|count| count <= MOST_COUNTED_SMALL)
     }
 
     pub fn stratum(&self) -> u32 {
@@ -2638,6 +2658,121 @@ mod tests {
         }
     }
 
+    /// Puts others in the place of each value of a saved game, one at a time, whatever its name.
+    fn with_one_value_changed(saved: &serde_json::Value) -> Vec<(String, serde_json::Value)> {
+        use serde_json::{Value, json};
+        let places = |at: &Value| -> Vec<String> {
+            match at {
+                Value::Object(of) => of.keys().cloned().collect(),
+                Value::Array(of) => (0..of.len()).map(|i| i.to_string()).collect(),
+                _ => Vec::new(),
+            }
+        };
+        let mut changed = Vec::new();
+        let mut ahead = vec![String::new()];
+        while let Some(path) = ahead.pop() {
+            let at = saved.pointer(&path).unwrap();
+            ahead.extend(places(at).into_iter().map(|place| format!("{path}/{place}")));
+            let others = match at {
+                Value::Bool(old) => vec![json!(!old)],
+                Value::Number(old) if old.is_u64() => {
+                    let old = old.as_u64().unwrap();
+                    let more = [0, 1, old + 1, 50, u64::from(u32::MAX) - 1, u64::from(u32::MAX), u64::MAX];
+                    more.map(|v| json!(v)).to_vec()
+                }
+                Value::Number(old) => {
+                    let old = old.as_f64().unwrap();
+                    [0.0, -1.0, old + 1.0, old / 2.0, 1e-300, 1e18, 1e300, f64::MAX]
+                        .map(|v| json!(v))
+                        .to_vec()
+                }
+                Value::Array(of) => {
+                    let many = of.first().map(|one| json!(vec![one.clone(); 50]));
+                    many.into_iter().chain([json!([])]).collect()
+                }
+                Value::String(_) => {
+                    vec![json!("Fighting"), json!({ "Sinking": 1.0 }), json!({ "Fallen": 1.0 })]
+                }
+                _ => Vec::new(),
+            };
+            for other in others.into_iter().chain([Value::Null]) {
+                let mut copy = saved.clone();
+                let told = format!("{path} = {other}").chars().take(120).collect();
+                *copy.pointer_mut(&path).unwrap() = other;
+                changed.push((told, copy));
+            }
+        }
+        changed
+    }
+
+    #[test]
+    fn a_game_with_any_value_changed_is_refused_or_plays_on() {
+        let mut young = Game::new(5);
+        young.fast_forward(900.0);
+        while young.phase != Phase::Fighting {
+            young.tick(&mut Vec::new());
+        }
+        young.meeting = Some(Meeting { kind: 3, left: 60.0 });
+        // After the ending, with everything that a game can have.
+        let mut old = Game::new(7);
+        play(&mut old, 300);
+        (old.memories, old.ended, old.awakens) = (MEMORIES, true, true);
+        (old.lucidity, old.lessons, old.awakenings) = (1000, [1; LESSONS], 3);
+        (old.second_learned, old.second_used) = ([true; HEROES], [true, false, true, false]);
+        (old.next_vows, old.dare) = ([false, true, true, true], Dare::Ahead);
+        (old.depth, old.best_depth, old.cleared) = (30, 125, 29);
+        while !old.foes.iter().any(|f| f.boss) {
+            old.tick(&mut Vec::new());
+        }
+        assert!(!old.bag.is_empty() && old.worn.iter().any(Option::is_some));
+
+        let (mut refused, mut played) = (0, 0);
+        let mut broken = Vec::new();
+        let mut sinking = Game::new(5);
+        sinking.phase = Phase::Sinking(1.0);
+        for game in [young, old, sinking] {
+            assert!(game.is_sound());
+            for (change, json) in with_one_value_changed(&serde_json::to_value(&game).unwrap()) {
+                let Ok(mut game) = serde_json::from_value::<Game>(json) else {
+                    refused += 1;
+                    continue;
+                };
+                if !game.is_sound() {
+                    refused += 1;
+                    continue;
+                }
+                played += 1;
+                let plays_on = std::panic::catch_unwind(move || {
+                    game.count_what_shows();
+                    let minutes = |game: &mut Game| {
+                        let fights = game.victories + game.falls;
+                        for _ in 0..30 {
+                            game.fast_forward(60.0);
+                            if let Some(meeting) = game.meeting {
+                                game.answer((meeting.kind % 2) as usize, &mut Vec::new());
+                            }
+                            game.unleash_surge(&mut Vec::new());
+                            spend(game);
+                            game.new_goals();
+                            assert!(game.is_sound());
+                        }
+                        assert!(game.victories + game.falls > fights, "it stands still");
+                    };
+                    minutes(&mut game);
+                    (game.cleared, game.best_depth) =
+                        (game.cleared.max(AWAKEN_DEPTH), game.best_depth.max(AWAKEN_DEPTH + 1));
+                    assert!(game.awaken() && game.is_sound());
+                    minutes(&mut game);
+                });
+                if plays_on.is_err() {
+                    broken.push(change);
+                }
+            }
+        }
+        assert!(broken.is_empty(), "{} of {played}: {broken:#?}", broken.len());
+        assert!(refused > 500 && played > 500, "{refused} refused, {played} played");
+    }
+
     #[test]
     fn states_out_of_reach_are_not_sound() {
         let mut fighting = Game::new(4);
@@ -2645,7 +2780,7 @@ mod tests {
             fighting.advance(TICK, &mut Vec::new());
         }
         assert!(fighting.is_sound());
-        let breaks: [(&str, fn(&mut Game)); 25] = [
+        let breaks: [(&str, fn(&mut Game)); 29] = [
             ("awakening by itself before the first time", |g| g.awakens = true),
             ("stuck for less than no time", |g| g.stuck = -1.0),
             ("a vow before the ending", |g| g.next_vows[0] = true),
@@ -2674,6 +2809,12 @@ mod tests {
             ("somebody who waits for ever", |g| g.meeting = Some(Meeting { kind: 0, left: 1e300 })),
             ("nobody before the past", |g| g.until_meeting = -1.0),
             ("fight from before it began", |g| g.fought = -1.0),
+            ("debt", |g| g.reverie = -1.0),
+            ("more memories than there are", |g| g.memories = MEMORIES + 1),
+            ("a crowd that has no room", |g| g.foes = vec![g.foes[0].clone(); MAX_FOES + 1]),
+            ("a bag that holds too much", |g| {
+                g.bag = vec![Keepsake { kind: 0, rarity: 0, depth: 1 }; BAG + 1]
+            }),
             ("keepsake from nowhere", |g| g.bag.push(Keepsake { kind: 0, rarity: 0, depth: 0 })),
         ];
         for (name, break_it) in breaks {
