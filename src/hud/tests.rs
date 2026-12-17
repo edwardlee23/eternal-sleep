@@ -4,6 +4,7 @@ use super::{
     book::news,
     labels::{answer, facing, how_it_ended, keepsake, label, lesson, second_art, version, vow},
     numbers::{NUMBER_CLEARS, NUMBER_PLACES, NUMBER_SECS, free_place, number_left},
+    talk::{LINES, Talk, Words, words},
     *,
 };
 use super::{keys::Reachable, pad::nearest};
@@ -145,6 +146,10 @@ fn labels_and_pages_fill_every_variable() {
         texts.extend([0, 1].map(|of| answer(&game, kind, of)));
         texts.extend(Game::gifts(kind).map(|gift| how_it_ended(kind, Some(gift), 3.0)));
         texts.push(how_it_ended(kind, None, 3.0));
+    }
+    for (n, line) in LINES.iter().enumerate() {
+        texts.push(words(n, false).1);
+        texts.extend(line.answer.map(|_| words(n, true).1));
     }
     texts.extend((0..GOALS).map(|goal| news(&game, &[goal])));
     texts.push(news(&game, &[0, 1]));
@@ -317,7 +322,7 @@ fn keyboard(game: Game) -> App {
             scroll_page,
             read_paste,
             enable_buttons,
-            tell_goals,
+            (tell_goals, talk).chain(),
             follow_bag,
             follow_sleep,
             follow_meeting,
@@ -491,6 +496,75 @@ fn told(app: &mut App) -> Option<String> {
     let mut line = app.world_mut().query_filtered::<(&Tr, &Visibility), With<GoalLine>>();
     let (words, visibility) = line.single(app.world()).unwrap();
     (*visibility == Visibility::Inherited).then(|| Locale::new(Language::English).text(words))
+}
+
+/// What somebody says above the cards, if it shows.
+fn talked(app: &mut App) -> Option<String> {
+    let node = app.world_mut().query_filtered::<&Node, With<Talk>>().single(app.world()).unwrap();
+    let shown = node.display != Display::None;
+    let mut texts = app.world_mut().query::<(&Words, &Tr)>();
+    let (_, words) = texts.iter(app.world()).find(|(part, _)| **part == Words::Said).unwrap();
+    shown.then(|| Locale::new(Language::English).text(words))
+}
+
+#[test]
+fn the_four_talk_while_it_is_quiet_and_change_nothing() {
+    let mut app = keyboard(Game::new(4));
+    app.insert_resource(TimeUpdateStrategy::ManualDuration(Duration::from_millis(250)));
+    let before = game(&app).clone();
+    app.update();
+    assert_eq!(talked(&mut app), None);
+    app.world_mut().write_message(Happened(Event::PartyFell));
+    app.update();
+    let said = talked(&mut app).expect("a fall is worth a word");
+    assert_eq!(focused(&app), None, "it asks for nothing");
+
+    // Behind a page it waits, and is read in full afterwards.
+    app.world_mut().resource_mut::<Pages>().push(Page::memory(0));
+    for _ in 0..80 {
+        app.update();
+        assert_eq!(talked(&mut app), None);
+    }
+    press(&mut app, KeyCode::Escape);
+    app.update();
+    assert_eq!(talked(&mut app), Some(said));
+
+    // A goal comes first, and after it all it is quiet.
+    app.world_mut().resource_mut::<Dream>().0.awakenings = 5;
+    app.update();
+    assert!(told(&mut app).is_some() && talked(&mut app).is_none());
+    for _ in 0..100 {
+        app.update();
+    }
+    assert!(told(&mut app).is_none() && talked(&mut app).is_none());
+
+    // Another fall so soon is not worth one.
+    app.world_mut().write_message(Happened(Event::PartyFell));
+    app.update();
+    assert_eq!(talked(&mut app), None);
+    let mut after = game(&app).clone();
+    (after.awakenings, after.goals_told) = (before.awakenings, before.goals_told);
+    assert_eq!(after, before);
+}
+
+#[test]
+fn somebody_speaks_up_after_a_silence_unless_the_player_wants_none() {
+    for talks in [true, false] {
+        let mut app = keyboard(Game::new(4));
+        app.insert_resource(TimeUpdateStrategy::ManualDuration(Duration::from_millis(250)));
+        app.world_mut().resource_mut::<Settings>().talks = talks;
+        app.world_mut().resource_mut::<Dream>().0.phase = Phase::Sinking(1.0);
+        let mut heard = 0;
+        let mut before = None;
+        // Half an hour.
+        for _ in 0..7200 {
+            app.update();
+            let now = talked(&mut app);
+            heard += u32::from(now.is_some() && before.is_none());
+            before = now;
+        }
+        assert!(if talks { (6..=10).contains(&heard) } else { heard == 0 }, "{talks}: {heard}");
+    }
 }
 
 #[test]

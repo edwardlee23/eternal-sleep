@@ -23,13 +23,14 @@ pub(super) enum Choice {
     Language,
     TextSize,
     Motion,
+    Talk,
     Screen,
     Music,
     Effects,
 }
 
 impl Choice {
-    pub(super) const ALL: [Self; 8] = [
+    pub(super) const ALL: [Self; 9] = [
         Self::Bonds,
         Self::Awakening,
         Self::Language,
@@ -37,6 +38,7 @@ impl Choice {
         Self::Effects,
         Self::TextSize,
         Self::Motion,
+        Self::Talk,
         Self::Screen,
     ];
 }
@@ -197,6 +199,9 @@ pub(super) fn choice(game: &Game, settings: &Settings, choice: Choice) -> Tr {
         Choice::TextSize => Tr::new("setting-text-size").count("percent", settings.text_percent()),
         Choice::Motion => Tr::new("setting-motion")
             .message("value", if settings.calm { "motion-calm" } else { "motion-full" }),
+        Choice::Talk => {
+            Tr::new("setting-talk").message("value", if settings.talks { "talk-on" } else { "talk-off" })
+        }
         Choice::Screen => Tr::new("setting-screen")
             .message("value", if settings.fullscreen { "screen-full" } else { "screen-window" }),
     }
