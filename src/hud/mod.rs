@@ -202,7 +202,13 @@ fn build(mut commands: Commands, portraits: Res<Portraits>) {
                     Node { flex_direction: FlexDirection::Column, ..default() },
                     children![
                         meeting_button(Shape::Short),
-                        (PlaceName, Label::Stratum, text(32.0, MOONLIGHT), TextShadow::default()),
+                        (
+                            PlaceName,
+                            Label::Stratum,
+                            text(32.0, MOONLIGHT),
+                            TextShadow::default(),
+                            Node::default()
+                        ),
                         (Label::Depth, text(19.0, MUTED), TextShadow::default()),
                         (
                             VowLine,
