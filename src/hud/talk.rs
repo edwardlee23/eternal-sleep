@@ -7,10 +7,10 @@ use super::{
     widgets::{INK, LAMP, MOONLIGHT, text},
 };
 use crate::{
-    app::{Dream, Happened},
+    app::{Dream, Happened, Replaced},
     i18n::Tr,
     settings::Settings,
-    sim::{DEPTHS_PER_STRATUM, Event, Game, MERCY, Phase, REASON, VALOR, WHIMSY},
+    sim::{Event, Game, MERCY, Phase, REASON, VALOR, WHIMSY},
     stage::Portraits,
 };
 use bevy::prelude::*;
@@ -26,7 +26,7 @@ pub(super) enum When {
     /// A Nightmare that the party knows.
     Again,
     Awoke,
-    /// Right after this memory came back.
+    /// This memory came back, just now or some time ago.
     Memory(u32),
 }
 
@@ -104,8 +104,9 @@ const SAID_SECS: f32 = 7.0;
 const QUIET_SECS: [f32; 3] = [120.0, 30.0, 1.5];
 /// The least and the spread of the silence before somebody just says something.
 const SILENCE_SECS: (f32, f32) = (180.0, 120.0);
-/// So many others are said before one comes again.
-const REMEMBERED: usize = 12;
+/// So many others are said before one comes again. Fewer than fit in any place, or the party
+/// would run out of things to say there.
+const REMEMBERED: usize = 6;
 
 /// The place where they are read, and who is talking.
 #[derive(Component)]
@@ -162,7 +163,7 @@ impl Talk {
     /// Notices what is worth a word.
     fn watch(&mut self, game: &Game, events: impl Iterator<Item = Event>) {
         for event in events {
-            let known = game.depth <= game.memories * DEPTHS_PER_STRATUM;
+            let known = game.depth < game.best_depth;
             match event {
                 Event::PartyFell => self.moment = self.moment.or(Some(When::Fell)),
                 Event::Encounter if Game::is_boss_depth(game.depth) && known => {
@@ -211,8 +212,13 @@ impl Talk {
         if self.quiet < self.patience || !matches!(game.phase, Phase::Sinking(_)) {
             return None;
         }
-        let here = if self.roll(5) < 3 { When::Place(game.stratum()) } else { When::Anywhere };
-        self.choose(here, game.memories).or_else(|| self.choose(When::Anywhere, game.memories))
+        let about = match self.roll(6) {
+            0..3 => When::Place(game.stratum()),
+            // One that came back while the game was closed was not talked about yet.
+            3 if game.memories > 0 => When::Memory(self.roll(game.memories as usize) as u32),
+            _ => When::Anywhere,
+        };
+        self.choose(about, game.memories).or_else(|| self.choose(When::Anywhere, game.memories))
     }
 }
 
@@ -274,15 +280,25 @@ pub(super) fn talk(
     pages: Res<Pages>,
     portraits: Res<Portraits>,
     mut happened: MessageReader<Happened>,
+    mut replaced: MessageReader<Replaced>,
     goals: Single<&GoalLine>,
     line: Single<(&mut Talk, &mut Node)>,
     mut face: Single<&mut ImageNode, With<Face>>,
     mut texts: Query<(&Words, &mut Tr)>,
 ) {
     let (mut talk, mut node) = line.into_inner();
+    if replaced.read().count() > 0 {
+        // Whatever was on their minds was in the dream that was here.
+        *talk = Talk::default();
+        happened.clear();
+    }
     talk.watch(&dream.0, happened.read().map(|Happened(event)| *event));
     // What the game tells comes first, and nobody talks while the player reads.
     let free = pages.is_empty() && !goals.tells();
+    if !free && matches!(talk.moment, Some(When::Fell | When::Again)) {
+        // It will be long over.
+        talk.moment = None;
+    }
     if !settings.talks {
         (talk.saying, talk.moment) = (None, None);
     } else if free {
@@ -372,6 +388,15 @@ mod tests {
 
         (game.depth, game.awakenings) = (1, 1);
         talk.watch(&game, std::iter::empty());
-        assert_eq!(talk.moment, Some(When::Awoke));
+        assert_eq!(talk.moment.take(), Some(When::Awoke));
+
+        // Far down, where no memories are left to find.
+        (game.depth, game.best_depth, game.memories) = (110, 151, MEMORIES);
+        talk.seen = None;
+        talk.watch(&game, [Event::Encounter].into_iter());
+        assert_eq!(talk.moment.take(), Some(When::Again));
+        (game.depth, game.best_depth) = (161, 161);
+        talk.watch(&game, std::iter::empty());
+        assert_eq!(talk.moment.take(), Some(When::Place(1)), "the deepest place so far is new");
     }
 }
