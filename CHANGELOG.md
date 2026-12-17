@@ -3,7 +3,7 @@
 What players notice, newest first. The section of a version becomes the notes of
 its release.
 
-## Unreleased
+## 0.7.0 - 2026-12-17
 
 - On phones the numbers above a figure by the edge no longer run out of the window.
 - Each of the four can learn a second art, for another kind of fight: Valor stands, Reason
