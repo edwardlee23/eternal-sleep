@@ -38,6 +38,18 @@ pub(super) fn free_place(floating: impl Iterator<Item = (usize, f32)>) -> usize 
     })
 }
 
+/// Where a number begins: beside the middle of its figure, and whole inside the window. By an
+/// edge the place on that side moves to the far end of the other.
+pub(super) fn number_left(middle: f32, place: usize, width: f32, window: f32) -> f32 {
+    let aside = NUMBER_PLACES[place];
+    let outside = |aside: f32| {
+        let left = middle + aside - 14.0;
+        left < 0.0 || left + width > window
+    };
+    let aside = if aside != 0.0 && outside(aside) { -2.0 * aside } else { aside };
+    (middle + aside - 14.0).min(window - width - 4.0).max(4.0)
+}
+
 pub(super) fn spawn_numbers(
     mut commands: Commands,
     locale: Res<Locale>,
@@ -76,10 +88,18 @@ pub(super) fn float_numbers(
     time: Res<Time>,
     scale: Res<UiScale>,
     camera: Single<(&Camera, &GlobalTransform)>,
-    mut numbers: Query<(Entity, &mut FloatingNumber, &mut Node, &mut TextColor, &mut Visibility)>,
+    mut numbers: Query<(
+        Entity,
+        &mut FloatingNumber,
+        &ComputedNode,
+        &mut Node,
+        &mut TextColor,
+        &mut Visibility,
+    )>,
 ) {
     let (camera, view) = *camera;
-    for (entity, mut number, mut node, mut colour, mut visibility) in &mut numbers {
+    let window = camera.logical_viewport_size().map_or(f32::INFINITY, |size| size.x / scale.0);
+    for (entity, mut number, drawn, mut node, mut colour, mut visibility) in &mut numbers {
         number.age += time.delta_secs();
         if number.age >= NUMBER_SECS {
             commands.entity(entity).despawn();
@@ -88,7 +108,8 @@ pub(super) fn float_numbers(
         // At a steady pace, so that numbers in one place keep their distance.
         let rise = number.age / NUMBER_SECS * NUMBER_RISE;
         let Ok(at) = camera.world_to_viewport(view, number.from) else { continue };
-        node.left = px(at.x / scale.0 + NUMBER_PLACES[number.place] - 14.0);
+        let width = drawn.size().x * drawn.inverse_scale_factor();
+        node.left = px(number_left(at.x / scale.0, number.place, width, window));
         node.top = px(at.y / scale.0 - rise - 30.0);
         colour.0.set_alpha(((NUMBER_SECS - number.age) / 0.35).min(1.0));
         *visibility = Visibility::Inherited;

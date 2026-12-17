@@ -3,7 +3,7 @@
 use super::{
     book::news,
     labels::{facing, keepsake, label, lesson, version, vow},
-    numbers::{NUMBER_CLEARS, NUMBER_SECS, free_place},
+    numbers::{NUMBER_CLEARS, NUMBER_PLACES, NUMBER_SECS, free_place, number_left},
     *,
 };
 use crate::{
@@ -197,6 +197,21 @@ fn a_number_takes_the_first_place_that_is_clear() {
     assert_eq!(place(&[(0, 0.1), (1, 0.0)]), 2);
     assert_eq!(place(&[(0, 0.5), (1, 0.0)]), 0);
     assert_eq!(place(&[(0, 0.1), (1, 0.3), (2, 0.0)]), 1);
+}
+
+#[test]
+fn every_number_is_whole_inside_the_window() {
+    // An upright phone, and "4.85萬" in the largest text.
+    let (window, width) = (540.0, 84.0);
+    for middle in [40.0, 270.0, 485.0] {
+        let lefts = std::array::from_fn(|place| number_left(middle, place, width, window));
+        for left in lefts {
+            assert!(left >= 0.0 && left + width <= window, "{middle}: {left}");
+        }
+        let [first, second, third]: [f32; NUMBER_PLACES.len()] = lefts;
+        assert!(first != second && second != third && first != third, "{middle}: {lefts:?}");
+    }
+    assert_eq!(number_left(270.0, 2, width, window), 270.0 + NUMBER_PLACES[2] - 14.0);
 }
 
 #[test]
