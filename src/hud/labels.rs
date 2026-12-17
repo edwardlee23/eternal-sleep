@@ -9,8 +9,8 @@ use crate::{
     i18n::Tr,
     settings::Settings,
     sim::{
-        AWAKEN_DEPTH, DREAD, Foe, Game, HASTE, HEROES, Keepsake, LESSON_RANKS, MEMORIES, SECOND_ART_PRICE,
-        SILENCE, SOLITUDE, STUCK_SECS, burdens,
+        AWAKEN_DEPTH, DREAD, Foe, Game, Gift, HASTE, HEROES, Keepsake, LESSON_RANKS, MEMORIES,
+        SECOND_ART_PRICE, SILENCE, SOLITUDE, STUCK_SECS, burdens,
     },
 };
 use bevy::prelude::*;
@@ -60,6 +60,7 @@ pub(super) enum Label {
     Awaken,
     Memories,
     Wake,
+    Meeting,
     Choice(Choice),
 }
 
@@ -130,6 +131,32 @@ pub(super) fn second_art(game: &Game, hero: usize) -> Tr {
     Tr::new(format!("art-{hero}")).message("hero", format!("hero-{hero}")).whole("state", state)
 }
 
+/// What came of a meeting, or what an answer to it will bring.
+pub(super) fn gift(gift: Option<Gift>, reverie: f64) -> Tr {
+    let id = match gift {
+        None | Some(Gift::Reverie) => "gift-reverie",
+        Some(Gift::Surge) => "gift-surge",
+        Some(Gift::Health) => "gift-health",
+        Some(Gift::Keepsake) => "gift-keepsake",
+        Some(Gift::Dare) => "gift-dare",
+    };
+    Tr::new(id).amount("amount", reverie)
+}
+
+/// One of the two answers to a meeting, with what it brings.
+pub(super) fn answer(game: &Game, kind: u32, answer: usize) -> Tr {
+    let brings = Game::gifts(kind)[answer];
+    Tr::new("meeting-answer")
+        .message("answer", format!("meeting-{kind}-{answer}"))
+        .whole("gift", gift(Some(brings), game.gift_worth(brings)))
+}
+
+/// Tells how a meeting ended.
+pub(super) fn how_it_ended(kind: u32, ended: Option<Gift>, reverie: f64) -> Tr {
+    let id = if ended.is_some() { "meeting-told" } else { "meeting-went-by" };
+    Tr::new(id).message("name", format!("meeting-{kind}")).whole("gift", gift(ended, reverie))
+}
+
 /// The vows of this sleep, by name.
 fn vows(game: &Game) -> Tr {
     let held = |vow: usize| u32::from(game.vows[vow]);
@@ -196,6 +223,11 @@ pub(super) fn label(game: &Game, settings: &Settings, label: Label) -> Tr {
         Label::Awaken => Tr::new("awaken").amount("amount", game.awaken_gain() as f64),
         Label::Wake if game.ended => Tr::new("wake-again"),
         Label::Wake => Tr::new("wake"),
+        Label::Meeting => game.meeting.map_or(Tr::new("foe-none"), |meeting| {
+            Tr::new("meeting-waits")
+                .message("name", format!("meeting-{}", meeting.kind))
+                .count("secs", meeting.left.ceil() as u64)
+        }),
         Label::Memories => Tr::new("memories").count("found", game.memories).count("total", MEMORIES),
     }
 }

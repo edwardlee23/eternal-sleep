@@ -3,7 +3,7 @@
 
 use super::{
     Action, book,
-    labels::{Choice, Label, keepsake, lesson, second_art, version, vow},
+    labels::{Choice, Label, answer, keepsake, lesson, second_art, version, vow},
     layout::{Layout, Shape},
     widgets::{LAMP, LINE, MOONLIGHT, MUTED, button, text},
 };
@@ -49,9 +49,12 @@ pub(super) enum Offer {
     Keepsakes(usize),
     /// Vows for the next sleep.
     Vows,
+    /// The two answers to this meeting.
+    Meeting(u32),
     /// The parts of the book, which are only read.
     Foes,
     Finds,
+    Meetings,
     Goals,
 }
 
@@ -155,13 +158,26 @@ impl Page {
         Self { offer: Offer::Lessons, ..Self::new("lessons-title", [Tr::new("lessons-hint")]) }
     }
 
-    /// The three parts of the book.
-    pub(super) fn book() -> [Self; 3] {
-        let parts = [("book-foes", Offer::Foes), ("book-finds", Offer::Finds), ("book-goals", Offer::Goals)];
+    pub(super) fn meeting(kind: u32) -> Self {
+        let title = Tr::new(format!("meeting-{kind}"));
+        Self {
+            offer: Offer::Meeting(kind),
+            ..Self::titled(title, vec![Tr::new(format!("meeting-{kind}-text"))])
+        }
+    }
+
+    /// The four parts of the book.
+    pub(super) fn book() -> [Self; 4] {
+        let parts = [
+            ("book-foes", Offer::Foes),
+            ("book-finds", Offer::Finds),
+            ("book-meetings", Offer::Meetings),
+            ("book-goals", Offer::Goals),
+        ];
         let mut at = 0;
         parts.map(|(title, offer)| {
             at += 1;
-            Self { offer, place: Some((at, 3)), ..Self::titled(Tr::new(title), Vec::new()) }
+            Self { offer, place: Some((at, 4)), ..Self::titled(Tr::new(title), Vec::new()) }
         })
     }
 
@@ -348,6 +364,15 @@ pub(super) fn follow_sleep(dream: Res<Dream>, mut pages: ResMut<Pages>, mut show
     }
 }
 
+/// Whoever went by cannot be answered any more.
+pub(super) fn follow_meeting(dream: Res<Dream>, mut pages: ResMut<Pages>) {
+    let waits = dream.0.meeting.map(|meeting| meeting.kind);
+    let gone = |page: &Page| matches!(page.offer, Offer::Meeting(kind) if Some(kind) != waits);
+    if pages.0.iter().any(gone) {
+        pages.0.retain(|page| !gone(page));
+    }
+}
+
 /// Where the focus goes when a page is drawn.
 struct Reach {
     /// What the button in use does. It keeps the focus when the page is only drawn again.
@@ -480,6 +505,8 @@ pub(super) fn show_page(
                                 }
                                 Offer::Foes => book::show_foes(panel, &dream.0, &foe_art, upright),
                                 Offer::Finds => book::show_finds(panel, &dream.0, &keepsake_art, upright),
+                                Offer::Meeting(kind) => offer_answers(panel, &dream.0, kind, &mut reach),
+                                Offer::Meetings => book::show_meetings(panel, &dream.0),
                                 Offer::Goals => book::show_goals(panel, &dream.0),
                             }
                         });
@@ -572,6 +599,13 @@ fn offer_lessons(panel: &mut ChildSpawnerCommands, game: &Game, reach: &mut Reac
         if game.can_choose_art(hero) {
             reach.add(Action::Art(hero), row);
         }
+    }
+}
+
+fn offer_answers(panel: &mut ChildSpawnerCommands, game: &Game, kind: u32, reach: &mut Reach) {
+    for of in 0..2 {
+        let row = button(Action::Answer(of), percent(100), 16.0, answer(game, kind, of));
+        reach.add(Action::Answer(of), panel.spawn(row).id());
     }
 }
 

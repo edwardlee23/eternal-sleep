@@ -1,6 +1,7 @@
 //! The book: whom the party met, what it found, and what there is left to do.
 
 use super::{
+    labels::how_it_ended,
     pages::Pages,
     widgets::{LAMP, MOONLIGHT, MUTED, RAISED, text},
 };
@@ -18,6 +19,8 @@ pub(super) struct GoalLine {
     left: f32,
     /// What awakenings brought that were not told yet.
     awoke: u64,
+    /// How a meeting ended.
+    met: Option<Tr>,
 }
 
 const GOAL_SECS: f32 = 6.0;
@@ -136,6 +139,26 @@ fn show_burdens(panel: &mut ChildSpawnerCommands, game: &Game) {
     }
 }
 
+/// Whom the party met beside the way, and how often it gave which answer.
+pub(super) fn show_meetings(panel: &mut ChildSpawnerCommands, game: &Game) {
+    for (kind, [first, second, none]) in game.tally.meetings.iter().copied().enumerate() {
+        let known = first + second + none > 0;
+        let name = if known { Tr::new(format!("meeting-{kind}")) } else { Tr::new("foe-none") };
+        panel.spawn(Node { flex_direction: FlexDirection::Column, ..default() }).with_children(|words| {
+            words.spawn((name, text(16.0, if known { MOONLIGHT } else { MUTED })));
+            if known {
+                let told = Tr::new("book-met")
+                    .message("first", format!("meeting-{kind}-0"))
+                    .message("second", format!("meeting-{kind}-1"))
+                    .count("firsts", first)
+                    .count("seconds", second)
+                    .count("none", none);
+                words.spawn((told, text(15.0, MUTED)));
+            }
+        });
+    }
+}
+
 /// What a goal asks for.
 fn goal(game: &Game, goal: usize) -> Tr {
     Tr::new(format!("goal-{goal}")).count("goal", game.goal(goal).1)
@@ -187,6 +210,9 @@ pub(super) fn tell_goals(
         if let Event::Awoke { lucidity } = *event {
             line.awoke += lucidity;
         }
+        if let Event::Met { kind, gift, reverie } = *event {
+            line.met = Some(how_it_ended(kind, gift, reverie));
+        }
     }
     if !pages.is_empty() {
         return;
@@ -196,6 +222,9 @@ pub(super) fn tell_goals(
         let new = dream.0.new_goals();
         if line.awoke > 0 {
             *words = Tr::new("awoke").amount("lucidity", std::mem::take(&mut line.awoke) as f64);
+            line.left = GOAL_SECS;
+        } else if let Some(met) = line.met.take() {
+            *words = met;
             line.left = GOAL_SECS;
         } else if !new.is_empty() {
             *words = news(&dream.0, &new);
