@@ -3,7 +3,7 @@
 
 use super::{
     Action, book,
-    labels::{Choice, Label, keepsake, lesson, version, vow},
+    labels::{Choice, Label, keepsake, lesson, second_art, version, vow},
     layout::{Layout, Shape},
     widgets::{LAMP, LINE, MOONLIGHT, MUTED, button, text},
 };
@@ -444,7 +444,6 @@ pub(super) fn show_page(
                     // All but the last row scrolls when the window is too low for it.
                     let body = Node {
                         flex_direction: FlexDirection::Column,
-                        row_gap: px(14),
                         min_height: px(0),
                         // Room for the ring around a button.
                         padding: UiRect::all(px(4)),
@@ -454,27 +453,36 @@ pub(super) fn show_page(
                     };
                     // A page drawn again after a choice stays where the player had moved it.
                     let at = scrolled.iter().next().filter(|_| page.offer.is_drawn_again());
-                    frame.spawn((ScrollArea, at.cloned().unwrap_or_default(), body)).with_children(|panel| {
-                        panel.spawn((page.title.clone(), text(30.0, LAMP)));
-                        for line in &page.lines {
-                            panel.spawn((line.clone(), text(20.0, MOONLIGHT)));
-                        }
-                        match page.offer {
-                            Offer::Nothing => {}
-                            Offer::Settings => offer_settings(panel, upright, &mut reach),
-                            Offer::Languages => {
-                                let now = (!settings.follows_system()).then(|| locale.language());
-                                offer_languages(panel, now, &mut reach);
+                    // What scrolls keeps its height, or a button with two lines shrinks to one.
+                    let content = Node {
+                        flex_direction: FlexDirection::Column,
+                        flex_shrink: 0.0,
+                        row_gap: px(14),
+                        ..default()
+                    };
+                    frame.spawn((ScrollArea, at.cloned().unwrap_or_default(), body)).with_children(|area| {
+                        area.spawn(content).with_children(|panel| {
+                            panel.spawn((page.title.clone(), text(30.0, LAMP)));
+                            for line in &page.lines {
+                                panel.spawn((line.clone(), text(20.0, MOONLIGHT)));
                             }
-                            Offer::Lessons => offer_lessons(panel, &dream.0, &mut reach),
-                            Offer::Vows => offer_vows(panel, &dream.0, &mut reach),
-                            Offer::Keepsakes(hero) => {
-                                offer_keepsakes(panel, &dream.0, hero, upright, &mut reach);
+                            match page.offer {
+                                Offer::Nothing => {}
+                                Offer::Settings => offer_settings(panel, upright, &mut reach),
+                                Offer::Languages => {
+                                    let now = (!settings.follows_system()).then(|| locale.language());
+                                    offer_languages(panel, now, &mut reach);
+                                }
+                                Offer::Lessons => offer_lessons(panel, &dream.0, &mut reach),
+                                Offer::Vows => offer_vows(panel, &dream.0, &mut reach),
+                                Offer::Keepsakes(hero) => {
+                                    offer_keepsakes(panel, &dream.0, hero, upright, &mut reach);
+                                }
+                                Offer::Foes => book::show_foes(panel, &dream.0, &foe_art, upright),
+                                Offer::Finds => book::show_finds(panel, &dream.0, &keepsake_art, upright),
+                                Offer::Goals => book::show_goals(panel, &dream.0),
                             }
-                            Offer::Foes => book::show_foes(panel, &dream.0, &foe_art, upright),
-                            Offer::Finds => book::show_finds(panel, &dream.0, &keepsake_art, upright),
-                            Offer::Goals => book::show_goals(panel, &dream.0),
-                        }
+                        });
                     });
                     frame
                         .spawn(Node {
@@ -555,6 +563,14 @@ fn offer_lessons(panel: &mut ChildSpawnerCommands, game: &Game, reach: &mut Reac
         let row = panel.spawn(row).id();
         if game.can_learn(of) {
             reach.add(Action::Learn(of), row);
+        }
+    }
+    panel.spawn((Tr::new("arts-hint"), text(16.0, MUTED)));
+    for hero in 0..HEROES {
+        let row = button(Action::Art(hero), percent(100), 16.0, second_art(game, hero));
+        let row = panel.spawn(row).id();
+        if game.can_choose_art(hero) {
+            reach.add(Action::Art(hero), row);
         }
     }
 }

@@ -218,6 +218,15 @@ lesson-4 = Everyone { $rank }/{ $ranks } · a new sleep begins { $effect } depth
        *[other] { $price } Lucidity
     }
 
+arts-hint = Each of them can learn a second art, for another kind of fight. Press it again to go back to the first.
+art-0 = { $hero } · Stand: a lighter blow, and health comes back · { $state }
+art-1 = { $hero } · Lance: everything on the strongest foe · { $state }
+art-2 = { $hero } · Ember: burns every foe and heals the most wounded · { $state }
+art-3 = { $hero } · Prank: a scratch for every foe, and a crowd loses time · { $state }
+art-price = { $price } Lucidity
+art-used = in use
+art-rests = resting
+
 awaken-title = Open your eyes?
 awaken-text = For a moment you will see the room. Then sleep takes you back to the surface: depth, levels, bonds, Reverie and the bag are gone. Your memories and what you wear stay, and you gain { $amount } Lucidity.
 awaken-hint = Each point of Lucidity makes the party 10% stronger, and so is all they earn.

@@ -201,6 +201,15 @@ lesson-4 = 全队 { $rank }/{ $ranks } · 新的沉睡从更深 { $effect } 层�
        *[other] 清明 { $price }
     }
 
+arts-hint = 每个人都能学会第二项绝技，适合另一种战斗。再按一次就换回第一项。
+art-0 = { $hero } · 坚守：较轻的一击，并恢复自己的生命 · { $state }
+art-1 = { $hero } · 长枪：全力击向最强的敌人 · { $state }
+art-2 = { $hero } · 余烬：灼烧所有敌人，治疗伤得最重的人 · { $state }
+art-3 = { $hero } · 恶作剧：擦伤所有敌人，敌人越多拖得越久 · { $state }
+art-price = 清明 { $price }
+art-used = 使用中
+art-rests = 休息中
+
 awaken-title = 睁开眼睛？
 awaken-text = 你会看见那个房间，只有一瞬间。接着睡意会把你带回水面：深度、等级、羁绊、幻想与袋中的东西都会消失。记忆与戴着的纪念物会留下，并获得 { $amount } 点清明。
 awaken-hint = 每一点清明，都让队伍的力量与收获提高 10%。

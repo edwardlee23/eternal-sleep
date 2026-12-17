@@ -218,6 +218,15 @@ lesson-4 = Todos { $rank }/{ $ranks } · un nuevo sueño empieza { $effect } niv
        *[other] { $price } de Lucidez
     }
 
+arts-hint = Cada cual puede aprender un segundo arte, para otra clase de combate. Púlsalo otra vez para volver al primero.
+art-0 = { $hero } · Firmeza: un golpe más leve, y recupera vida · { $state }
+art-1 = { $hero } · Lanza: todo contra el enemigo más fuerte · { $state }
+art-2 = { $hero } · Brasa: quema a todos los enemigos y cura a quien esté peor · { $state }
+art-3 = { $hero } · Travesura: un rasguño a cada enemigo, y la multitud pierde tiempo · { $state }
+art-price = { $price } de Lucidez
+art-used = en uso
+art-rests = en reposo
+
 awaken-title = ¿Abrir los ojos?
 awaken-text = Por un momento verás la habitación. Luego el sueño te devuelve a la superficie: la profundidad, los niveles, los lazos, el Ensueño y la bolsa se pierden. Tus recuerdos y lo que llevas puesto quedan, y ganas { $amount } de Lucidez.
 awaken-hint = Cada punto de Lucidez hace al grupo un 10% más fuerte, y aumenta igual todo lo que gana.
