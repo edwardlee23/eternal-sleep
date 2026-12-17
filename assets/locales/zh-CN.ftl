@@ -1,0 +1,301 @@
+# 永眠：简体中文（消息 id 与变量须和 en.ftl 相同）
+
+game-title = 永眠
+language-name = 简体中文
+
+hero-0 = 勇气
+hero-1 = 理性
+hero-2 = 慈悲
+hero-3 = 奇想
+
+stratum-0 = 浅眠之滩
+stratum-1 = 沉没图书馆
+stratum-2 = 发条果园
+stratum-3 = 纸之海
+stratum-4 = 寂静
+
+foe-none = …
+foe-0 = 硬壳 · 轻击会滑开
+foe-1 = 飞影 · 快而脆弱
+foe-2 = 齿轮 · 越转越快
+foe-3 = 缝补者 · 为伤者疗伤
+foe-4 = 凝视 · 拖慢被它击中的人
+nightmare-0 = 暗流
+nightmare-1 = 图书馆员
+nightmare-2 = 钟摆
+nightmare-3 = 纸潮
+nightmare-4 = 无声者
+nightmare-0-art = { $name } · 一道浪打向所有人
+nightmare-1-art = { $name } · 让所有人的行动重来
+nightmare-2-art = { $name } · 重击生命最多的人
+nightmare-3-art = { $name } · 割伤所有人并修补自己
+nightmare-4-art = { $name } · 击中所有人并吞掉梦涌
+nightmare-gathers = { $name }正在蓄力 · 梦涌可以打断
+nightmare-gathers-silent = { $name }正在蓄力
+
+depth = 深度 { $depth }
+depth-boss = 深度 { $depth } · 梦魇
+reverie = 幻想 { $amount }
+lucidity = 清明 { $amount }
+level = Lv { $level }
+hit-points = { $hp } / { $max }
+bond = 羁绊 · { $cost }
+bond-rank = 羁绊 { $rank }
+surge = 梦涌
+surge-charging = 梦涌 { $percent }%
+awaken = 苏醒 +{ $amount }
+awaken-locked = 深度 { $depth } 后可苏醒
+memories = 记忆 { $found }/{ $total }
+continue = 继续
+cancel = 再等等
+page-count = { $at } / { $total }
+
+settings = 设置
+settings-keys = Tab 与 Enter 可以操作每个按钮。1 到 4 加深羁绊，B 切换羁绊的加深方式，空格键释放梦涌，M 翻阅记忆，J 打开梦之书，O 打开设置，L 选择语言，F11 切换全屏。
+setting-bonds = 羁绊 · { $value }
+bonds-themselves = 自己加深
+bonds-by-hand = 只由你加深
+setting-awakening = 苏醒 · { $value }
+awakening-first = 第一次由你决定
+awakening-by-hand = 只由你决定
+awakening-itself = 受困 { $hours } 小时后自动
+setting-language = 语言 · { $value }
+setting-language-system = 语言 · { $value }，跟随系统
+languages-title = 语言
+language-system = 跟随系统 · { $name }{ $draft ->
+        [0] {""}
+       *[other] { " " }· 草稿
+    }{ $chosen ->
+        [0] {""}
+       *[other] { " " }· 使用中
+    }
+language-one = { $name }{ $draft ->
+        [0] {""}
+       *[other] { " " }· 草稿
+    }{ $chosen ->
+        [0] {""}
+       *[other] { " " }· 使用中
+    }
+setting-music = 音乐 · { $percent ->
+        [0] 关闭
+       *[other] { $percent }%
+    }
+setting-effects = 音效 · { $percent ->
+        [0] 关闭
+       *[other] { $percent }%
+    }
+setting-text-size = 文字大小 · { $percent }%
+setting-motion = 动态效果 · { $value }
+motion-full = 完整
+motion-calm = 平静
+setting-screen = 画面 · { $value }
+screen-window = 窗口
+screen-full = 全屏
+save-copy = 复制存档
+save-paste = 粘贴存档
+copy-title = 带着走
+copy-done = 存档已经在剪贴板里，是一长行文字。把它存进笔记，或传给自己。想在另一个浏览器或另一台电脑继续时，在那里复制这段文字，再到设置选“粘贴存档”。
+copy-failed = 无法使用剪贴板，所以没有复制任何东西。
+paste-title = 要继续另一场梦吗？
+paste-pasted = 粘贴的梦：深度 { $depth }，记忆 { $memories }，苏醒 { $awakenings } 次。
+paste-ours = 这一场梦：深度 { $depth }，记忆 { $memories }，苏醒 { $awakenings } 次。
+paste-hint = 粘贴的梦会取代这一场。这一场会以另一个名称留在存档旁边。
+paste-replace = 继续那场梦
+paste-refused = 这场梦不变
+paste-nothing = 剪贴板里没有存档，或游戏没有获准读取。请先复制一份存档，浏览器询问时请选允许。
+paste-damaged = 这段文字已损坏，或只是存档的一部分。请重新复制完整的文字。
+paste-newer = 这份存档来自较新版本的游戏。请先更新这一个。
+version = 版本 { $number }
+
+intro-title = 你睡着了
+intro-text = 你不记得自己是何时躺下的。黑暗中有四个人影在等你，每一个都有你的脸。“往下走，”最勇敢的那个说，“我们弄丢的东西，在更深的地方。”
+intro-hint = 他们会自己战斗、下沉，也会用幻想加深羁绊，你离开时也不会停。你随时可以亲手加深羁绊，梦涌蓄满时按下它。
+
+notice-title = 关于你的存档
+notice-not-saving = 游戏目前无法写入存档，关闭后进度可能会丢失。
+notice-set-aside = 无法读取你的存档。它仍以另一个文件名留在存档文件夹里，游戏已重新开始。
+notice-already-open = 游戏已经在另一个窗口打开，在这个窗口的进度不会保存。
+
+journal-title = 你离开的时候
+journal-time = 梦持续了{ $hours ->
+        [0] {""}
+       *[other] {" "}{ $hours } 小时
+    } { $minutes } 分钟。
+journal-awakenings = 梦者醒来 { $count } 次，又睡着了。清明 +{ $lucidity }
+journal-depth = 从深度 { $from } 到深度 { $to }。
+journal-victories = 平息了 { $count } 群暗影。
+journal-falls = { $count ->
+        [0] 队伍从未倒下。
+       *[other] 队伍倒下 { $count } 次，又站了起来。
+    }
+journal-gains = 幻想 +{ $reverie } · 等级 +{ $levels }
+journal-bonds = 羁绊加深了 { $count } 次。
+journal-keepsakes = 找到 { $count } 件纪念物。
+
+keepsakes-title = 纪念物 · { $hero }
+keepsakes-hint = 每个人可以戴一件。梦魇必定会留下一件。苏醒时，只有戴着的会留下。
+keepsakes-worn = 戴着
+keepsakes-bag = 袋中 · { $count }/{ $most }
+keepsake-none = +
+keepsake-let-go = 放手 · { $amount }
+keepsake-0 = { $rarity }的怀表 · 行动加快 { $percent }%
+keepsake-1 = { $rarity }的音乐盒 · 绝技 +{ $percent }%
+keepsake-2 = { $rarity }的信 · 每次行动恢复 { $percent }%
+keepsake-3 = { $rarity }的灯笼 · 梦涌 +{ $percent }%
+keepsake-4 = { $rarity }的硬币 · 幻想 +{ $percent }%
+rarity-0 = 褪色
+rarity-1 = 清晰
+rarity-2 = 鲜明
+
+book = 梦之书
+book-foes = 敌人
+book-rested = 已平息 { $count }
+book-nightmare = 已平息 { $count } · 打断绝技 { $broken }
+book-finds = 纪念物
+book-found = { $rarity } · { $count }
+find-0 = 怀表
+find-1 = 音乐盒
+find-2 = 信
+find-3 = 灯笼
+find-4 = 硬币
+book-goals = 目标
+goal-progress = { $done } / { $goal }
+goal-reached = 已达成
+awoke = 梦者醒来，又睡着了 · 清明 +{ $lucidity }
+goal-told = 达成目标 · { $goal }
+goals-told = 达成 { $count } 个目标 · 写在梦之书里
+goal-0 = 通过深度 { $goal }
+goal-1 = 通过深度 { $goal }
+goal-2 = 通过深度 { $goal }
+goal-3 = 苏醒 { $goal } 次
+goal-4 = 苏醒 { $goal } 次
+goal-5 = 找回全部 { $goal } 段记忆
+goal-6 = 真正醒来
+goal-7 = 用梦涌打断每一只梦魇的绝技
+goal-8 = 每一种敌人都平息一百个
+goal-9 = 平息 { $goal } 只梦魇
+goal-10 = 找到每一种纪念物：褪色、清晰与鲜明
+goal-11 = 把每一项领悟学到底
+
+lessons-title = 领悟
+lessons-hint = 学会的东西，每次苏醒后都会留下。花掉的清明，仍会让队伍变强。
+lessons-left = 可用的清明 · { $left } / { $all }
+lesson-0 = { $hero } { $rank }/{ $ranks } · 受到的伤害减少 { $effect }% · { $price ->
+        [0] 已学会
+       *[other] 清明 { $price }
+    }
+lesson-1 = { $hero } { $rank }/{ $ranks } · 绝技每击中一个敌人 +{ $effect }% · { $price ->
+        [0] 已学会
+       *[other] 清明 { $price }
+    }
+lesson-2 = { $hero } { $rank }/{ $ranks } · 绝技唤起倒下的同伴，生命 { $effect }% · { $price ->
+        [0] 已学会
+       *[other] 清明 { $price }
+    }
+lesson-3 = { $hero } { $rank }/{ $ranks } · 会心一击的几率 +{ $effect }% · { $price ->
+        [0] 已学会
+       *[other] 清明 { $price }
+    }
+lesson-4 = 全队 { $rank }/{ $ranks } · 新的沉睡从更深 { $effect } 层开始 · { $price ->
+        [0] 已学会
+       *[other] 清明 { $price }
+    }
+
+awaken-title = 睁开眼睛？
+awaken-text = 你会看见那个房间，只有一瞬间。接着睡意会把你带回水面：深度、等级、羁绊、幻想与袋中的东西都会消失。记忆与戴着的纪念物会留下，并获得 { $amount } 点清明。
+awaken-hint = 每一点清明，都让队伍的力量与收获提高 10%。
+awaken-lesson = 这些清明足够领悟一些东西：再次睡着后，点上方的“清明”。
+
+vows-held = 誓约 ·{ $silence ->
+        [0] {""}
+       *[other] {" "}沉默
+    }{ $solitude ->
+        [0] {""}
+       *[other] {" "}孤身
+    }{ $dread ->
+        [0] {""}
+       *[other] {" "}畏惧
+    }{ $haste ->
+        [0] {""}
+       *[other] {" "}疾速
+    }
+vows-hint = 为下一次沉睡立下誓约。每守住一项，那一觉结束时就会得到更多清明。
+vow-0 = 沉默 +{ $gain }% · 梦涌不会蓄积 · { $taken ->
+        [0] 未立
+       *[other] 已立
+    }{ $depth ->
+        [0] {""}
+       *[other] {" "}· 守到深度 { $depth }
+    }
+vow-1 = 孤身 +{ $gain }% · 戴着的纪念物不起作用 · { $taken ->
+        [0] 未立
+       *[other] 已立
+    }{ $depth ->
+        [0] {""}
+       *[other] {" "}· 守到深度 { $depth }
+    }
+vow-2 = 畏惧 +{ $gain }% · 敌人的攻击重 25% · { $taken ->
+        [0] 未立
+       *[other] 已立
+    }{ $depth ->
+        [0] {""}
+       *[other] {" "}· 守到深度 { $depth }
+    }
+vow-3 = 疾速 +{ $gain }% · 敌人的行动快 20% · { $taken ->
+        [0] 未立
+       *[other] 已立
+    }{ $depth ->
+        [0] {""}
+       *[other] {" "}· 守到深度 { $depth }
+    }
+surge-silent = 沉默
+
+wake = 醒来
+wake-again = 结局
+wake-title = 真的要醒来吗？
+wake-text = 那扇门从来没有上锁。门后是一个房间，有个人在那里等了很久。
+wake-hint = 梦里的一切都不会消失。它会从你离开的地方继续，结局也可以再读一次。
+ending-0-title = 房间
+ending-0-text = 月亮是一盏灯，而灯就只是灯。天花板上有一道裂缝，形状像条河。你从没见过这么美的东西。你的手重得像一栋房子。你动了一根手指。
+ending-1-title = 最后一页
+ending-1-text = 她站在翻倒的椅子旁，手里拿着信，正念到邻居那只糟糕的猫。“你把它哼完了，”她说，“你从来不哼完的。”你想说对不起，说出口的却是那首歌。
+ending-2-title = 那个笑话
+ending-2-text = 后来，有的是时间慢慢说：那场雨、那条路、那个空座位。她说从来就没有什么需要原谅的，然后还是原谅了你。她还记得那个笑话。其实并不好笑。你们却笑到护士跑来看出了什么事。
+ending-3-title = 那盏灯
+ending-3-text = 夜里，你像每个人一样睡去。偶尔会有四个人影在那里等你，每一个都有你的脸。他们一直为你留着灯。“再往下走吗？”最勇敢的那个问。这一次，你知道回来的路。
+sleep-title = 这一觉
+sleep-time = 你睡了{ $hours ->
+        [0] {""}
+       *[other] {" "}{ $hours } 小时
+    } { $minutes } 分钟。
+sleep-depth = 最深沉到深度 { $depth }。
+sleep-awakenings = { $count ->
+        [0] 途中你从未睁开眼睛。
+       *[other] 途中你睁开过 { $count } 次眼睛。
+    }
+credits-title = 永眠
+credits-text = 以 Rust 与 Bevy 引擎制作。字体取自 LXGW WenKai GB、LXGW WenKai TC 与 Klee One，采用 SIL Open Font License 许可。图像、铃声与那首歌，都由游戏自己生成。
+credits-libraries = 游戏使用的库与许可，列在随附的 THIRD-PARTY.html。
+credits-thanks = 谢谢你留到最后一小节。
+
+memory-found = 一段记忆回来了
+memory-0-title = 椅子
+memory-0-text = 床边有一张椅子。有人在上面坐了太久，坐垫都留下了那个人的形状。椅背上那件外套，你认得。
+memory-1-title = 雨
+memory-1-text = 雨打在挡风玻璃上。你正为了什么事大笑。你多想记起那是什么事，比想要任何东西都更想。
+memory-2-title = 那首歌
+memory-2-text = 有个声音哼着同样的四个小节，总是停在结尾之前。原来这段时间，你一直踩着那个节奏战斗。
+memory-3-title = 白光
+memory-3-text = 那不是月亮，是天花板上的灯，有好多人俯身探进光里。“撑住，”他们说。而你却往下沉了。
+memory-4-title = 四张脸
+memory-4-text = 握着方向盘的是勇气。数着秒数的是理性。朝另一个座位伸出手的是慈悲。说了那个笑话的是奇想。他们全都是你。
+memory-5-title = 另一个座位
+memory-5-text = 他们打开车门时，那个座位是空的。她已经自己爬了出去，是她打电话求救的。她没事。她没事。
+memory-6-title = 日历
+memory-6-text = 有人一边划掉日子，一边念出声来，好让你知道。你听见了那个数字，黑暗变得非常安静。
+memory-7-title = 信
+memory-7-text = 她念给你听：天气、八卦、邻居那只糟糕的猫。每晚她都用同一句话结尾：“不急。但是我在。”
+memory-8-title = 门
+memory-8-text = 沉睡的最底层没有怪物，只有一扇门，而抵着门的人是你自己。你害怕她不会原谅你。
+memory-9-title = 最后一小节
+memory-9-text = 又是那首歌，这一次它没有停。你哼出了结尾，而在上方某处，一张椅子翻倒了。现在你随时都能醒来。这场梦会为你留一盏灯。

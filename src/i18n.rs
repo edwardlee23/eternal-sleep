@@ -17,38 +17,44 @@ pub enum Language {
     Spanish,
     #[serde(rename = "ja")]
     Japanese,
+    #[serde(rename = "zh-CN")]
+    SimplifiedChinese,
     #[serde(rename = "zh-TW")]
     TraditionalChinese,
 }
 
-/// A font. The same character is drawn in one way in Chinese and in another in Japanese, so
-/// each has its own; assets/fonts/subset.py makes them.
+/// A font. The same character is drawn in one way in Taiwan, in another in China and in a
+/// third in Japan, so each has its own; assets/fonts/subset.py makes them.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Letters {
     /// Traditional Chinese, and all that is written in Latin letters.
     Traditional,
     Japanese,
+    Simplified,
 }
 
 impl Letters {
-    pub const ALL: [Self; 2] = [Self::Traditional, Self::Japanese];
+    pub const ALL: [Self; 3] = [Self::Traditional, Self::Japanese, Self::Simplified];
 
     pub fn font(self) -> &'static [u8] {
         match self {
             Self::Traditional => include_bytes!("../assets/fonts/traditional.ttf"),
             Self::Japanese => include_bytes!("../assets/fonts/japanese.ttf"),
+            Self::Simplified => include_bytes!("../assets/fonts/simplified.ttf"),
         }
     }
 }
 
 impl Language {
-    pub const ALL: [Self; 4] = [Self::English, Self::Spanish, Self::Japanese, Self::TraditionalChinese];
+    pub const ALL: [Self; 5] =
+        [Self::English, Self::Spanish, Self::Japanese, Self::SimplifiedChinese, Self::TraditionalChinese];
 
     pub fn tag(self) -> &'static str {
         match self {
             Self::English => "en",
             Self::Spanish => "es",
             Self::Japanese => "ja",
+            Self::SimplifiedChinese => "zh-CN",
             Self::TraditionalChinese => "zh-TW",
         }
     }
@@ -58,6 +64,7 @@ impl Language {
             Self::English => include_str!("../assets/locales/en.ftl"),
             Self::Spanish => include_str!("../assets/locales/es.ftl"),
             Self::Japanese => include_str!("../assets/locales/ja.ftl"),
+            Self::SimplifiedChinese => include_str!("../assets/locales/zh-CN.ftl"),
             Self::TraditionalChinese => include_str!("../assets/locales/zh-TW.ftl"),
         }
     }
@@ -65,23 +72,29 @@ impl Language {
     /// Picks the language for a system locale such as "zh-Hant-HK" or "en-GB".
     pub fn for_locale(locale: &str) -> Self {
         // Some systems write it as "es_MX.UTF-8".
-        let language = locale.split(['-', '_', '.']).next().unwrap_or_default().to_ascii_lowercase();
-        match language.as_str() {
+        let locale = locale.to_ascii_lowercase();
+        let mut parts = locale.split(['-', '_', '.']);
+        match parts.next().unwrap_or_default() {
             "es" => Self::Spanish,
             "ja" => Self::Japanese,
-            "zh" => Self::TraditionalChinese,
+            // The script decides where it is named, and otherwise the region.
+            "zh" => match parts.find(|part| ["hans", "hant", "tw", "hk", "mo"].contains(part)) {
+                None | Some("hans") => Self::SimplifiedChinese,
+                Some(_) => Self::TraditionalChinese,
+            },
             _ => Self::English,
         }
     }
 
     /// No fluent reader has checked its texts yet, which the list of languages says.
     pub fn is_draft(self) -> bool {
-        matches!(self, Self::Spanish | Self::Japanese)
+        matches!(self, Self::Spanish | Self::Japanese | Self::SimplifiedChinese)
     }
 
     pub fn letters(self) -> Letters {
         match self {
             Self::Japanese => Letters::Japanese,
+            Self::SimplifiedChinese => Letters::Simplified,
             Self::English | Self::Spanish | Self::TraditionalChinese => Letters::Traditional,
         }
     }
@@ -222,6 +235,7 @@ pub fn short_number(value: f64, language: Language) -> String {
         // A thousand millions have no short name of their own, and "billón" is 10^12.
         Language::Spanish => (1e3, &["", "k", "M", "kM", "B"]),
         Language::Japanese => (1e4, &["", "万", "億", "兆", "京"]),
+        Language::SimplifiedChinese => (1e4, &["", "万", "亿", "兆", "京"]),
         Language::TraditionalChinese => (1e4, &["", "萬", "億", "兆", "京"]),
     };
     let mut scaled = value;
@@ -407,6 +421,7 @@ mod tests {
         assert_eq!(zh(12_345.0), "1.23萬");
         assert_eq!(zh(2.5e8), "2.50億");
         assert_eq!(short_number(12_345.0, Language::Japanese), "1.23万");
+        assert_eq!(short_number(2.5e8, Language::SimplifiedChinese), "2.50亿");
     }
 
     #[test]
@@ -415,12 +430,21 @@ mod tests {
             assert_eq!(Language::of_tag(language.tag()), Some(language));
         }
         assert_eq!(Language::of_tag("tlh"), None);
-        assert_eq!(Language::ALL.map(Language::name), ["English", "Español", "日本語", "繁體中文"]);
+        assert_eq!(
+            Language::ALL.map(Language::name),
+            ["English", "Español", "日本語", "简体中文", "繁體中文"]
+        );
     }
 
     #[test]
     fn system_locales_map_to_a_language() {
         assert_eq!(Language::for_locale("zh-Hant-TW"), Language::TraditionalChinese);
+        for locale in ["zh-TW", "zh-Hant-HK", "zh-HK", "zh_TW.UTF-8", "zh-Hant-CN"] {
+            assert_eq!(Language::for_locale(locale), Language::TraditionalChinese, "{locale}");
+        }
+        for locale in ["zh-CN", "zh-Hans", "zh-Hans-HK", "zh-SG", "zh_CN.UTF-8", "zh"] {
+            assert_eq!(Language::for_locale(locale), Language::SimplifiedChinese, "{locale}");
+        }
         assert_eq!(Language::for_locale("en-GB"), Language::English);
         assert_eq!(Language::for_locale("es-419"), Language::Spanish);
         assert_eq!(Language::for_locale("es_MX.UTF-8"), Language::Spanish);

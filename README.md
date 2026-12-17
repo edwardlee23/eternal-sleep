@@ -31,10 +31,10 @@ away. Every tenth depth a Nightmare guards one of the memories you lost.
 - **Sound**: effects and a music box, made by the game itself. The tune is missing
   its last bar, as long as a memory is, and each place plays it in its own way. It is
   silent behind other windows.
-- **Languages**: English, Traditional Chinese (繁體中文), and as drafts Spanish (Español)
-  and Japanese (日本語). The game follows the system until you pick another in the
-  settings. A draft is a translation that no fluent reader has checked yet: corrections
-  are welcome.
+- **Languages**: English, Traditional Chinese (繁體中文), and as drafts Spanish (Español),
+  Japanese (日本語) and Simplified Chinese (简体中文). The game follows the system until
+  you pick another in the settings. A draft is a translation that no fluent reader has
+  checked yet: corrections are welcome.
 
 ## Play
 
@@ -103,7 +103,8 @@ Commands, rules and how to add a language are in [AGENTS.md](AGENTS.md).
 ## License
 
 The code, art and text are under the [MIT License](LICENSE). The fonts, subsets
-of [LXGW WenKai TC](https://github.com/lxgw/LxgwWenkaiTC) and
+of [LXGW WenKai TC](https://github.com/lxgw/LxgwWenkaiTC),
+[LXGW WenKai GB](https://github.com/lxgw/LxgwWenkaiGB) and
 [Klee One](https://github.com/fontworks-fonts/Klee), are under the
 [SIL Open Font License](assets/fonts/OFL.txt). The libraries inside and their
 licences are in `THIRD-PARTY.html`, in each archive and

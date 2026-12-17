@@ -274,7 +274,7 @@ sleep-awakenings = { $count ->
        *[other] 途中で { $count } 回目を開けた。
     }
 credits-title = 永眠
-credits-text = Rust と Bevy エンジンで作りました。文字は LXGW WenKai TC と Klee One で、SIL Open Font License によるものです。絵も、鐘の音も、あの歌も、ゲーム自身が作り出しています。
+credits-text = Rust と Bevy エンジンで作りました。文字は LXGW WenKai TC、LXGW WenKai GB、Klee One で、SIL Open Font License によるものです。絵も、鐘の音も、あの歌も、ゲーム自身が作り出しています。
 credits-libraries = 使用しているライブラリとライセンスは、ゲームに付属の THIRD-PARTY.html にあります。
 credits-thanks = 最後の一小節まで、ありがとうございました。
 
