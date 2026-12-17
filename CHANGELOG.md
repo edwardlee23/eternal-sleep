@@ -9,6 +9,9 @@ its release.
 - Each of the four can learn a second art, for another kind of fight: Valor stands, Reason
   throws a lance, Mercy scatters embers and Whimsy plays a prank on the whole crowd. They
   are on the page of lessons, and you can switch back at any time.
+- From depth 110 on every Nightmare carries a burden that changes how it fights, and from 160
+  two. You see them on it, read them in the line about the foe, and find them in the book.
+- Six more goals for the long run, down to depth 220.
 - A button with two lines of text is no longer squeezed to the height of one on a long page.
 
 ## 0.6.0 - 2026-12-17
