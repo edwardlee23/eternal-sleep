@@ -59,6 +59,7 @@ page-count = { $at } / { $total }
 
 settings = 设置
 settings-keys = Tab 与 Enter 可以操作每个按钮。1 到 4 加深羁绊，B 切换羁绊的加深方式，空格键释放梦涌，T 回应等候的人，M 翻阅记忆，J 打开梦之书，O 打开设置，L 选择语言，F11 切换全屏。
+settings-gamepad = 手柄：左摇杆或方向键在按钮之间移动。右侧四个按键中，下键按下按钮，右键返回，左键释放梦涌，上键打开梦之书。右摇杆滚动长页面，Start 打开设置，Select 回应等候的人。
 setting-bonds = 羁绊 · { $value }
 bonds-themselves = 自己加深
 bonds-by-hand = 只由你加深

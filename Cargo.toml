@@ -11,7 +11,7 @@ publish = false
 [dependencies]
 # The game makes its own sound as WAV, so Bevy's other audio formats stay off.
 # Bevy's own collections of features, "3d" and "ui", bring much that this game does not
-# use (glTF, animation, gamepads, gizmos, ...), and a browser would download all of it.
+# use (glTF, animation, gizmos, ...), and a browser would download all of it.
 bevy = { version = "0.20.1", default-features = false, features = [
     # The engine itself, and windows on each system.
     "std", "async_executor", "multi_threaded", "bevy_asset", "bevy_log", "bevy_window", "bevy_winit",
@@ -26,6 +26,8 @@ bevy = { version = "0.20.1", default-features = false, features = [
     # The interface.
     "bevy_text", "bevy_ui", "bevy_ui_render", "bevy_ui_widgets", "bevy_input_focus", "bevy_picking", "ui_picking",
     "bevy_clipboard", "system_clipboard",
+    # Gamepads.
+    "bevy_gilrs",
     # Sound.
     "bevy_audio", "wav",
 ] }

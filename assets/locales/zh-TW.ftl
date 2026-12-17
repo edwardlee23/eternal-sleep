@@ -59,6 +59,7 @@ page-count = { $at } / { $total }
 
 settings = 設定
 settings-keys = Tab 與 Enter 可以操作每個按鈕。1 到 4 加深羈絆，B 切換羈絆的加深方式，空白鍵釋放夢湧，T 回應等候的人，M 翻閱記憶，J 打開夢之書，O 開啟設定，L 選擇語言，F11 切換全螢幕。
+settings-gamepad = 手把：左搖桿或方向鍵在按鈕之間移動。右側四個按鍵中，下鍵按下按鈕，右鍵返回，左鍵釋放夢湧，上鍵打開夢之書。右搖桿捲動長頁面，Start 開啟設定，Select 回應等候的人。
 setting-bonds = 羈絆 · { $value }
 bonds-themselves = 自己加深
 bonds-by-hand = 只由你加深

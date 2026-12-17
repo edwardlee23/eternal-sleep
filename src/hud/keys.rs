@@ -67,10 +67,18 @@ pub(super) fn scroll_page(
     let pressed = |key| f32::from(u8::from(keys.just_pressed(key)));
     let lines = (held(KeyCode::ArrowDown) - held(KeyCode::ArrowUp)) * time.delta_secs() * 600.0;
     let whole = pressed(KeyCode::PageDown) - pressed(KeyCode::PageUp);
-    if lines == 0.0 && whole == 0.0 {
-        return;
+    if lines != 0.0 || whole != 0.0 {
+        scroll_by(&mut pages, lines, whole);
     }
-    for (node, mut at) in &mut pages {
+}
+
+/// Moves the page on screen by so much, and by so many windows of it.
+pub(super) fn scroll_by(
+    pages: &mut Query<(&ComputedNode, &mut ScrollPosition), With<ScrollArea>>,
+    lines: f32,
+    whole: f32,
+) {
+    for (node, mut at) in pages {
         let scale = node.inverse_scale_factor();
         let (seen, room) = (node.size().y * scale, (node.content_size().y - node.size().y) * scale);
         let to = (at.y + lines + whole * seen * 0.8).clamp(0.0, room.max(0.0));
@@ -127,7 +135,17 @@ pub(super) fn walk_buttons(
         (Some(at), false) => (at + 1) % reachable.len(),
         (Some(at), true) => at.checked_sub(1).unwrap_or(last),
     };
-    focus.set(reachable[next], FocusCause::Navigated);
+    focus_on(reachable[next], &mut focus, &mut visible, &mut commands);
+}
+
+/// Puts the focus on a button and shows it, also when that is further down a long page.
+pub(super) fn focus_on(
+    entity: Entity,
+    focus: &mut InputFocus,
+    visible: &mut InputFocusVisible,
+    commands: &mut Commands,
+) {
+    focus.set(entity, FocusCause::Navigated);
     visible.0 = true;
-    commands.trigger(ScrollIntoView { entity: reachable[next] });
+    commands.trigger(ScrollIntoView { entity });
 }

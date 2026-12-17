@@ -181,8 +181,13 @@ impl Page {
         })
     }
 
-    pub(super) fn settings() -> Self {
-        Self { offer: Offer::Settings, ..Self::new("settings", [Tr::new("settings-keys")]) }
+    /// What the gamepad does is told to whoever has one.
+    pub(super) fn settings(gamepad: bool) -> Self {
+        let mut lines = vec![Tr::new("settings-keys")];
+        if gamepad {
+            lines.insert(0, Tr::new("settings-gamepad"));
+        }
+        Self { offer: Offer::Settings, ..Self::titled(Tr::new("settings"), lines) }
     }
 
     pub(super) fn languages() -> Self {

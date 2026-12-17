@@ -6,6 +6,7 @@ use super::{
     numbers::{NUMBER_CLEARS, NUMBER_PLACES, NUMBER_SECS, free_place, number_left},
     *,
 };
+use super::{keys::Reachable, pad::nearest};
 use crate::{
     sim::{
         AWAKEN_DEPTH, FOE_KINDS, Foe, GOALS, Game, HEROES, Journal, KEEPSAKE_KINDS, LESSON_RANKS, LESSONS,
@@ -15,9 +16,10 @@ use crate::{
 };
 use bevy::input::{
     ButtonState,
+    gamepad::{RawGamepadButtonChangedEvent, RawGamepadEvent},
     keyboard::{Key, KeyboardInput, NativeKey},
 };
-use bevy::{input_focus::InputFocus, time::TimeUpdateStrategy};
+use bevy::{input_focus::InputFocus, time::TimeUpdateStrategy, ui::UiGlobalTransform};
 use std::time::Duration;
 
 #[test]
@@ -80,8 +82,13 @@ fn labels_and_pages_fill_every_variable() {
     texts.extend((0..VOWS).flat_map(|v| [vow(&ended, v), vow(&vowed, v)]));
     texts.push(Tr::new("vows-hint"));
     texts.push(label(&ended, &settings, Label::Wake));
-    let pages =
-        [Page::journal(&journal), Page::awaken(&game), Page::settings(), Page::keepsakes(1), Page::wake()];
+    let pages = [
+        Page::journal(&journal),
+        Page::awaken(&game),
+        Page::settings(true),
+        Page::keepsakes(1),
+        Page::wake(),
+    ];
     let refusals = [Refused::NotASave, Refused::Damaged, Refused::Newer].map(Page::refused);
     let moves = refusals.into_iter().chain([Page::replace(&game, &fresh)]);
     texts.extend(["save-copy", "save-paste", "copy-title", "copy-done", "copy-failed"].map(Tr::new));
@@ -303,6 +310,7 @@ fn keyboard(game: Game) -> App {
         Update,
         (
             press_keys,
+            press_pad,
             walk_buttons,
             scroll_page,
             read_paste,
@@ -793,6 +801,168 @@ fn whoever_waits_is_answered_on_a_page_or_goes_by() {
     app.world_mut().resource_mut::<Dream>().0.meeting = None;
     app.update();
     assert_eq!(pages(&app), 0);
+}
+
+fn game(app: &App) -> &Game {
+    &app.world().resource::<Dream>().0
+}
+
+/// Presses a button of the gamepad and lets go of it.
+fn tap(app: &mut App, pad: Entity, button: GamepadButton) {
+    for value in [1.0, 0.0] {
+        let change = RawGamepadButtonChangedEvent::new(pad, button, value);
+        app.world_mut().write_message(RawGamepadEvent::Button(change));
+        app.update();
+    }
+}
+
+#[test]
+fn each_button_of_the_gamepad_does_its_own_thing() {
+    let mut start = late_game();
+    (start.surge, start.meeting) = (1.0, Some(Meeting { kind: 3, left: 60.0 }));
+    let mut app = keyboard(start);
+    let pad = app.world_mut().spawn(Gamepad::default()).id();
+
+    tap(&mut app, pad, GamepadButton::North);
+    assert_eq!(pages(&app), 4);
+    tap(&mut app, pad, GamepadButton::West);
+    assert_eq!(game(&app).surge, 1.0, "a page is open");
+    tap(&mut app, pad, GamepadButton::South);
+    assert_eq!(pages(&app), 3, "it turns the page");
+    tap(&mut app, pad, GamepadButton::East);
+    assert_eq!(pages(&app), 0, "the book closes as one");
+
+    tap(&mut app, pad, GamepadButton::Start);
+    let page = app.world().resource::<Pages>().0.front().unwrap().clone();
+    assert_eq!(page.lines[0].id, "settings-gamepad");
+    tap(&mut app, pad, GamepadButton::East);
+
+    tap(&mut app, pad, GamepadButton::Select);
+    assert_eq!(pages(&app), 1);
+    tap(&mut app, pad, GamepadButton::DPadDown);
+    assert_eq!(focused(&app), Some(Action::Answer(0)));
+    tap(&mut app, pad, GamepadButton::South);
+    assert_eq!((pages(&app), game(&app).meeting), (0, None));
+
+    // The first press only shows where it is.
+    tap(&mut app, pad, GamepadButton::East);
+    assert_eq!(focused(&app), None);
+    tap(&mut app, pad, GamepadButton::South);
+    assert!(focused(&app).is_some() && pages(&app) == 0);
+
+    // Behind another window it plays another game.
+    let windows = |app: &mut App, focused| {
+        app.world_mut().query::<&mut Window>().single_mut(app.world_mut()).unwrap().focused = focused;
+    };
+    windows(&mut app, false);
+    for button in [GamepadButton::North, GamepadButton::West, GamepadButton::Start, GamepadButton::South] {
+        tap(&mut app, pad, button);
+    }
+    assert!(pages(&app) == 0 && game(&app).surge >= 1.0);
+    windows(&mut app, true);
+    tap(&mut app, pad, GamepadButton::West);
+    assert!(game(&app).surge < 1.0);
+}
+
+/// The whole interface with the places of everything, but nothing drawn.
+fn laid_out(game: Game, width: u32, height: u32) -> App {
+    use bevy::render::{
+        RenderPlugin,
+        settings::{RenderCreation, WgpuSettings},
+    };
+    let nothing = WgpuSettings { backends: None, ..default() };
+    let window = Window { resolution: (width, height).into(), ..default() };
+    let mut app = App::new();
+    app.add_plugins(
+        DefaultPlugins
+            .set(RenderPlugin { render_creation: RenderCreation::Automatic(Box::new(nothing)), ..default() })
+            .set(WindowPlugin { primary_window: Some(window), ..default() })
+            .disable::<bevy::winit::WinitPlugin>()
+            .disable::<bevy::log::LogPlugin>()
+            .disable::<bevy::gilrs::GilrsPlugin>()
+            .disable::<bevy::audio::AudioPlugin>(),
+    )
+    .insert_resource(Dream(game))
+    .insert_resource(Locale::new(Language::English))
+    .insert_resource(Portraits(std::array::from_fn(|_| Handle::default())))
+    .insert_resource(KeepsakeArt(std::array::from_fn(|_| Handle::default())))
+    .insert_resource(FoeArt {
+        foes: std::array::from_fn(|_| Handle::default()),
+        nightmares: std::array::from_fn(|_| Handle::default()),
+    })
+    .init_resource::<Settings>()
+    .init_resource::<Pages>()
+    .add_message::<TakeOver>()
+    .add_message::<Happened>();
+    plugin(&mut app);
+    app.world_mut().spawn(Camera2d);
+    app.finish();
+    app.cleanup();
+    for _ in 0..4 {
+        app.update();
+    }
+    app
+}
+
+#[test]
+fn a_gamepad_comes_to_every_button_by_direction() {
+    let mut start = late_game();
+    (start.meeting, start.lucidity, start.reverie) = (Some(Meeting { kind: 3, left: 60.0 }), 100_000, 1e12);
+    (start.ended, start.awakenings, start.surge) = (true, 3, 1.0);
+    for (width, height, shape) in
+        [(1280, 720, Shape::Wide), (844, 390, Shape::Short), (390, 844, Shape::Upright)]
+    {
+        let mut app = laid_out(start.clone(), width, height);
+        assert_eq!(app.world().resource::<Layout>().shape, shape);
+        for action in [
+            None,
+            Some(Action::Settings),
+            Some(Action::Lessons),
+            Some(Action::Keepsakes(1)),
+            Some(Action::Book),
+            Some(Action::Meeting),
+            Some(Action::AskAwaken),
+            Some(Action::Change(Choice::Language)),
+        ] {
+            if let Some(action) = action {
+                app.world_mut().run_system_cached_with(perform, action).unwrap();
+            }
+            for _ in 0..4 {
+                app.update();
+            }
+            assert_eq!(pages(&app) > 0, action.is_some(), "{action:?}");
+            let find = |reachable: Reachable, places: Query<(&ComputedNode, &UiGlobalTransform)>| {
+                let place = |e: Entity| {
+                    let (node, at) = places.get(e).unwrap();
+                    (e, Rect::from_center_size(at.translation, node.size()))
+                };
+                reachable.buttons().into_iter().map(place).collect::<Vec<_>>()
+            };
+            let all = app.world_mut().run_system_cached(find).unwrap();
+            assert!(all.iter().all(|(_, rect)| !rect.is_empty()), "{shape:?} {action:?}");
+            let mut seen = vec![all[0]];
+            let mut at = 0;
+            while at < seen.len() {
+                let (from, rect) = seen[at];
+                for way in [Dir2::X, Dir2::NEG_X, Dir2::Y, Dir2::NEG_Y] {
+                    let others = all.iter().copied().filter(|&(e, _)| e != from);
+                    let to = nearest(rect, way, others);
+                    if let Some(to) = to.filter(|&to| seen.iter().all(|&(e, _)| e != to)) {
+                        seen.push(*all.iter().find(|(e, _)| *e == to).unwrap());
+                    }
+                }
+                at += 1;
+            }
+            let missed: Vec<_> = all
+                .iter()
+                .filter(|(e, _)| seen.iter().all(|(s, _)| s != e))
+                .map(|&(e, rect)| (app.world().get::<Action>(e).copied(), rect))
+                .collect();
+            assert!(missed.is_empty(), "{shape:?} {action:?}: {missed:?} of {}", all.len());
+            app.world_mut().resource_mut::<Pages>().0.clear();
+            app.update();
+        }
+    }
 }
 
 #[test]
