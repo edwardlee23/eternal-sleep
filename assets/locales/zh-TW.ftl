@@ -62,16 +62,16 @@ awakening-itself = 受困 { $hours } 小時後自動
 setting-language = 語言 · { $value }
 setting-language-system = 語言 · { $value }，跟隨系統
 languages-title = 語言
-language-system = 跟隨系統 · { $name }{ $draft ->
+language-system = 跟隨系統 · { $name }{ $ai ->
         [0] {""}
-       *[other] { " " }· 草稿
+       *[other] { " " }· AI 翻譯
     }{ $chosen ->
         [0] {""}
        *[other] { " " }· 使用中
     }
-language-one = { $name }{ $draft ->
+language-one = { $name }{ $ai ->
         [0] {""}
-       *[other] { " " }· 草稿
+       *[other] { " " }· AI 翻譯
     }{ $chosen ->
         [0] {""}
        *[other] { " " }· 使用中

@@ -61,8 +61,8 @@ Environment variables for development:
 
 1. Copy `assets/locales/en.ftl` to the new tag and translate it.
 2. Add a variant to `Language` in `src/i18n.rs`, to `ALL` and to each match, and
-   its number units to `short_number`. Until a fluent reader has checked every text,
-   `is_draft` says so, and the list of languages shows it.
+   its number units to `short_number`. If an AI translated it, `by_ai` says so,
+   and the list of languages shows it.
 3. Latin letters are in the fonts. For another script add a font to
    `assets/fonts/subset.py`, its copyright line to `OFL.txt`, and a variant to `Letters`.
 4. Run the tests: they check ids, variables and that the font has every glyph.
@@ -112,6 +112,6 @@ A pull request that players will notice adds a line under *Unreleased*.
 ## Status
 
 Playable: battle, growth, offline progress, ten memories, an ending, awakening, English,
-Traditional Chinese, drafts of Spanish, Japanese and Simplified Chinese, sound,
+Traditional Chinese, AI translations into Spanish, Japanese and Simplified Chinese, sound,
 keepsakes (equipment), lessons for Lucidity, a book with goals, vows after the ending, a web
 version that can be installed.
