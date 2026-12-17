@@ -399,4 +399,20 @@ mod tests {
         talk.watch(&game, std::iter::empty());
         assert_eq!(talk.moment.take(), Some(When::Place(1)), "the deepest place so far is new");
     }
+
+    #[test]
+    fn memories_that_are_back_are_talked_about_later_too() {
+        let mut game = Game::new(4);
+        (game.phase, game.memories) = (Phase::Sinking(1.0), 3);
+        let mut talk = Talk::default();
+        let about: Vec<When> = (0..200)
+            .filter_map(|_| {
+                talk.quiet = talk.patience;
+                talk.begin(&game).map(|line| LINES[line].when)
+            })
+            .collect();
+        for memory in 0..MEMORIES {
+            assert_eq!(about.contains(&When::Memory(memory)), memory < 3, "{memory}");
+        }
+    }
 }

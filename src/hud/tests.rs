@@ -555,6 +555,7 @@ fn somebody_speaks_up_after_a_silence_unless_the_player_wants_none() {
     for talks in [true, false] {
         let mut app = keyboard(Game::new(4));
         app.insert_resource(TimeUpdateStrategy::ManualDuration(Duration::from_secs(1)));
+        app.world_mut().resource_mut::<Time<Virtual>>().set_max_delta(Duration::from_secs(1));
         app.world_mut().resource_mut::<Settings>().talks = talks;
         app.world_mut().resource_mut::<Dream>().0.phase = Phase::Sinking(1.0);
         // It must not run out of things to say in one place.
