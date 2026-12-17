@@ -10,7 +10,7 @@ use crate::{
     settings::Settings,
     sim::{
         AWAKEN_DEPTH, DREAD, Foe, Game, HASTE, HEROES, Keepsake, LESSON_RANKS, MEMORIES, SECOND_ART_PRICE,
-        SILENCE, SOLITUDE, STUCK_SECS,
+        SILENCE, SOLITUDE, STUCK_SECS, burdens,
     },
 };
 use bevy::prelude::*;
@@ -79,11 +79,23 @@ pub(super) fn facing(game: &Game, foe: &Foe) -> Tr {
         return Tr::new(format!("foe-{}", foe.kind));
     }
     let stratum = game.stratum();
-    if foe.gathers() {
+    if game.gathers(foe) {
         let id = if game.vows[SILENCE] { "nightmare-gathers-silent" } else { "nightmare-gathers" };
         Tr::new(id).message("name", format!("nightmare-{stratum}"))
     } else {
-        Tr::new(format!("nightmare-{stratum}-art")).message("name", format!("nightmare-{stratum}"))
+        let line =
+            Tr::new(format!("nightmare-{stratum}-art")).message("name", format!("nightmare-{stratum}"));
+        let mut carried = burdens(game.depth);
+        match (carried.next(), carried.next()) {
+            (None, _) => line,
+            (Some(one), None) => {
+                Tr::new("nightmare-burdened").whole("line", line).message("first", format!("burden-{one}"))
+            }
+            (Some(one), Some(other)) => Tr::new("nightmare-burdened-twice")
+                .whole("line", line)
+                .message("first", format!("burden-{one}"))
+                .message("second", format!("burden-{other}")),
+        }
     }
 }
 
@@ -93,7 +105,7 @@ pub(super) fn show_foe(dream: Res<Dream>, line: Single<(&mut Visibility, &mut Te
     let (mut visibility, mut colour) = line.into_inner();
     let foe = dream.0.foremost_foe();
     visibility.set_if_neq(if foe.is_some() { Visibility::Inherited } else { Visibility::Hidden });
-    colour.set_if_neq(TextColor(if foe.is_some_and(Foe::gathers) { LAMP } else { MUTED }));
+    colour.set_if_neq(TextColor(if foe.is_some_and(|foe| dream.0.gathers(foe)) { LAMP } else { MUTED }));
 }
 
 /// What the next rank of a lesson does and costs, or what all of them do.

@@ -7,7 +7,7 @@ use super::{
 use crate::{
     app::{Dream, Happened},
     i18n::Tr,
-    sim::{Event, FOE_KINDS, GOALS, Game, KEEPSAKE_KINDS, RARITIES, STRATA},
+    sim::{BURDENS, Event, FOE_KINDS, GOALS, Game, KEEPSAKE_KINDS, RARITIES, STRATA},
     stage::{FoeArt, KeepsakeArt},
 };
 use bevy::prelude::*;
@@ -84,6 +84,7 @@ pub(super) fn show_foes(panel: &mut ChildSpawnerCommands, game: &Game, art: &Foe
             foe(grid, &art.nightmares[stratum], count > 0, name, told);
         }
     });
+    show_burdens(panel, game);
 }
 
 pub(super) fn show_finds(panel: &mut ChildSpawnerCommands, game: &Game, art: &KeepsakeArt, upright: bool) {
@@ -113,6 +114,24 @@ pub(super) fn show_finds(panel: &mut ChildSpawnerCommands, game: &Game, art: &Ke
                     }
                 });
             });
+        });
+    }
+}
+
+/// The burdens of the deep, which nobody hears about before meeting the first.
+fn show_burdens(panel: &mut ChildSpawnerCommands, game: &Game) {
+    if game.tally.burdens == [0; BURDENS] {
+        return;
+    }
+    panel.spawn((Tr::new("burdens-title"), text(20.0, LAMP)));
+    panel.spawn((Tr::new("burdens-hint"), text(15.0, MUTED)));
+    for (burden, &count) in game.tally.burdens.iter().enumerate() {
+        let name = format!("burden-{burden}");
+        let does = Tr::new(format!("{name}-does")).message("name", name);
+        let told = Tr::new("book-rested").count("count", count);
+        panel.spawn(Node { flex_direction: FlexDirection::Column, ..default() }).with_children(|words| {
+            words.spawn((if count > 0 { does } else { Tr::new("foe-none") }, text(15.0, MOONLIGHT)));
+            words.spawn((told, text(15.0, MUTED)));
         });
     }
 }

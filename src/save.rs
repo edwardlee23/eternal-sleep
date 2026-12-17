@@ -250,6 +250,7 @@ mod tests {
         let Loaded::Save(save) = load(&path).unwrap() else { panic!("the save was set aside") };
         assert_eq!((save.language(), save.game.depth), (Some(Language::English), 8));
         assert_eq!((save.game.second_learned, save.game.second_used), ([false; 4], [false; 4]));
+        assert_eq!(save.game.tally.burdens, [0; 5]);
         fs::remove_dir_all(folder).unwrap();
     }
 
