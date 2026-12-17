@@ -91,6 +91,8 @@ enum Action {
     /// Opens what can be learned for Lucidity.
     Lessons,
     Learn(usize),
+    /// Learns a hero's second art, or changes which of the two is used.
+    Art(usize),
     /// Takes a vow for the next sleep, or gives it up.
     Vow(usize),
     Settings,
@@ -406,6 +408,11 @@ fn perform(
                 pages.set_changed();
             }
         }
+        Action::Art(hero) => {
+            if game.choose_art(hero) {
+                pages.set_changed();
+            }
+        }
         Action::Vow(vow) => {
             if game.choose_vow(vow) {
                 pages.set_changed();
@@ -497,6 +504,7 @@ fn enable_buttons(
             Action::Wear(..) | Action::LetGo(_) => true,
             Action::Lessons => game.lucidity > 0,
             Action::Learn(lesson) => game.can_learn(lesson),
+            Action::Art(hero) => game.can_choose_art(hero),
             Action::Vow(_) => game.ended,
             Action::Change(Choice::Awakening) => game.can_choose_awakening(),
             Action::Book | Action::Settings | Action::Change(_) | Action::Speak(_) => true,

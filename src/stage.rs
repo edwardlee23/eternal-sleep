@@ -899,7 +899,7 @@ fn animate_actors(
             }
             let soon = dream.0.turn(actor.unit).is_some_and(|(left, _)| left as f32 <= WIND_SECS);
             actor.wind = (actor.wind + if soon { dt } else { -dt } / WIND_SECS).clamp(0.0, 1.0);
-            let deed = if dream.0.art_is_next(actor.unit) { Deed::Art } else { Deed::Blow };
+            let deed = dream.0.next_deed(actor.unit);
             (
                 Pose::REST.lerp(moves::of(Who::of(&dream.0, actor.unit), deed).wind, actor.wind),
                 1.0,

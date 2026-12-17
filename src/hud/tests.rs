@@ -2,14 +2,14 @@
 
 use super::{
     book::news,
-    labels::{facing, keepsake, label, lesson, version, vow},
+    labels::{facing, keepsake, label, lesson, second_art, version, vow},
     numbers::{NUMBER_CLEARS, NUMBER_PLACES, NUMBER_SECS, free_place, number_left},
     *,
 };
 use crate::{
     sim::{
         AWAKEN_DEPTH, FOE_KINDS, Foe, GOALS, Game, HEROES, Journal, KEEPSAKE_KINDS, LESSON_RANKS, LESSONS,
-        LETTER, MEMORIES, RARITIES, SILENCE, STRATA, Unit, VOWS, WATCH,
+        LETTER, MEMORIES, RARITIES, SECOND_ART_PRICE, SILENCE, STRATA, Unit, VOWS, WATCH,
     },
     stage::FoeArt,
 };
@@ -94,6 +94,11 @@ fn labels_and_pages_fill_every_variable() {
     let mut wise = game.clone();
     wise.lessons = [LESSON_RANKS; LESSONS];
     texts.extend((0..LESSONS).flat_map(|l| [lesson(&game, l), lesson(&wise, l)]));
+    wise.second_learned = [true; HEROES];
+    let mut other = wise.clone();
+    other.second_used = [true; HEROES];
+    texts.extend([&game, &wise, &other].into_iter().flat_map(|g| (0..HEROES).map(|h| second_art(g, h))));
+    texts.push(Tr::new("arts-hint"));
     let mut facing_it = boss.clone();
     while facing_it.foremost_foe().is_none_or(|f| !f.boss) {
         facing_it.advance(0.1, &mut Vec::new());
@@ -694,6 +699,26 @@ fn lessons_are_bought_on_their_page() {
     assert_eq!(focused(&app), Some(Action::TurnPage), "nothing is left to spend");
     press(&mut app, KeyCode::Enter);
     assert_eq!((pages(&app), focused(&app)), (0, Some(Action::Lessons)));
+}
+
+#[test]
+fn second_arts_are_learned_and_switched_on_the_page_of_lessons() {
+    let game = |app: &App| app.world().resource::<Dream>().0.clone();
+    let mut start = Game::new(4);
+    start.lessons = [LESSON_RANKS; LESSONS];
+    start.lucidity = 225 + SECOND_ART_PRICE;
+    let mut app = keyboard(start);
+    press(&mut app, KeyCode::Tab);
+    press(&mut app, KeyCode::Enter);
+    assert_eq!(focused(&app), Some(Action::Art(0)));
+    press(&mut app, KeyCode::Tab);
+    press(&mut app, KeyCode::Enter);
+    assert_eq!((game(&app).second_used, game(&app).lucidity_left()), ([false, true, false, false], 0));
+    assert_eq!(focused(&app), Some(Action::Art(1)), "it stays there to be switched");
+    press(&mut app, KeyCode::Enter);
+    assert_eq!((game(&app).second_used, game(&app).second_learned[1]), ([false; HEROES], true));
+    press(&mut app, KeyCode::Tab);
+    assert_eq!(focused(&app), Some(Action::TurnPage), "the others cost too much");
 }
 
 #[test]

@@ -3,7 +3,7 @@
 
 use super::{
     Action, book,
-    labels::{Choice, Label, keepsake, lesson, version, vow},
+    labels::{Choice, Label, keepsake, lesson, second_art, version, vow},
     layout::{Layout, Shape},
     widgets::{LAMP, LINE, MOONLIGHT, MUTED, button, text},
 };
@@ -555,6 +555,14 @@ fn offer_lessons(panel: &mut ChildSpawnerCommands, game: &Game, reach: &mut Reac
         let row = panel.spawn(row).id();
         if game.can_learn(of) {
             reach.add(Action::Learn(of), row);
+        }
+    }
+    panel.spawn((Tr::new("arts-hint"), text(16.0, MUTED)));
+    for hero in 0..HEROES {
+        let row = button(Action::Art(hero), percent(100), 16.0, second_art(game, hero));
+        let row = panel.spawn(row).id();
+        if game.can_choose_art(hero) {
+            reach.add(Action::Art(hero), row);
         }
     }
 }

@@ -232,6 +232,24 @@ const CUT: Move = Move {
     ..PLAIN
 };
 
+/// A short cut behind the shield of his own light.
+const STAND: Move = Move {
+    travel: Travel::Reaches(0.0),
+    wind: pose(-0.08, -0.05, 0.3, 0.10, 0.10),
+    strike: pose(0.08, -0.03, 0.9, 0.35, 0.05),
+    go: 0.12,
+    hold: 0.30,
+    back: 0.28,
+    tint: Tint::Steel,
+    glimpses: &[
+        glimpse(Shape::Slash, On::Target, 0.08, 0.16, 0.7),
+        glimpse(Shape::Rise, On::Doer, 0.04, 0.50, 0.7),
+        glimpse(Shape::Rise, On::Doer, 0.18, 0.50, 0.7),
+    ],
+    family: Family::Blade,
+    ..PLAIN
+};
+
 /// A leap that comes down sword first.
 const CLEAVE: Move = Move {
     travel: Travel::Reaches(1.5),
@@ -281,6 +299,24 @@ const STORM: Move = Move {
     ..PLAIN
 };
 
+/// The staff points at one of them, and that is where all of it goes.
+const LANCE: Move = Move {
+    travel: Travel::Stays,
+    wind: pose(-0.12, 0.0, -0.6, -0.05, 0.10),
+    strike: pose(0.16, 0.0, 1.2, 0.40, 0.05),
+    go: 0.08,
+    hold: 0.36,
+    back: 0.28,
+    tint: Tint::Spell,
+    glimpses: &[
+        glimpse(Shape::Beam, On::Target, 0.0, 0.40, 2.6),
+        glimpse(Shape::Ring, On::Target, 0.06, 0.36, 1.5),
+        glimpse(Shape::Ring, On::Doer, 0.0, 0.30, 0.8),
+    ],
+    family: Family::Spell,
+    ..PLAIN
+};
+
 const SPARK: Move = Move {
     travel: Travel::Stays,
     wind: pose(-0.08, 0.0, -0.3, 0.0, 0.10),
@@ -306,6 +342,24 @@ const MEND: Move = Move {
     glimpses: &[
         glimpse(Shape::Rise, On::Target, 0.0, 0.50, 0.62),
         glimpse(Shape::Rise, On::Target, 0.14, 0.50, 0.62),
+    ],
+    family: Family::Spell,
+    ..PLAIN
+};
+
+/// The lamp is swung, and embers rain on every foe.
+const EMBER: Move = Move {
+    travel: Travel::Stays,
+    wind: pose(-0.10, 0.04, -0.8, -0.1, 0.30),
+    strike: pose(0.16, 0.08, 1.0, 0.35, 0.20),
+    go: 0.12,
+    hold: 0.40,
+    back: 0.30,
+    tint: Tint::Lamp,
+    glimpses: &[
+        glimpse(Shape::Fall, On::Target, 0.0, 0.22, 0.9),
+        glimpse(Shape::Fall, On::Target, 0.12, 0.22, 0.6),
+        glimpse(Shape::Ring, On::Target, 0.20, 0.34, 0.8),
     ],
     family: Family::Spell,
     ..PLAIN
@@ -355,6 +409,23 @@ const AMBUSH: Move = Move {
         glimpse(Shape::Slash, On::Target, 0.18, 0.20, 1.2),
     ],
     family: Family::Blade,
+    ..PLAIN
+};
+
+/// A hop, and a handful of knives for all of them, who lose their place.
+const PRANK: Move = Move {
+    travel: Travel::Forward(0.7),
+    wind: pose(-0.18, -0.04, -1.0, 0.0, 0.10),
+    strike: pose(0.10, 0.26, 2.4, 0.30, 0.10),
+    go: 0.10,
+    hold: 0.26,
+    back: 0.26,
+    tint: Tint::Trick,
+    glimpses: &[
+        glimpse(Shape::Knife, On::Target, 0.0, 0.18, 0.8),
+        glimpse(Shape::Sink, On::Target, 0.14, 0.50, 0.62),
+    ],
+    family: Family::Throw,
     ..PLAIN
 };
 
@@ -550,6 +621,10 @@ impl Who {
 
 pub fn of(who: Who, deed: Deed) -> &'static Move {
     match (who, deed) {
+        (Who::Hero(VALOR), Deed::SecondArt) => &STAND,
+        (Who::Hero(REASON), Deed::SecondArt) => &LANCE,
+        (Who::Hero(MERCY), Deed::SecondArt) => &EMBER,
+        (Who::Hero(_), Deed::SecondArt) => &PRANK,
         (Who::Hero(VALOR), Deed::Art) => &CLEAVE,
         (Who::Hero(VALOR), _) => &CUT,
         (Who::Hero(REASON), Deed::Art) => &STORM,
@@ -637,7 +712,7 @@ mod tests {
     use crate::sim::{FOE_KINDS, HEROES, STRATA};
     use std::collections::HashSet;
 
-    const DEEDS: [Deed; 3] = [Deed::Blow, Deed::Heal, Deed::Art];
+    const DEEDS: [Deed; 4] = [Deed::Blow, Deed::Heal, Deed::Art, Deed::SecondArt];
 
     fn all() -> impl Iterator<Item = &'static Move> {
         (0..HEROES)
@@ -672,7 +747,8 @@ mod tests {
         let others =
             [(Who::Hero(MERCY), Deed::Heal), (Who::Foe(3), Deed::Heal), (Who::Nightmare(0), Deed::Blow)];
         let mut seen = HashSet::new();
-        for (who, deed) in arts.chain(blows).chain(others) {
+        let second = (0..HEROES).map(|h| (Who::Hero(h), Deed::SecondArt));
+        for (who, deed) in arts.chain(second).chain(blows).chain(others) {
             let what = of(who, deed);
             assert!(seen.insert(std::ptr::from_ref(what)), "{who:?}, {deed:?}");
             assert!(!what.glimpses.is_empty(), "{who:?}, {deed:?}");

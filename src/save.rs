@@ -244,6 +244,12 @@ mod tests {
         assert_eq!(save.language(), Some(Language::TraditionalChinese));
         assert_eq!(save.settings.language(save.language(), Language::English), Language::TraditionalChinese);
         assert_eq!((save.game.depth, save.game.cleared, save.game.victories), (8, 7, 7));
+
+        // Before there were second arts.
+        fs::write(&path, include_str!("../tests/saves/0.6.0.json")).unwrap();
+        let Loaded::Save(save) = load(&path).unwrap() else { panic!("the save was set aside") };
+        assert_eq!((save.language(), save.game.depth), (Some(Language::English), 8));
+        assert_eq!((save.game.second_learned, save.game.second_used), ([false; 4], [false; 4]));
         fs::remove_dir_all(folder).unwrap();
     }
 

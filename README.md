@@ -23,7 +23,7 @@ away. Every tenth depth a Nightmare guards one of the memories you lost.
 - **Watch** the Nightmares: each has an art of its own and glows before it uses it. A
   Surge at that moment breaks it.
 - **Awaken** once depth 20 is cleared to start over with Lucidity, a permanent bonus
-  that also pays for lessons. Later the dreamer can do so without you, once a sleep gets
+  that also pays for lessons and for a second art for each of the four. Later the dreamer can do so without you, once a sleep gets
   nowhere.
 - **A book** of whom the party met, what it found, and what there is left to do.
 - **An ending** for whoever finds all ten memories. The dream goes on after it, with vows

@@ -42,6 +42,13 @@ pub const LESSON_RANKS: u32 = 5;
 /// strikes, a deeper start.
 const LESSON_STEP: [u32; LESSONS] = [8, 5, 10, 8, 3];
 
+/// Lucidity for the second art of a hero.
+pub const SECOND_ART_PRICE: u64 = 150;
+/// Share of his health that Valor's second art gives back.
+const STAND_HEAL: f64 = 0.06;
+/// Share of the action gauge that Whimsy's takes from every foe, for each that stands.
+const PRANK_DELAY: f64 = 0.12;
+
 /// Keepsakes the party can carry besides those it wears.
 pub const BAG: usize = 6;
 pub const RARITIES: u32 = 3;
@@ -222,6 +229,8 @@ pub enum Deed {
     Heal,
     /// A hero's or a Nightmare's own.
     Art,
+    /// The other one that a hero can learn.
+    SecondArt,
 }
 
 /// What happened, for whoever draws it.
@@ -361,6 +370,11 @@ pub struct Game {
     /// Ranks learned; kept through awakenings.
     #[serde(default)]
     pub lessons: [u32; LESSONS],
+    /// Who has learned a second art, and who uses it; kept through awakenings.
+    #[serde(default)]
+    pub second_learned: [bool; HEROES],
+    #[serde(default)]
+    pub second_used: [bool; HEROES],
     /// Counted since 0.4.0; kept through awakenings.
     #[serde(default)]
     pub tally: Tally,
@@ -426,6 +440,8 @@ impl Game {
             awakens: false,
             stuck: 0.0,
             lessons: [0; LESSONS],
+            second_learned: [false; HEROES],
+            second_used: [false; HEROES],
             tally: Tally::default(),
             goals_told: 0,
             vows: [false; VOWS],
@@ -463,6 +479,7 @@ impl Game {
             && (self.can_choose_awakening() || !self.awakens)
             && self.lessons.iter().all(|&rank| rank <= LESSON_RANKS)
             && self.lucidity >= self.lucidity_spent()
+            && (0..HEROES).all(|h| self.second_learned[h] || !self.second_used[h])
             && self.foes.len() <= MAX_FOES
             && self.bag.len() <= BAG
             && self
@@ -537,7 +554,8 @@ impl Game {
     }
 
     fn lucidity_spent(&self) -> u64 {
-        self.lessons.iter().map(|&ranks| ranks_price(ranks)).sum()
+        let arts = self.second_learned.iter().filter(|&&learned| learned).count() as u64;
+        self.lessons.iter().map(|&ranks| ranks_price(ranks)).sum::<u64>() + arts * SECOND_ART_PRICE
     }
 
     /// Lucidity that can still pay for lessons. Spending it takes nothing from its bonus.
@@ -551,9 +569,10 @@ impl Game {
         (ranks < LESSON_RANKS).then(|| ranks_price(ranks + 1) - ranks_price(ranks))
     }
 
-    /// Whether this much Lucidity pays for a rank of some lesson.
+    /// Whether this much Lucidity pays for a rank of some lesson, or for a second art.
     pub fn could_learn_with(&self, lucidity: u64) -> bool {
-        (0..LESSONS).filter_map(|l| self.lesson_price(l)).any(|price| price <= lucidity)
+        let arts = self.second_learned.contains(&false).then_some(SECOND_ART_PRICE);
+        (0..LESSONS).filter_map(|l| self.lesson_price(l)).chain(arts).any(|price| price <= lucidity)
     }
 
     pub fn can_learn(&self, lesson: usize) -> bool {
@@ -563,6 +582,19 @@ impl Game {
     pub fn learn(&mut self, lesson: usize) -> bool {
         let can = self.can_learn(lesson);
         self.lessons[lesson] += u32::from(can);
+        can
+    }
+
+    /// Whether a hero's second art can be learned, or is there to be switched.
+    pub fn can_choose_art(&self, hero: usize) -> bool {
+        self.second_learned[hero] || self.lucidity_left() >= SECOND_ART_PRICE
+    }
+
+    /// Changes which art a hero uses. The second one has to be learned for that.
+    pub fn choose_art(&mut self, hero: usize) -> bool {
+        let can = self.can_choose_art(hero);
+        self.second_learned[hero] |= can;
+        self.second_used[hero] ^= can;
         can
     }
 
@@ -625,6 +657,8 @@ impl Game {
         // Time that is still to be played out goes on in the new sleep.
         self.carry = old.carry;
         self.lessons = old.lessons;
+        self.second_learned = old.second_learned;
+        self.second_used = old.second_used;
         self.tally = old.tally;
         self.goals_told = old.goals_told;
         // They stay chosen for the sleep after that.
@@ -972,11 +1006,16 @@ impl Game {
         (self.phase == Phase::Fighting && hp > 0.0).then(|| ((1.0 - gauge) / pace, 1.0 / pace))
     }
 
-    /// Whether the next action of this one is its art.
-    pub fn art_is_next(&self, unit: Unit) -> bool {
-        match unit {
+    /// What the next action of this one will be, as far as it can be told.
+    pub fn next_deed(&self, unit: Unit) -> Deed {
+        let art = match unit {
             Unit::Hero(h) => (self.heroes[h].actions + 1).is_multiple_of(BASES[h].art_every),
             Unit::Foe(f) => self.foes.get(f).is_some_and(Foe::gathers),
+        };
+        match unit {
+            Unit::Hero(h) if art && self.second_used[h] => Deed::SecondArt,
+            _ if art => Deed::Art,
+            _ => Deed::Blow,
         }
     }
 
@@ -993,6 +1032,10 @@ impl Game {
             self.heal(hero, self.max_hp(hero) * warmth, events);
         }
 
+        if art && self.second_used[hero] {
+            self.second_art(hero, power, events);
+            return;
+        }
         if hero == MERCY {
             if art {
                 events.push(act(Deed::Art, None));
@@ -1033,6 +1076,51 @@ impl Game {
             _ => (1.0, false),
         };
         self.hurt_foe(target, power * scale, crit, events);
+    }
+
+    /// The art that a hero learned later. Each is for another kind of fight than the first.
+    fn second_art(&mut self, hero: usize, power: f64, events: &mut Vec<Event>) {
+        let one = |target| Event::Act { unit: Unit::Hero(hero), deed: Deed::SecondArt, target };
+        match hero {
+            // Stand: a lighter blow, and Valor gathers himself.
+            VALOR => {
+                let Some(target) = self.weakest_foe() else { return };
+                events.push(one(Some(Unit::Foe(target))));
+                self.heal(hero, self.max_hp(hero) * STAND_HEAL, events);
+                self.hurt_foe(target, power * 0.5, false, events);
+            }
+            // Lance: the whole storm on the strongest foe.
+            REASON => {
+                let Some(target) = self.strongest_foe() else { return };
+                events.push(one(Some(Unit::Foe(target))));
+                self.hurt_foe(target, power * 2.5 * (1.0 + self.lesson(REASON)), false, events);
+            }
+            // Ember: it burns every foe, and its warmth goes to the most wounded. With the lesson
+            // it raises one of the fallen, not all.
+            MERCY => {
+                events.push(one(None));
+                let before: f64 = self.foes.iter().map(|f| f.hp).sum();
+                for f in 0..self.foes.len() {
+                    self.hurt_foe(f, power * 2.6, false, events);
+                }
+                if let Some(fallen) = (0..HEROES).find(|&h| self.heroes[h].hp <= 0.0) {
+                    self.raise(fallen, events);
+                }
+                let burned = before - self.foes.iter().map(|f| f.hp).sum::<f64>();
+                if let Some(h) = self.most_wounded(1.0) {
+                    self.heal(h, burned, events);
+                }
+            }
+            // Prank: a scratch for every foe, and the more there are, the more time they lose.
+            _ => {
+                events.push(one(None));
+                let crowd = self.foes.iter().filter(|f| f.hp > 0.0).count() as f64;
+                for f in 0..self.foes.len() {
+                    self.hurt_foe(f, power * 0.5, false, events);
+                    self.foes[f].gauge = (self.foes[f].gauge - PRANK_DELAY * crowd).max(0.0);
+                }
+            }
+        }
     }
 
     fn foe_acts(&mut self, foe: usize, events: &mut Vec<Event>) {
@@ -1245,6 +1333,12 @@ impl Game {
         (0..self.foes.len())
             .filter(|&f| self.foes[f].hp > 0.0)
             .min_by(|&a, &b| self.foes[a].hp.total_cmp(&self.foes[b].hp))
+    }
+
+    fn strongest_foe(&self) -> Option<usize> {
+        (0..self.foes.len())
+            .filter(|&f| self.foes[f].hp > 0.0)
+            .max_by(|&a, &b| self.foes[a].hp.total_cmp(&self.foes[b].hp))
     }
 
     fn draw_target(&mut self) -> Option<usize> {
@@ -1557,14 +1651,22 @@ mod tests {
 
     #[test]
     fn an_action_names_whom_it_then_meets() {
+        for second in [false, true] {
+            an_action_names_whom_it_meets(second);
+        }
+    }
+
+    fn an_action_names_whom_it_meets(second: bool) {
         let mut game = long_fight();
+        (game.second_learned, game.second_used) = ([second; HEROES], [second; HEROES]);
+        let art = if second { Deed::SecondArt } else { Deed::Art };
         game.heroes[REASON].hp = 1.0;
         for foe in &mut game.foes {
             foe.atk = 0.01;
         }
         let mut deeds = Vec::new();
         for _ in 0..400 {
-            let next = [0, 1, 2, 3].map(|h| game.art_is_next(Unit::Hero(h)));
+            let next = [0, 1, 2, 3].map(|h| game.next_deed(Unit::Hero(h)) == art);
             let mut events = Vec::new();
             game.tick(&mut events);
             for (at, event) in events.iter().enumerate() {
@@ -1583,7 +1685,7 @@ mod tests {
                     assert_eq!(met, [target], "{event:?}");
                 }
                 if let Unit::Hero(h) = unit {
-                    assert_eq!(next[h], deed == Deed::Art, "{event:?}");
+                    assert_eq!(next[h], deed == art, "{event:?}");
                     if !deeds.contains(&(h, deed)) {
                         deeds.push((h, deed));
                     }
@@ -1691,6 +1793,92 @@ mod tests {
         assert_eq!(game.lesson_price(VALOR), None);
         game.lessons[VALOR] += 1;
         assert!(!game.is_sound(), "there is no such rank");
+    }
+
+    #[test]
+    fn second_arts_are_paid_for_kept_and_switched() {
+        let mut game = Game::new(4);
+        game.lucidity = SECOND_ART_PRICE * 2 + 3;
+        assert!(game.learn(VALOR) && game.choose_art(REASON) && game.choose_art(WHIMSY));
+        assert_eq!((game.lucidity_left(), game.second_used), (0, [false, true, false, true]));
+        assert!(!game.choose_art(MERCY) && game.is_sound(), "there is nothing left to pay with");
+        assert!(game.choose_art(REASON) && !game.second_used[REASON] && game.second_learned[REASON]);
+
+        (game.cleared, game.best_depth) = (AWAKEN_DEPTH, AWAKEN_DEPTH + 1);
+        let (learned, used) = (game.second_learned, game.second_used);
+        assert!(game.awaken() && game.is_sound());
+        assert_eq!((game.second_learned, game.second_used), (learned, used));
+
+        game.second_used[MERCY] = true;
+        assert!(!game.is_sound(), "nobody uses what they have not learned");
+        (game.second_used[MERCY], game.lucidity) = (false, SECOND_ART_PRICE);
+        assert!(!game.is_sound(), "it could not have paid for both");
+        assert!(Game::new(1).could_learn_with(SECOND_ART_PRICE));
+    }
+
+    /// What the arts of one hero do in a fight against this many that lasts.
+    fn arts_of(hero: usize, foes: usize, second: bool) -> Game {
+        let mut game = long_fight();
+        game.foes = vec![game.foes[0].clone(); foes];
+        (game.second_learned[hero], game.second_used[hero]) = (second, second);
+        for other in (0..HEROES).filter(|&h| h != hero) {
+            game.heroes[other].hp = 1.0;
+        }
+        game.heroes[hero].hp = game.max_hp(hero) * 0.5;
+        for _ in 0..12 {
+            let next = game.next_deed(Unit::Hero(hero));
+            let mut events = Vec::new();
+            game.hero_acts(hero, &mut events);
+            let done = events.iter().find_map(|e| match e {
+                Event::Act { deed, .. } => Some(*deed),
+                _ => None,
+            });
+            let art = if second { Deed::SecondArt } else { Deed::Art };
+            assert_eq!(next == art, done == Some(art), "what comes next was told before");
+            assert!(second || done != Some(Deed::SecondArt));
+        }
+        game
+    }
+
+    #[test]
+    fn each_second_art_does_its_own_thing() {
+        let lost = |game: &Game| game.foes.iter().map(|f| f.max_hp - f.hp).collect::<Vec<_>>();
+        let sum = |game: &Game| lost(game).iter().sum::<f64>();
+        let both = |hero, foes| [false, true].map(|second| arts_of(hero, foes, second));
+
+        let [cleave, stand] = both(VALOR, 1);
+        assert!(stand.heroes[VALOR].hp > cleave.heroes[VALOR].hp && sum(&stand) < sum(&cleave));
+
+        // All of it on one: better against one, and worse against four.
+        let [storm, lance] = both(REASON, 1);
+        assert!(sum(&lance) > sum(&storm) * 1.3);
+        let [storm, lance] = both(REASON, 4);
+        assert!(sum(&lance) < sum(&storm));
+
+        let [blessing, ember] = both(MERCY, 4);
+        assert!(sum(&ember) > sum(&blessing) && lost(&ember).iter().all(|&l| l > 0.0));
+        let hp = |game: &Game| game.heroes.iter().map(|h| h.hp).sum::<f64>();
+        assert!(hp(&ember) > 3.0 && hp(&ember) != hp(&blessing));
+
+        let mut prank = long_fight();
+        prank.foes = vec![Foe { gauge: 0.9, ..prank.foes[0].clone() }; 4];
+        prank.second_art(WHIMSY, 1.0, &mut Vec::new());
+        assert!(prank.foes.iter().all(|f| (f.gauge - 0.42).abs() < 1e-9 && f.hp < f.max_hp));
+        prank.foes.truncate(1);
+        prank.second_art(WHIMSY, 1.0, &mut Vec::new());
+        assert!((prank.foes[0].gauge - 0.30).abs() < 1e-9, "one alone loses less");
+    }
+
+    #[test]
+    fn ember_raises_one_of_the_fallen_with_the_lesson() {
+        for ranks in [0, 2] {
+            let mut game = long_fight();
+            game.lessons[MERCY] = ranks;
+            (game.heroes[VALOR].hp, game.heroes[WHIMSY].hp) = (0.0, 0.0);
+            game.second_art(MERCY, 0.001, &mut Vec::new());
+            let standing = [VALOR, WHIMSY].iter().filter(|&&h| game.heroes[h].hp > 0.0).count();
+            assert_eq!(standing, usize::from(ranks > 0));
+        }
     }
 
     /// A day of a player who awakens every few hours; the memories found.

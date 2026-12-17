@@ -9,8 +9,8 @@ use crate::{
     i18n::Tr,
     settings::Settings,
     sim::{
-        AWAKEN_DEPTH, DREAD, Foe, Game, HASTE, HEROES, Keepsake, LESSON_RANKS, MEMORIES, SILENCE, SOLITUDE,
-        STUCK_SECS,
+        AWAKEN_DEPTH, DREAD, Foe, Game, HASTE, HEROES, Keepsake, LESSON_RANKS, MEMORIES, SECOND_ART_PRICE,
+        SILENCE, SOLITUDE, STUCK_SECS,
     },
 };
 use bevy::prelude::*;
@@ -106,6 +106,16 @@ pub(super) fn lesson(game: &Game, lesson: usize) -> Tr {
         .count("effect", Game::lesson_effect(lesson, (ranks + 1).min(LESSON_RANKS)))
         .count("price", price.unwrap_or(0));
     if lesson < HEROES { told.message("hero", format!("hero-{lesson}")) } else { told }
+}
+
+/// What a hero's second art does, and whether it is used; its price until it is learned.
+pub(super) fn second_art(game: &Game, hero: usize) -> Tr {
+    let state = match (game.second_learned[hero], game.second_used[hero]) {
+        (false, _) => Tr::new("art-price").count("price", SECOND_ART_PRICE),
+        (_, true) => Tr::new("art-used"),
+        (_, false) => Tr::new("art-rests"),
+    };
+    Tr::new(format!("art-{hero}")).message("hero", format!("hero-{hero}")).whole("state", state)
 }
 
 /// The vows of this sleep, by name.
