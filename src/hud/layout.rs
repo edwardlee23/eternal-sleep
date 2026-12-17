@@ -58,6 +58,9 @@ pub(super) enum Part {
     Bottom,
     Card,
     Side,
+    /// What is said about the foe. It stays clear of a Nightmare's health beside it, which
+    /// is further down on an upright phone.
+    Foe,
     /// Left out where there is little room: the button says the percentage as well.
     SurgeBar,
 }
@@ -105,6 +108,9 @@ pub(super) fn arrange(
             Some(Part::Side) => {
                 node.width = if wide { px(212) } else { percent(100) };
                 node.flex_direction = if wide { FlexDirection::Column } else { FlexDirection::Row };
+            }
+            Some(Part::Foe) => {
+                node.max_width = if layout.shape == Shape::Upright { percent(100) } else { px(265) };
             }
             Some(Part::SurgeBar) => node.display = if wide { Display::Flex } else { Display::None },
             None => {}

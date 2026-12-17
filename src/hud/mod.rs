@@ -189,11 +189,12 @@ fn build(mut commands: Commands, portraits: Res<Portraits>) {
                         ),
                         (
                             FoeLine,
+                            Part::Foe,
                             Label::Foe,
                             text(15.0, MUTED),
                             TextShadow::default(),
-                            // Beside a Nightmare's health, and as high with one line as with two.
-                            Node { max_width: px(265), min_height: px(48), ..default() },
+                            // As high with one line as with two.
+                            Node { min_height: px(48), ..default() },
                         ),
                     ],
                 ));
