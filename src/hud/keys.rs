@@ -8,6 +8,7 @@ use super::{
 };
 use crate::sim::HEROES;
 use bevy::{
+    ecs::system::SystemParam,
     input_focus::{FocusCause, InputFocus, InputFocusVisible},
     prelude::*,
     ui::InteractionDisabled,
@@ -42,6 +43,8 @@ pub(super) fn press_keys(
         Action::Memories
     } else if keys.just_pressed(KeyCode::KeyJ) {
         Action::Book
+    } else if keys.just_pressed(KeyCode::KeyT) {
+        Action::Meeting
     } else if keys.just_pressed(KeyCode::KeyB) {
         Action::Change(Choice::Bonds)
     } else if keys.just_pressed(KeyCode::KeyO) {
@@ -75,14 +78,34 @@ pub(super) fn scroll_page(
     }
 }
 
-/// Tab goes to the next button in use, Shift+Tab to the one before; while a page
-/// is open, only among its own.
+/// The buttons that can be pressed now, in the order in which they are read; while a page is
+/// open, only its own.
+#[derive(SystemParam)]
+pub(super) struct Reachable<'w, 's> {
+    page: Query<'w, 's, Entity, With<PageRoot>>,
+    hud: Query<'w, 's, Entity, With<HudRoot>>,
+    children: Query<'w, 's, &'static Children>,
+    parents: Query<'w, 's, &'static ChildOf>,
+    nodes: Query<'w, 's, &'static Node>,
+    buttons: Query<'w, 's, Has<InteractionDisabled>, With<Button>>,
+}
+
+impl Reachable<'_, '_> {
+    pub(super) fn buttons(&self) -> Vec<Entity> {
+        let Some(root) = self.page.iter().chain(&self.hud).next() else { return Vec::new() };
+        let left_out = |e| self.nodes.get(e).is_ok_and(|node| node.display == Display::None);
+        self.children
+            .iter_descendants_depth_first(root)
+            .filter(|&e| self.buttons.get(e) == Ok(false))
+            .filter(|&e| !left_out(e) && !self.parents.iter_ancestors(e).any(left_out))
+            .collect()
+    }
+}
+
+/// Tab goes to the next button in use, Shift+Tab to the one before.
 pub(super) fn walk_buttons(
     keys: Res<ButtonInput<KeyCode>>,
-    page: Query<Entity, With<PageRoot>>,
-    hud: Query<Entity, With<HudRoot>>,
-    children: Query<&Children>,
-    buttons: Query<Has<InteractionDisabled>, With<Button>>,
+    reachable: Reachable,
     mut focus: ResMut<InputFocus>,
     mut visible: ResMut<InputFocusVisible>,
     mut commands: Commands,
@@ -91,9 +114,7 @@ pub(super) fn walk_buttons(
     if !keys.just_pressed(KeyCode::Tab) || keys.any_pressed([KeyCode::AltLeft, KeyCode::AltRight]) {
         return;
     }
-    let Some(root) = page.iter().chain(&hud).next() else { return };
-    let reachable: Vec<Entity> =
-        children.iter_descendants_depth_first(root).filter(|&e| buttons.get(e) == Ok(false)).collect();
+    let reachable = reachable.buttons();
     if reachable.is_empty() {
         return;
     }

@@ -349,6 +349,11 @@ mod tests {
         for i in 0..sim::RARITIES {
             assert!(known.contains_key(&format!("rarity-{i}")));
         }
+        for i in 0..sim::MEETINGS {
+            for part in ["", "-text", "-0", "-1"] {
+                assert!(known.contains_key(&format!("meeting-{i}{part}")));
+            }
+        }
         for i in 0..sim::BURDENS {
             assert!(known.contains_key(&format!("burden-{i}")));
             assert!(known.contains_key(&format!("burden-{i}-does")));

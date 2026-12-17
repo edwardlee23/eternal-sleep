@@ -32,7 +32,7 @@ use keys::{press_keys, scroll_page, walk_buttons};
 use labels::{Choice, Label, show_foe, write_labels};
 use layout::{Part, arrange, fit_window};
 use numbers::{float_numbers, spawn_numbers};
-use pages::{Dragged, Offer, drag_page, end_drag, follow_bag, follow_sleep, show_page};
+use pages::{Dragged, Offer, drag_page, end_drag, follow_bag, follow_meeting, follow_sleep, show_page};
 use widgets::{GAUGE, HEALTH, LAMP, MOONLIGHT, MUTED, bar, button, paint_buttons, panel, set_text, text};
 
 pub fn plugin(app: &mut App) {
@@ -56,10 +56,10 @@ pub fn plugin(app: &mut App) {
                 write_labels,
                 show_worn,
                 show_wake,
-                show_vows,
+                (show_vows, show_meeting),
                 show_foe,
                 tell_goals,
-                (follow_bag, follow_sleep),
+                (follow_bag, follow_sleep, follow_meeting),
                 show_page,
                 arrange,
                 spawn_numbers,
@@ -80,6 +80,9 @@ enum Action {
     Memories,
     /// Opens what the party met, found and did.
     Book,
+    /// Opens the page of whoever waits beside the way, and gives one of the answers.
+    Meeting,
+    Answer(usize),
     /// Asks before the ending the first time, and opens it again later.
     AskWake,
     Wake,
@@ -138,6 +141,26 @@ struct NothingWorn(usize);
 #[derive(Component)]
 struct WakeButton;
 
+/// The name of the place. A phone on its side has no room for it while somebody waits.
+#[derive(Component)]
+struct PlaceName;
+
+/// On screen only while somebody waits for an answer, and where the shape of the window has
+/// room: under the line about the foe, instead of the name of the place, or above the cards.
+#[derive(Component)]
+struct MeetingButton(Shape);
+
+fn meeting_button(shape: Shape) -> impl Bundle {
+    let place = Node { margin: UiRect::vertical(px(8)), max_width: px(230), ..default() };
+    let place = if shape == Shape::Upright {
+        Node { align_self: AlignSelf::Center, max_width: auto(), ..place }
+    } else {
+        place
+    };
+    let label = button(Action::Meeting, auto(), 15.0, Label::Meeting);
+    (MeetingButton(shape), Pickable::IGNORE, place, children![label])
+}
+
 /// On screen only when the party keeps a vow.
 #[derive(Component)]
 struct VowLine;
@@ -178,7 +201,14 @@ fn build(mut commands: Commands, portraits: Res<Portraits>) {
                 top.spawn((
                     Node { flex_direction: FlexDirection::Column, ..default() },
                     children![
-                        (Label::Stratum, text(32.0, MOONLIGHT), TextShadow::default()),
+                        meeting_button(Shape::Short),
+                        (
+                            PlaceName,
+                            Label::Stratum,
+                            text(32.0, MOONLIGHT),
+                            TextShadow::default(),
+                            Node::default()
+                        ),
                         (Label::Depth, text(19.0, MUTED), TextShadow::default()),
                         (
                             VowLine,
@@ -196,6 +226,7 @@ fn build(mut commands: Commands, portraits: Res<Portraits>) {
                             // As high with one line as with two.
                             Node { min_height: px(48), ..default() },
                         ),
+                        meeting_button(Shape::Wide),
                     ],
                 ));
                 let counters =
@@ -223,6 +254,8 @@ fn build(mut commands: Commands, portraits: Res<Portraits>) {
                 },
                 Pickable::IGNORE,
             ));
+
+            root.spawn(meeting_button(Shape::Upright));
 
             root.spawn((
                 Node { column_gap: px(10), row_gap: px(10), align_items: AlignItems::Stretch, ..default() },
@@ -384,6 +417,20 @@ fn perform(
                 pages.0.extend(Page::book());
             }
         }
+        Action::Meeting => {
+            if pages.0.is_empty()
+                && let Some(meeting) = game.meeting
+            {
+                pages.push(Page::meeting(meeting.kind));
+            }
+        }
+        Action::Answer(answer) => {
+            let mut events = Vec::new();
+            if game.answer(answer, &mut events) {
+                pages.turn();
+            }
+            happened.write_batch(events.into_iter().map(Happened));
+        }
         Action::Keepsakes(hero) => {
             if pages.0.is_empty() {
                 pages.push(Page::keepsakes(hero));
@@ -507,6 +554,7 @@ fn enable_buttons(
             Action::Learn(lesson) => game.can_learn(lesson),
             Action::Art(hero) => game.can_choose_art(hero),
             Action::Vow(_) => game.ended,
+            Action::Meeting | Action::Answer(_) => game.meeting.is_some(),
             Action::Change(Choice::Awakening) => game.can_choose_awakening(),
             Action::Book | Action::Settings | Action::Change(_) | Action::Speak(_) => true,
             Action::TurnPage | Action::ClosePage => true,
@@ -541,6 +589,25 @@ fn show_wake(dream: Res<Dream>, mut button: Single<&mut Node, With<WakeButton>>)
     if button.display != display {
         button.display = display;
     }
+}
+
+fn show_meeting(
+    dream: Res<Dream>,
+    layout: Res<Layout>,
+    mut buttons: Query<(&MeetingButton, &mut Node)>,
+    mut name: Single<&mut Node, (With<PlaceName>, Without<MeetingButton>)>,
+) {
+    let waits = dream.0.meeting.is_some();
+    let show = |node: &mut Mut<Node>, shown: bool| {
+        let display = if shown { Display::Flex } else { Display::None };
+        if node.display != display {
+            node.display = display;
+        }
+    };
+    for (button, mut node) in &mut buttons {
+        show(&mut node, waits && button.0 == layout.shape);
+    }
+    show(&mut name, !(waits && layout.shape == Shape::Short));
 }
 
 fn show_vows(dream: Res<Dream>, mut line: Single<&mut Node, With<VowLine>>) {

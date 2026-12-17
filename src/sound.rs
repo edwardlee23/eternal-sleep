@@ -55,7 +55,7 @@ impl Effect {
     fn of(event: &Event, game: &Game) -> Option<Self> {
         Some(match event {
             // The blow that glanced off is heard by itself.
-            Event::Encounter | Event::Glanced { .. } => return None,
+            Event::Encounter | Event::Glanced { .. } | Event::Met { gift: None, .. } => return None,
             Event::Act { unit, deed, .. } => match moves::of(Who::of(game, *unit), *deed).family {
                 Family::Step => Self::Step,
                 Family::Blade => Self::Swing,
@@ -70,7 +70,7 @@ impl Effect {
             Event::Victory => Self::Victory,
             Event::PartyFell => Self::Fall,
             Event::MemoryFound { .. } | Event::Awoke { .. } => Self::Memory,
-            Event::KeepsakeFound(_) => Self::Find,
+            Event::KeepsakeFound(_) | Event::Met { gift: Some(_), .. } => Self::Find,
         })
     }
 

@@ -12,6 +12,9 @@ its release.
 - From depth 110 on every Nightmare carries a burden that changes how it fights, and from 160
   two. You see them on it, read them in the line about the foe, and find them in the book.
 - Six more goals for the long run, down to depth 220.
+- Now and then somebody waits beside the way: twelve meetings with two answers each, for
+  Reverie, the Surge, health, a keepsake or a harder fight. Nobody has to answer. T opens
+  it, and the book tells whom you met.
 - A button with two lines of text is no longer squeezed to the height of one on a long page.
 
 ## 0.6.0 - 2026-12-17

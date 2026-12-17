@@ -157,6 +157,75 @@ pub fn burdens(depth: u32) -> impl Iterator<Item = usize> + Clone {
     [first, second].into_iter().take(if Game::is_boss_depth(depth) { count } else { 0 })
 }
 
+/// What an answer to a meeting brings.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Gift {
+    Reverie,
+    /// Fills the Surge.
+    Surge,
+    /// Everyone recovers.
+    Health,
+    Keepsake,
+    /// The next fight that is not with a Nightmare is harder, and pays far more.
+    Dare,
+}
+
+/// Something that is no foe, and two ways to deal with it.
+struct Encountered {
+    /// The only place where it is met, or anywhere.
+    stratum: Option<u32>,
+    answers: [Gift; 2],
+}
+
+const fn met(stratum: Option<u32>, first: Gift, second: Gift) -> Encountered {
+    Encountered { stratum, answers: [first, second] }
+}
+
+pub const MEETINGS: usize = 12;
+const ENCOUNTERED: [Encountered; MEETINGS] = [
+    met(None, Gift::Health, Gift::Reverie),
+    met(None, Gift::Health, Gift::Keepsake),
+    met(Some(0), Gift::Dare, Gift::Keepsake),
+    met(Some(0), Gift::Surge, Gift::Reverie),
+    met(Some(1), Gift::Dare, Gift::Reverie),
+    met(Some(1), Gift::Health, Gift::Surge),
+    met(Some(2), Gift::Surge, Gift::Health),
+    met(Some(2), Gift::Dare, Gift::Keepsake),
+    met(Some(3), Gift::Health, Gift::Keepsake),
+    met(Some(3), Gift::Reverie, Gift::Dare),
+    met(Some(4), Gift::Reverie, Gift::Surge),
+    met(Some(4), Gift::Health, Gift::Keepsake),
+];
+/// How long one waits for an answer.
+pub const MEETING_SECS: f64 = 120.0;
+/// The time up to the first one, and the least and the spread between two.
+const FIRST_MEETING_SECS: f64 = 300.0;
+const MEETING_EVERY: f64 = 480.0;
+const MEETING_SPREAD: u32 = 241;
+/// Reverie in fights won: for an answer, for one that went by, and for a dare.
+const ANSWERED: f64 = 12.0;
+const WENT_BY: f64 = 2.0;
+const DARED: f64 = 20.0;
+/// How much harder a dare makes the foes: their health and their blows.
+const DARE: (f64, f64) = (1.5, 1.25);
+
+/// Something that waits beside the way.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Meeting {
+    pub kind: u32,
+    /// Seconds until it goes by.
+    pub left: f64,
+}
+
+/// A harder fight that the player asked for.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+enum Dare {
+    #[default]
+    None,
+    Ahead,
+    Fought,
+}
+
 /// What a keepsake does for whoever wears it, as its place in [Keepsake::kind].
 pub const WATCH: u32 = 0;
 pub const MUSIC_BOX: u32 = 1;
@@ -291,6 +360,12 @@ pub enum Event {
     Awoke {
         lucidity: u64,
     },
+    /// What came of a meeting; nothing but the Reverie when it went by.
+    Met {
+        kind: u32,
+        gift: Option<Gift>,
+        reverie: f64,
+    },
 }
 
 /// What the party did while nobody was watching.
@@ -348,6 +423,14 @@ pub struct Tally {
     /// Nightmares laid to rest with each burden.
     #[serde(default)]
     pub burdens: [u64; BURDENS],
+    /// How each meeting ended: with one answer, with the other, or with none.
+    #[serde(default)]
+    pub meetings: [[u64; 3]; MEETINGS],
+}
+
+/// For saves from before there were meetings.
+fn first_meeting() -> f64 {
+    FIRST_MEETING_SECS
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -402,6 +485,13 @@ pub struct Game {
     pub second_learned: [bool; HEROES],
     #[serde(default)]
     pub second_used: [bool; HEROES],
+    /// Who or what waits for an answer, and otherwise the seconds until somebody does.
+    #[serde(default)]
+    pub meeting: Option<Meeting>,
+    #[serde(default = "first_meeting")]
+    until_meeting: f64,
+    #[serde(default)]
+    dare: Dare,
     /// Counted since 0.4.0; kept through awakenings.
     #[serde(default)]
     pub tally: Tally,
@@ -469,6 +559,9 @@ impl Game {
             lessons: [0; LESSONS],
             second_learned: [false; HEROES],
             second_used: [false; HEROES],
+            meeting: None,
+            until_meeting: FIRST_MEETING_SECS,
+            dare: Dare::None,
             tally: Tally::default(),
             goals_told: 0,
             vows: [false; VOWS],
@@ -507,6 +600,8 @@ impl Game {
             && self.lessons.iter().all(|&rank| rank <= LESSON_RANKS)
             && self.lucidity >= self.lucidity_spent()
             && (0..HEROES).all(|h| self.second_learned[h] || !self.second_used[h])
+            && self.meeting.is_none_or(|m| m.kind < MEETINGS as u32 && (0.0..=MEETING_SECS).contains(&m.left))
+            && fair(self.until_meeting)
             && self.foes.len() <= MAX_FOES
             && self.bag.len() <= BAG
             && self
@@ -698,6 +793,8 @@ impl Game {
         self.lessons = old.lessons;
         self.second_learned = old.second_learned;
         self.second_used = old.second_used;
+        // Whoever waits goes on waiting.
+        (self.meeting, self.until_meeting) = (old.meeting, old.until_meeting);
         self.tally = old.tally;
         self.goals_told = old.goals_told;
         // They stay chosen for the sleep after that.
@@ -852,6 +949,10 @@ impl Game {
             return;
         }
         let (rare, rarer) = if boss { (40, 10) } else { (20, 3) };
+        self.leave_keepsake(rare, rarer, events);
+    }
+
+    fn leave_keepsake(&mut self, rare: u32, rarer: u32, events: &mut Vec<Event>) {
         let luck = self.roll(100);
         let rarity = u32::from(luck < rare) + u32::from(luck < rarer);
         let keepsake = Keepsake { kind: self.roll(KEEPSAKE_KINDS), rarity, depth: self.depth };
@@ -961,6 +1062,7 @@ impl Game {
             events.push(Event::Awoke { lucidity });
         }
         self.stuck += TICK;
+        self.meet(events);
         match self.phase {
             Phase::Sinking(left) if left > TICK => self.phase = Phase::Sinking(left - TICK),
             Phase::Sinking(_) => self.encounter(events),
@@ -975,12 +1077,84 @@ impl Game {
         }
     }
 
+    /// Lets somebody come between two fights, and go by when there is no answer.
+    fn meet(&mut self, events: &mut Vec<Event>) {
+        if let Some(meeting) = &mut self.meeting {
+            meeting.left -= TICK;
+            if meeting.left <= 0.0 {
+                self.end_meeting(None, events);
+            }
+            return;
+        }
+        self.until_meeting = (self.until_meeting - TICK).max(0.0);
+        if self.until_meeting > 0.0 || !matches!(self.phase, Phase::Sinking(_)) {
+            return;
+        }
+        let here = self.stratum();
+        // Under the vow of silence nobody promises a Surge.
+        let fits = |m: &Encountered| {
+            m.stratum.is_none_or(|s| s == here) && !(self.vows[SILENCE] && m.answers.contains(&Gift::Surge))
+        };
+        let around: Vec<usize> = (0..MEETINGS).filter(|&m| fits(&ENCOUNTERED[m])).collect();
+        let kind = around[self.roll(around.len() as u32) as usize] as u32;
+        self.meeting = Some(Meeting { kind, left: MEETING_SECS });
+    }
+
+    /// What the two answers to a meeting bring.
+    pub fn gifts(kind: u32) -> [Gift; 2] {
+        ENCOUNTERED[kind as usize].answers
+    }
+
+    /// What so many fights at this depth bring in.
+    fn worth_of_fights(&self, fights: f64) -> f64 {
+        (6.0 * 1.11f64.powf(f64::from(self.depth - 1)) * self.lucid() * fights).round()
+    }
+
+    /// The Reverie that an answer brings now, or a dare once it is won.
+    pub fn gift_worth(&self, gift: Gift) -> f64 {
+        match gift {
+            Gift::Reverie => self.worth_of_fights(ANSWERED),
+            Gift::Dare => self.worth_of_fights(DARED),
+            Gift::Surge | Gift::Health | Gift::Keepsake => 0.0,
+        }
+    }
+
+    /// Gives one of the two answers to whoever waits.
+    pub fn answer(&mut self, answer: usize, events: &mut Vec<Event>) -> bool {
+        if self.meeting.is_some() {
+            self.end_meeting(Some(answer), events);
+            return true;
+        }
+        false
+    }
+
+    fn end_meeting(&mut self, answer: Option<usize>, events: &mut Vec<Event>) {
+        let Some(Meeting { kind, .. }) = self.meeting.take() else { return };
+        self.until_meeting = MEETING_EVERY + f64::from(self.roll(MEETING_SPREAD));
+        self.tally.meetings[kind as usize][answer.unwrap_or(2)] += 1;
+        let gift = answer.map(|answer| Self::gifts(kind)[answer]);
+        let reverie = gift.map_or(self.worth_of_fights(WENT_BY), |gift| self.gift_worth(gift));
+        events.push(Event::Met { kind, gift, reverie });
+        match gift {
+            None | Some(Gift::Reverie) => self.reverie += reverie,
+            Some(Gift::Surge) => self.surge = if self.vows[SILENCE] { 0.0 } else { 1.0 },
+            Some(Gift::Health) => self.restore(0.5),
+            Some(Gift::Keepsake) => self.leave_keepsake(40, 10, events),
+            Some(Gift::Dare) => self.dare = Dare::Ahead,
+        }
+    }
+
     fn encounter(&mut self, events: &mut Vec<Event>) {
         let depth = f64::from(self.depth - 1);
         let hp = 45.0 * 1.135f64.powf(depth);
         let atk = 9.0 * 1.12f64.powf(depth) * if self.vows[DREAD] { 1.25 } else { 1.0 };
         let haste = if self.vows[HASTE] { 1.2 } else { 1.0 };
         let boss = Self::is_boss_depth(self.depth);
+        let dared = self.dare == Dare::Ahead && !boss;
+        if dared {
+            self.dare = Dare::Fought;
+        }
+        let (hp, atk) = if dared { (hp * DARE.0, atk * DARE.1) } else { (hp, atk) };
         let count = if boss { 1 } else { 1 + self.roll((1 + self.depth / 3).min(MAX_FOES as u32)) };
         self.foes = (0..count)
             .map(|_| {
@@ -1257,6 +1431,9 @@ impl Game {
     fn settle(&mut self, events: &mut Vec<Event>) -> bool {
         if self.heroes.iter().all(|h| h.hp <= 0.0) {
             self.falls += 1;
+            if self.dare == Dare::Fought {
+                self.dare = Dare::None;
+            }
             self.phase = Phase::Fallen(FALL_SECS);
             events.push(Event::PartyFell);
             return true;
@@ -1279,6 +1456,10 @@ impl Game {
         let bonus = if boss { 5.0 } else { 1.0 };
         let luck: f64 = 1.0 + (0..HEROES).map(|h| self.gift(h, COIN)).sum::<f64>();
         self.reverie += (6.0 * 1.11f64.powf(depth) * bonus * self.lucid() * luck).round();
+        if self.dare == Dare::Fought {
+            self.dare = Dare::None;
+            self.reverie += self.gift_worth(Gift::Dare);
+        }
         self.gain_xp(7.0 * 1.10f64.powf(depth) * bonus * self.lucid());
         if self.depth > self.cleared {
             self.stuck = 0.0;
@@ -1706,6 +1887,124 @@ mod tests {
                 assert!(game.heroes[VALOR].hp < before.heroes[VALOR].hp - 2.0 * 10.0);
             }
         }
+    }
+
+    /// A game in which this one waits.
+    fn meeting(kind: usize) -> Game {
+        let mut game = long_fight();
+        game.depth = 10 * ENCOUNTERED[kind].stratum.unwrap_or(0) + 5;
+        game.best_depth = game.depth;
+        game.meeting = Some(Meeting { kind: kind as u32, left: MEETING_SECS });
+        game
+    }
+
+    #[test]
+    fn somebody_waits_now_and_then_and_goes_by() {
+        let mut game = Game::new(3);
+        let mut events = Vec::new();
+        let (mut met, mut last, mut gap) = (0, None, f64::INFINITY);
+        for tick in 0..(8 * 3600 * 10) {
+            let before = game.meeting;
+            events.clear();
+            game.tick(&mut events);
+            let now = f64::from(tick) * TICK;
+            match (before, game.meeting) {
+                (None, Some(new)) => {
+                    let place = ENCOUNTERED[new.kind as usize].stratum;
+                    assert!(place.is_none_or(|stratum| stratum == game.stratum()));
+                    assert!(matches!(game.phase, Phase::Sinking(_)) || game.phase == Phase::Fighting);
+                    gap = last.map_or(gap, |last: f64| gap.min(now - last));
+                    last = Some(now);
+                    met += 1;
+                }
+                (Some(old), None) => {
+                    assert!(old.left <= TICK + 1e-9, "it had {} s left", old.left);
+                    let worth = game.worth_of_fights(WENT_BY);
+                    assert!(events.contains(&Event::Met { kind: old.kind, gift: None, reverie: worth }));
+                }
+                _ => {}
+            }
+            assert!(game.is_sound());
+        }
+        // One in about ten minutes.
+        assert!((35..=50).contains(&met) && gap >= MEETING_EVERY, "{met} in eight hours, {gap} s apart");
+        assert_eq!(game.tally.meetings.iter().map(|m| m[0] + m[1]).sum::<u64>(), 0);
+        let went_by: u64 = game.tally.meetings.iter().map(|m| m[2]).sum();
+        assert_eq!(went_by + u64::from(game.meeting.is_some()), met);
+    }
+
+    #[test]
+    fn each_answer_brings_what_it_says() {
+        for kind in 0..MEETINGS {
+            let gifts = Game::gifts(kind as u32);
+            assert_ne!(gifts[0], gifts[1], "{kind} has nothing to decide");
+            for (answer, gift) in gifts.into_iter().enumerate() {
+                let mut game = meeting(kind);
+                for hero in &mut game.heroes {
+                    hero.hp = 1.0;
+                }
+                let before = game.clone();
+                let worth = game.gift_worth(gift);
+                let mut events = Vec::new();
+                assert!(game.answer(answer, &mut events) && !game.answer(answer, &mut events));
+                assert!(events.contains(&Event::Met { kind: kind as u32, gift: Some(gift), reverie: worth }));
+                assert_eq!(game.tally.meetings[kind][answer], 1);
+                assert!(game.until_meeting >= MEETING_EVERY && game.is_sound());
+                let got = [
+                    game.reverie == before.reverie + worth && worth > 0.0,
+                    game.surge == 1.0,
+                    game.heroes.iter().all(|h| h.hp > 1.0),
+                    game.found == before.found + 1 && game.bag.len() == before.bag.len() + 1,
+                    game.dare == Dare::Ahead,
+                ];
+                let wanted = [Gift::Reverie, Gift::Surge, Gift::Health, Gift::Keepsake, Gift::Dare];
+                assert_eq!(got, wanted.map(|w| w == gift), "{kind}: {gift:?}");
+            }
+        }
+        assert!(!Game::new(1).answer(0, &mut Vec::new()), "nobody waits");
+    }
+
+    #[test]
+    fn a_dare_is_one_harder_fight_that_pays() {
+        let start = |dare, depth| {
+            let mut game = Game::new(6);
+            (game.depth, game.best_depth, game.dare) = (depth, depth, dare);
+            game.tends_bonds = false;
+            game.encounter(&mut Vec::new());
+            game
+        };
+        let (plain, mut dared) = (start(Dare::None, 15), start(Dare::Ahead, 15));
+        assert!((dared.foes[0].max_hp / plain.foes[0].max_hp - DARE.0).abs() < 1e-9);
+        assert!((dared.foes[0].atk / plain.foes[0].atk - DARE.1).abs() < 1e-9);
+        let win = |mut game: Game| {
+            game.foes.iter_mut().for_each(|foe| foe.hp = 0.0);
+            game.settle(&mut Vec::new());
+            game
+        };
+        let (won, worth) = (win(dared.clone()), dared.gift_worth(Gift::Dare));
+        assert_eq!((won.reverie - win(plain).reverie, won.dare), (worth, Dare::None));
+
+        // Nobody is dared to fight a Nightmare, and a fall ends it.
+        assert_eq!(start(Dare::Ahead, 20).dare, Dare::Ahead);
+        dared.heroes.iter_mut().for_each(|hero| hero.hp = 0.0);
+        assert!(dared.settle(&mut Vec::new()) && dared.dare == Dare::None && dared.reverie == 0.0);
+    }
+
+    #[test]
+    fn nobody_promises_a_surge_under_the_vow_of_silence() {
+        for seed in 1..200 {
+            let mut game = Game::new(seed);
+            game.depth = 35;
+            game.vows[SILENCE] = true;
+            (game.until_meeting, game.depth) = (0.0, 1 + 10 * (seed as u32 % 5));
+            game.meet(&mut Vec::new());
+            let kind = game.meeting.expect("somebody else comes").kind;
+            assert!(!Game::gifts(kind).contains(&Gift::Surge));
+        }
+        // One that waited since before the vow.
+        let mut game = meeting(3);
+        game.vows[SILENCE] = true;
+        assert!(game.answer(0, &mut Vec::new()) && game.surge == 0.0);
     }
 
     #[test]

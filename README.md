@@ -25,6 +25,8 @@ away. Every tenth depth a Nightmare guards one of the memories you lost.
 - **Awaken** once depth 20 is cleared to start over with Lucidity, a permanent bonus
   that also pays for lessons and for a second art for each of the four. Later the dreamer can do so without you, once a sleep gets
   nowhere.
+- **Meetings**: now and then somebody waits beside the way, with two answers to choose from.
+  Whoever is not answered goes by and leaves a little.
 - **A book** of whom the party met, what it found, and what there is left to do.
 - **An ending** for whoever finds all ten memories. The dream goes on after it, with vows
   that make a sleep harder and pay for it in Lucidity.
@@ -80,6 +82,7 @@ cargo run --release
 | B | Bonds deepen by themselves, or only by hand |
 | Tab, Shift+Tab | Go from button to button; Enter or Space presses one |
 | Esc | Close a page, or let go of a button |
+| T | Turn to whoever waits beside the way |
 | M | Memories |
 | J | The book |
 | Arrows, Page Up, Page Down | Move a long page |

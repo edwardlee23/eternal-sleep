@@ -2,14 +2,14 @@
 
 use super::{
     book::news,
-    labels::{facing, keepsake, label, lesson, second_art, version, vow},
+    labels::{answer, facing, how_it_ended, keepsake, label, lesson, second_art, version, vow},
     numbers::{NUMBER_CLEARS, NUMBER_PLACES, NUMBER_SECS, free_place, number_left},
     *,
 };
 use crate::{
     sim::{
         AWAKEN_DEPTH, FOE_KINDS, Foe, GOALS, Game, HEROES, Journal, KEEPSAKE_KINDS, LESSON_RANKS, LESSONS,
-        LETTER, MEMORIES, RARITIES, SECOND_ART_PRICE, SILENCE, STRATA, Unit, VOWS, WATCH,
+        LETTER, MEETINGS, MEMORIES, Meeting, RARITIES, SECOND_ART_PRICE, SILENCE, STRATA, Unit, VOWS, WATCH,
     },
     stage::FoeArt,
 };
@@ -49,6 +49,7 @@ fn labels_and_pages_fill_every_variable() {
         Label::Awaken,
         Label::Memories,
         Label::Wake,
+        Label::Meeting,
     ];
     let kinds: Vec<Label> = kinds.into_iter().chain(Choice::ALL.map(Label::Choice)).collect();
     let mut settings = Settings::default();
@@ -124,6 +125,17 @@ fn labels_and_pages_fill_every_variable() {
     assert_eq!(texts.last().unwrap().id, "nightmare-gathers-silent");
     for kind in 0..FOE_KINDS {
         texts.push(facing(&game, &Foe { kind, boss: false, ..facing_it.foes[0].clone() }));
+    }
+    for kind in 0..MEETINGS as u32 {
+        let mut waits = game.clone();
+        waits.meeting = Some(Meeting { kind, left: 60.0 });
+        texts.push(label(&waits, &settings, Label::Meeting));
+        let page = Page::meeting(kind);
+        texts.push(page.title);
+        texts.extend(page.lines);
+        texts.extend([0, 1].map(|of| answer(&game, kind, of)));
+        texts.extend(Game::gifts(kind).map(|gift| how_it_ended(kind, Some(gift), 3.0)));
+        texts.push(how_it_ended(kind, None, 3.0));
     }
     texts.extend((0..GOALS).map(|goal| news(&game, &[goal])));
     texts.push(news(&game, &[0, 1]));
@@ -298,6 +310,8 @@ fn keyboard(game: Game) -> App {
             tell_goals,
             follow_bag,
             follow_sleep,
+            follow_meeting,
+            show_meeting,
             show_page,
             arrange,
         )
@@ -380,13 +394,14 @@ fn late_game() -> Game {
 fn the_book_opens_with_a_key_and_fills_every_variable() {
     let mut deep = late_game();
     deep.tally.burdens = [1, 0, 2, 3, 4];
+    deep.tally.meetings = [[1, 0, 2]; MEETINGS];
     let mut deeper = deep.clone();
     deeper.tally.burdens = [1; 5];
     for game in [Game::new(4), late_game(), deep, deeper] {
         let mut app = keyboard(game);
         press(&mut app, KeyCode::KeyJ);
-        assert_eq!(pages(&app), 3);
-        for left in (0..3).rev() {
+        assert_eq!(pages(&app), 4);
+        for left in (0..4).rev() {
             let texts: Vec<Tr> = app.world_mut().query::<&Tr>().iter(app.world()).cloned().collect();
             assert!(texts.len() > 12);
             for language in Language::ALL {
@@ -731,6 +746,53 @@ fn second_arts_are_learned_and_switched_on_the_page_of_lessons() {
     assert_eq!((game(&app).second_used, game(&app).second_learned[1]), ([false; HEROES], true));
     press(&mut app, KeyCode::Tab);
     assert_eq!(focused(&app), Some(Action::TurnPage), "the others cost too much");
+}
+
+#[test]
+fn whoever_waits_is_answered_on_a_page_or_goes_by() {
+    let game = |app: &App| app.world().resource::<Dream>().0.clone();
+    let mut start = Game::new(4);
+    let mut app = keyboard(start.clone());
+    press(&mut app, KeyCode::KeyT);
+    assert_eq!(pages(&app), 0, "nobody is there");
+
+    start.meeting = Some(Meeting { kind: 3, left: 60.0 });
+    let mut app = keyboard(start.clone());
+    press(&mut app, KeyCode::KeyT);
+    assert_eq!((pages(&app), focused(&app)), (1, None));
+    press(&mut app, KeyCode::Tab);
+    press(&mut app, KeyCode::Tab);
+    assert_eq!(focused(&app), Some(Action::Answer(1)));
+    press(&mut app, KeyCode::Enter);
+    assert_eq!((pages(&app), game(&app).meeting), (0, None));
+    assert_eq!(game(&app).tally.meetings[3], [0, 1, 0]);
+    assert!(game(&app).reverie > 0.0);
+
+    // Tab comes to the one button that is on screen, not to the other as well.
+    let mut app = keyboard(start.clone());
+    for shape in [Shape::Wide, Shape::Short, Shape::Upright] {
+        app.world_mut().resource_mut::<Layout>().shape = shape;
+        app.update();
+        let mut found = 0;
+        for _ in 0..30 {
+            press(&mut app, KeyCode::Tab);
+            found += usize::from(focused(&app) == Some(Action::Meeting));
+            if found > 0 && focused(&app) == Some(Action::Settings) {
+                break;
+            }
+        }
+        assert_eq!(found, 1, "{shape:?}");
+    }
+
+    // It can be left for later, and is put away once it is too late.
+    let mut app = keyboard(start);
+    press(&mut app, KeyCode::KeyT);
+    press(&mut app, KeyCode::Escape);
+    assert!(pages(&app) == 0 && game(&app).meeting.is_some());
+    press(&mut app, KeyCode::KeyT);
+    app.world_mut().resource_mut::<Dream>().0.meeting = None;
+    app.update();
+    assert_eq!(pages(&app), 0);
 }
 
 #[test]
