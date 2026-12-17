@@ -17,6 +17,8 @@ its release.
   it, and the book tells whom you met.
 - The whole game can be played with a gamepad. The settings tell its buttons when one is
   connected.
+- A fight in which both sides only healed could go on for hours, also while you were away.
+  After two minutes the foes now strike harder and harder, until it ends.
 - A button with two lines of text is no longer squeezed to the height of one on a long page.
 
 ## 0.6.0 - 2026-12-17

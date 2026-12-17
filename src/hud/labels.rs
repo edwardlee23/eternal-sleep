@@ -61,6 +61,8 @@ pub(super) enum Label {
     Memories,
     Wake,
     Meeting,
+    /// One of the two answers to whoever waits.
+    Answer(usize),
     Choice(Choice),
 }
 
@@ -228,6 +230,7 @@ pub(super) fn label(game: &Game, settings: &Settings, label: Label) -> Tr {
                 .message("name", format!("meeting-{}", meeting.kind))
                 .count("secs", meeting.left.ceil() as u64)
         }),
+        Label::Answer(of) => game.meeting.map_or(Tr::new("foe-none"), |m| answer(game, m.kind, of)),
         Label::Memories => Tr::new("memories").count("found", game.memories).count("total", MEMORIES),
     }
 }

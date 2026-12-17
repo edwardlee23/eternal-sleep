@@ -52,6 +52,8 @@ fn labels_and_pages_fill_every_variable() {
         Label::Memories,
         Label::Wake,
         Label::Meeting,
+        Label::Answer(0),
+        Label::Answer(1),
     ];
     let kinds: Vec<Label> = kinds.into_iter().chain(Choice::ALL.map(Label::Choice)).collect();
     let mut settings = Settings::default();
@@ -320,6 +322,7 @@ fn keyboard(game: Game) -> App {
             follow_sleep,
             follow_meeting,
             show_meeting,
+            write_labels,
             show_page,
             arrange,
         )
@@ -776,6 +779,33 @@ fn whoever_waits_is_answered_on_a_page_or_goes_by() {
     assert_eq!(game(&app).tally.meetings[3], [0, 1, 0]);
     assert!(game(&app).reverie > 0.0);
 
+    // From the button itself: once it is gone, the keys are the party's again.
+    let mut full = start.clone();
+    full.fast_forward(5.0);
+    (full.surge, full.phase) = (1.0, Phase::Fighting);
+    full.meeting = start.meeting;
+    let mut app = keyboard(full);
+    while focused(&app) != Some(Action::Meeting) {
+        press(&mut app, KeyCode::Tab);
+    }
+    press(&mut app, KeyCode::Enter);
+    // The page tells what an answer brings now, not when it was opened.
+    let told = |app: &mut App| {
+        let mut labels = app.world_mut().query::<(&Label, &Tr)>();
+        let dared = labels.iter(app.world()).find(|(label, _)| matches!(label, Label::Answer(1)));
+        format!("{:?}", dared.map(|(_, tr)| tr.clone()))
+    };
+    app.update();
+    let before = told(&mut app);
+    app.world_mut().resource_mut::<Dream>().0.depth += 3;
+    app.update();
+    assert_ne!(told(&mut app), before);
+    press(&mut app, KeyCode::Tab);
+    press(&mut app, KeyCode::Enter);
+    assert_eq!((pages(&app), game(&app).meeting), (0, None));
+    press(&mut app, KeyCode::Space);
+    assert!(game(&app).surge < 1.0, "Space releases the Surge");
+
     // Tab comes to the one button that is on screen, not to the other as well.
     let mut app = keyboard(start.clone());
     for shape in [Shape::Wide, Shape::Short, Shape::Upright] {
@@ -849,6 +879,31 @@ fn each_button_of_the_gamepad_does_its_own_thing() {
     assert_eq!(focused(&app), None);
     tap(&mut app, pad, GamepadButton::South);
     assert!(focused(&app).is_some() && pages(&app) == 0);
+
+    // A button that goes out of use keeps the focus, and a direction goes on from there.
+    let surge = |app: &mut App, of| app.world_mut().resource_mut::<Dream>().0.surge = of;
+    surge(&mut app, 1.0);
+    while focused(&app) != Some(Action::Surge) {
+        press(&mut app, KeyCode::Tab);
+    }
+    surge(&mut app, 0.0);
+    app.update();
+    tap(&mut app, pad, GamepadButton::South);
+    assert!(focused(&app) == Some(Action::Surge) && pages(&app) == 0);
+    press(&mut app, KeyCode::Tab);
+    assert_eq!(focused(&app), Some(Action::AskAwaken), "Tab goes on from there as well");
+    surge(&mut app, 1.0);
+
+    // A press counts also while a direction is held.
+    let hold = |app: &mut App, value| {
+        let change = RawGamepadButtonChangedEvent::new(pad, GamepadButton::DPadDown, value);
+        app.world_mut().write_message(RawGamepadEvent::Button(change));
+    };
+    hold(&mut app, 1.0);
+    tap(&mut app, pad, GamepadButton::North);
+    assert_eq!(pages(&app), 4);
+    hold(&mut app, 0.0);
+    tap(&mut app, pad, GamepadButton::East);
 
     // Behind another window it plays another game.
     let windows = |app: &mut App, focused| {
@@ -936,7 +991,8 @@ fn a_gamepad_comes_to_every_button_by_direction() {
                     let (node, at) = places.get(e).unwrap();
                     (e, Rect::from_center_size(at.translation, node.size()))
                 };
-                reachable.buttons().into_iter().map(place).collect::<Vec<_>>()
+                let in_use = reachable.on_screen().into_iter().filter(|b| b.1);
+                in_use.map(|(e, _)| place(e)).collect::<Vec<_>>()
             };
             let all = app.world_mut().run_system_cached(find).unwrap();
             assert!(all.iter().all(|(_, rect)| !rect.is_empty()), "{shape:?} {action:?}");

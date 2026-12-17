@@ -209,6 +209,12 @@ const DARED: f64 = 20.0;
 /// How much harder a dare makes the foes: their health and their blows.
 const DARE: (f64, f64) = (1.5, 1.25);
 
+/// How long a fight goes on as it began, and how long it then takes the blows of the foes to
+/// double, over and over. Without this, foes that heal and a party that heals could go on
+/// for days, and time away would bring nothing.
+const PATIENCE_SECS: f64 = 120.0;
+const DOUBLES_SECS: f64 = 60.0;
+
 /// Something that waits beside the way.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Meeting {
@@ -492,6 +498,9 @@ pub struct Game {
     until_meeting: f64,
     #[serde(default)]
     dare: Dare,
+    /// Seconds that this fight has taken.
+    #[serde(default)]
+    fought: f64,
     /// Counted since 0.4.0; kept through awakenings.
     #[serde(default)]
     pub tally: Tally,
@@ -562,6 +571,7 @@ impl Game {
             meeting: None,
             until_meeting: FIRST_MEETING_SECS,
             dare: Dare::None,
+            fought: 0.0,
             tally: Tally::default(),
             goals_told: 0,
             vows: [false; VOWS],
@@ -602,6 +612,7 @@ impl Game {
             && (0..HEROES).all(|h| self.second_learned[h] || !self.second_used[h])
             && self.meeting.is_none_or(|m| m.kind < MEETINGS as u32 && (0.0..=MEETING_SECS).contains(&m.left))
             && fair(self.until_meeting)
+            && fair(self.fought)
             && self.foes.len() <= MAX_FOES
             && self.bag.len() <= BAG
             && self
@@ -778,7 +789,7 @@ impl Game {
         let old = std::mem::replace(self, Self::new(self.rng));
         self.best_depth = old.best_depth;
         self.lucidity = old.lucidity.saturating_add(gain);
-        self.awakenings = old.awakenings + 1;
+        self.awakenings = old.awakenings.saturating_add(1);
         self.memories = old.memories;
         self.victories = old.victories;
         self.falls = old.falls;
@@ -793,8 +804,14 @@ impl Game {
         self.lessons = old.lessons;
         self.second_learned = old.second_learned;
         self.second_used = old.second_used;
-        // Whoever waits goes on waiting.
-        (self.meeting, self.until_meeting) = (old.meeting, old.until_meeting);
+        // Whoever waits goes on waiting, but nobody with a Surge for a sleep in silence.
+        let silent = old.next_vows[SILENCE];
+        self.meeting = old.meeting.filter(|m| !(silent && Self::gifts(m.kind).contains(&Gift::Surge)));
+        self.until_meeting = old.until_meeting;
+        // A dare that was taken is still to come; one that was being fought is over.
+        if old.dare == Dare::Ahead {
+            self.dare = Dare::Ahead;
+        }
         self.tally = old.tally;
         self.goals_told = old.goals_told;
         // They stay chosen for the sleep after that.
@@ -1181,10 +1198,12 @@ impl Game {
             })
             .collect();
         self.phase = Phase::Fighting;
+        self.fought = 0.0;
         events.push(Event::Encounter);
     }
 
     fn fight(&mut self, events: &mut Vec<Event>) {
+        self.fought += TICK;
         for h in 0..HEROES {
             if self.heroes[h].hp <= 0.0 {
                 continue;
@@ -1349,6 +1368,7 @@ impl Game {
         let (heavy, hungry, vengeful) = (carries(HEAVY), carries(HUNGRY), carries(VENGEFUL));
         let lost = 1.0 - self.foes[foe].hp / self.foes[foe].max_hp;
         let atk = self.foes[foe].atk * if vengeful { 1.0 + VENGEANCE * lost } else { 1.0 };
+        let atk = atk * self.impatience();
         let before = self.heroes.each_ref().map(|h| h.hp);
         self.foe_strikes(foe, atk, events);
 
@@ -1362,6 +1382,12 @@ impl Game {
             let whole: f64 = (0..HEROES).map(|h| self.max_hp(h)).sum();
             self.mend_foe(foe, HUNGER * taken.iter().sum::<f64>() / whole, events);
         }
+    }
+
+    /// How much harder the foes strike in a fight that will not end.
+    fn impatience(&self) -> f64 {
+        // A save may claim any time.
+        ((self.fought - PATIENCE_SECS) / DOUBLES_SECS).clamp(0.0, 50.0).exp2()
     }
 
     fn foe_strikes(&mut self, foe: usize, atk: f64, events: &mut Vec<Event>) {
@@ -1902,9 +1928,13 @@ mod tests {
     fn somebody_waits_now_and_then_and_goes_by() {
         let mut game = Game::new(3);
         let mut events = Vec::new();
-        let (mut met, mut last, mut gap) = (0, None, f64::INFINITY);
+        game.tends_bonds = false;
+        let (mut met, mut last, mut gap, mut paid) = (0, None, f64::INFINITY, 0.0);
         for tick in 0..(8 * 3600 * 10) {
             let before = game.meeting;
+            let (victories, reverie) = (game.victories, game.reverie);
+            // They go by before anybody acts, and so before the depth can change.
+            let worth = game.worth_of_fights(WENT_BY);
             events.clear();
             game.tick(&mut events);
             let now = f64::from(tick) * TICK;
@@ -1919,13 +1949,18 @@ mod tests {
                 }
                 (Some(old), None) => {
                     assert!(old.left <= TICK + 1e-9, "it had {} s left", old.left);
-                    let worth = game.worth_of_fights(WENT_BY);
+                    // Nothing else pays on such a tick, if nothing was won on it.
+                    if game.victories == victories {
+                        assert!((game.reverie - reverie - worth).abs() < 1e-6 && worth > 0.0);
+                        paid += worth;
+                    }
                     assert!(events.contains(&Event::Met { kind: old.kind, gift: None, reverie: worth }));
                 }
                 _ => {}
             }
             assert!(game.is_sound());
         }
+        assert!(paid > 10.0, "they left a little, {paid} in all");
         // One in about ten minutes.
         assert!((35..=50).contains(&met) && gap >= MEETING_EVERY, "{met} in eight hours, {gap} s apart");
         assert_eq!(game.tally.meetings.iter().map(|m| m[0] + m[1]).sum::<u64>(), 0);
@@ -1953,7 +1988,7 @@ mod tests {
                 let got = [
                     game.reverie == before.reverie + worth && worth > 0.0,
                     game.surge == 1.0,
-                    game.heroes.iter().all(|h| h.hp > 1.0),
+                    (0..HEROES).all(|h| game.heroes[h].hp >= game.max_hp(h) * 0.5),
                     game.found == before.found + 1 && game.bag.len() == before.bag.len() + 1,
                     game.dare == Dare::Ahead,
                 ];
@@ -2005,6 +2040,13 @@ mod tests {
         let mut game = meeting(3);
         game.vows[SILENCE] = true;
         assert!(game.answer(0, &mut Vec::new()) && game.surge == 0.0);
+        // Whoever promises a Surge does not wait into such a sleep, but others do.
+        for (kind, waits) in [(3, false), (0, true)] {
+            let mut game = meeting(kind);
+            (game.cleared, game.next_vows[SILENCE]) = (AWAKEN_DEPTH, true);
+            game.awaken();
+            assert!(game.vows[SILENCE] && game.meeting.is_some() == waits, "{kind}");
+        }
     }
 
     #[test]
@@ -2319,11 +2361,24 @@ mod tests {
         assert!(sum(&lance) > sum(&storm) * 1.3);
         let [storm, lance] = both(REASON, 4);
         assert!(sum(&lance) < sum(&storm));
+        // Its lesson counts for the lance as for the storm.
+        let [plain, learned] = [0, 2].map(|ranks| {
+            let mut game = long_fight();
+            game.lessons[REASON] = ranks;
+            game.second_art(REASON, 1.0, &mut Vec::new());
+            sum(&game)
+        });
+        assert!(learned > plain * 1.05, "{learned} against {plain}");
 
         let [blessing, ember] = both(MERCY, 4);
         assert!(sum(&ember) > sum(&blessing) && lost(&ember).iter().all(|&l| l > 0.0));
         let hp = |game: &Game| game.heroes.iter().map(|h| h.hp).sum::<f64>();
         assert!(hp(&ember) > 3.0 && hp(&ember) != hp(&blessing));
+        // What it burns comes back as health.
+        let mut warm = long_fight();
+        warm.heroes[VALOR].hp = 1.0;
+        warm.second_art(MERCY, 1.0, &mut Vec::new());
+        assert!((warm.heroes[VALOR].hp - 1.0 - sum(&warm)).abs() < 1e-3 && sum(&warm) > 2.0);
 
         let mut prank = long_fight();
         prank.foes = vec![Foe { gauge: 0.9, ..prank.foes[0].clone() }; 4];
@@ -2473,6 +2528,53 @@ mod tests {
     }
 
     #[test]
+    fn awakening_keeps_what_belongs_to_the_player() {
+        let mut game = Game::new(5);
+        play(&mut game, 180);
+        (game.ended, game.memories) = (true, MEMORIES);
+        (game.meeting, game.until_meeting) = (Some(Meeting { kind: 4, left: 33.0 }), 77.0);
+        (game.dare, game.vow_depths[HASTE]) = (Dare::Ahead, 12);
+        let old = game.clone();
+        assert!(old.found > 0 && old.victories > 0 && old.falls > 0);
+        assert!(game.awaken());
+        assert_eq!((game.meeting, game.until_meeting, game.dare), (old.meeting, 77.0, Dare::Ahead));
+        assert_eq!(game.vow_depths, old.vow_depths);
+        assert_eq!((game.found, game.victories, game.falls), (old.found, old.victories, old.falls));
+
+        // The fight itself does not go on, and neither does its dare.
+        play(&mut game, 180);
+        game.dare = Dare::Fought;
+        assert!(game.awaken() && game.dare == Dare::None);
+    }
+
+    #[test]
+    fn every_fight_ends() {
+        // These heal one another, and the party heals as well.
+        for seed in 1..40 {
+            let mut game = Game::new(seed * 2 + 1);
+            let mut secs = 0.0;
+            for tick in 0..(24 * 36_000) {
+                if tick % (6 * 36_000) == 0 {
+                    game.awaken();
+                }
+                let before = game.victories + game.falls;
+                game.tick(&mut Vec::new());
+                let over = game.phase != Phase::Fighting || game.victories + game.falls > before;
+                secs = if over { 0.0 } else { secs + TICK };
+                assert!(secs < PATIENCE_SECS + 6.0 * DOUBLES_SECS, "seed {seed}: {:?}", game.foes);
+            }
+        }
+        let mut game = long_fight();
+        assert_eq!(game.impatience(), 1.0);
+        game.fought = PATIENCE_SECS + 2.0 * DOUBLES_SECS;
+        assert_eq!(game.impatience(), 4.0);
+        game.encounter(&mut Vec::new());
+        assert_eq!(game.impatience(), 1.0, "the next one begins anew");
+        game.fought = f64::MAX;
+        assert!(game.is_sound() && game.impatience().is_finite());
+    }
+
+    #[test]
     fn waking_needs_every_memory_and_takes_nothing() {
         let mut game = Game::new(5);
         play(&mut game, 180);
@@ -2543,7 +2645,7 @@ mod tests {
             fighting.advance(TICK, &mut Vec::new());
         }
         assert!(fighting.is_sound());
-        let breaks: [(&str, fn(&mut Game)); 21] = [
+        let breaks: [(&str, fn(&mut Game)); 25] = [
             ("awakening by itself before the first time", |g| g.awakens = true),
             ("stuck for less than no time", |g| g.stuck = -1.0),
             ("a vow before the ending", |g| g.next_vows[0] = true),
@@ -2568,6 +2670,10 @@ mod tests {
             ("keepsake from below the deepest", |g| {
                 g.worn[0] = Some(Keepsake { kind: 0, rarity: 0, depth: DEEPEST + 1 })
             }),
+            ("somebody unheard of", |g| g.meeting = Some(Meeting { kind: MEETINGS as u32, left: 9.0 })),
+            ("somebody who waits for ever", |g| g.meeting = Some(Meeting { kind: 0, left: 1e300 })),
+            ("nobody before the past", |g| g.until_meeting = -1.0),
+            ("fight from before it began", |g| g.fought = -1.0),
             ("keepsake from nowhere", |g| g.bag.push(Keepsake { kind: 0, rarity: 0, depth: 0 })),
         ];
         for (name, break_it) in breaks {
