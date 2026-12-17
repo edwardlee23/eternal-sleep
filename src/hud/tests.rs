@@ -110,6 +110,14 @@ fn labels_and_pages_fill_every_variable() {
             texts.push(facing(&facing_it, &facing_it.foes[0]));
         }
     }
+    facing_it.foes[0].actions = 0;
+    for depth in [110, 160] {
+        facing_it.depth = depth;
+        texts.push(facing(&facing_it, &facing_it.foes[0]));
+    }
+    assert_eq!(texts.last().unwrap().id, "nightmare-burdened-twice");
+    facing_it.foes[0].actions = 2;
+    facing_it.depth = 10;
     // A Surge that never fills breaks nothing, so nothing promises that it does.
     facing_it.vows[SILENCE] = true;
     texts.push(facing(&facing_it, &facing_it.foes[0]));
@@ -370,7 +378,11 @@ fn late_game() -> Game {
 
 #[test]
 fn the_book_opens_with_a_key_and_fills_every_variable() {
-    for game in [Game::new(4), late_game()] {
+    let mut deep = late_game();
+    deep.tally.burdens = [1, 0, 2, 3, 4];
+    let mut deeper = deep.clone();
+    deeper.tally.burdens = [1; 5];
+    for game in [Game::new(4), late_game(), deep, deeper] {
         let mut app = keyboard(game);
         press(&mut app, KeyCode::KeyJ);
         assert_eq!(pages(&app), 3);

@@ -69,7 +69,7 @@ pub const HASTE: usize = 3;
 const VOW_GAIN: [u32; VOWS] = [20, 20, 30, 30];
 
 /// What the book asks for. It gives nothing but itself.
-pub const GOALS: usize = 12;
+pub const GOALS: usize = 18;
 
 pub const VALOR: usize = 0;
 pub const REASON: usize = 1;
@@ -126,6 +126,36 @@ const FOES: [FoeBase; FOE_KINDS as usize] = [
 ];
 /// A Nightmare's art is every n-th of its actions.
 const NIGHTMARE_ART: u32 = 3;
+
+/// What makes the Nightmares of the deep harder, as its place in [burdens].
+pub const ARMOURED: usize = 0;
+pub const RESTLESS: usize = 1;
+pub const HUNGRY: usize = 2;
+pub const HEAVY: usize = 3;
+pub const VENGEFUL: usize = 4;
+pub const BURDENS: usize = 5;
+/// From here on a Nightmare carries one, and from the other depth two.
+const BURDENED: u32 = 110;
+const BURDENED_TWICE: u32 = 160;
+/// What armour lets through, but for a Surge.
+const ARMOUR: f64 = 2.0 / 3.0;
+/// The share of its health that a hungry one gets back for striking down a whole party.
+const HUNGER: f64 = 0.08;
+/// What the blow of a heavy one takes from an action gauge.
+const WEIGHT: f64 = 0.2;
+/// How much harder a vengeful one strikes with its last breath.
+const VENGEANCE: f64 = 0.5;
+
+/// The burdens of the Nightmare at a depth. They follow from the depth alone, so that who
+/// comes again can be prepared, and the same Nightmare has others each time it returns.
+pub fn burdens(depth: u32) -> impl Iterator<Item = usize> + Clone {
+    let after = depth.saturating_sub(BURDENED) / DEPTHS_PER_STRATUM;
+    let (place, round) = ((after % STRATA) as usize, (after / STRATA) as usize);
+    let first = (place + round) % BURDENS;
+    let second = (first + 1 + round % (BURDENS - 1)) % BURDENS;
+    let count = usize::from(depth >= BURDENED) + usize::from(depth >= BURDENED_TWICE);
+    [first, second].into_iter().take(if Game::is_boss_depth(depth) { count } else { 0 })
+}
 
 /// What a keepsake does for whoever wears it, as its place in [Keepsake::kind].
 pub const WATCH: u32 = 0;
@@ -189,12 +219,6 @@ pub struct Foe {
 impl Foe {
     fn habit(&self) -> Option<Habit> {
         FOES.get(self.kind as usize).map(|base| base.habit)
-    }
-
-    /// A Nightmare whose next action is its art. Both what is drawn and what the
-    /// Surge can break follow from this.
-    pub fn gathers(&self) -> bool {
-        self.boss && self.hp > 0.0 && self.actions % NIGHTMARE_ART == NIGHTMARE_ART - 1
     }
 
     fn pace(&self) -> f64 {
@@ -321,6 +345,9 @@ pub struct Tally {
     pub broken: [u64; STRATA as usize],
     /// Keepsakes found, by kind and rarity.
     pub keepsakes: [[u64; RARITIES as usize]; KEEPSAKE_KINDS as usize],
+    /// Nightmares laid to rest with each burden.
+    #[serde(default)]
+    pub burdens: [u64; BURDENS],
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -585,6 +612,18 @@ impl Game {
         can
     }
 
+    /// Whether the foe of this fight carries a burden.
+    fn is_burdened(&self, foe: &Foe, burden: usize) -> bool {
+        foe.boss && burdens(self.depth).any(|b| b == burden)
+    }
+
+    /// A Nightmare whose next action is its art. Both what is drawn and what the
+    /// Surge can break follow from this.
+    pub fn gathers(&self, foe: &Foe) -> bool {
+        let every = if self.is_burdened(foe, RESTLESS) { NIGHTMARE_ART - 1 } else { NIGHTMARE_ART };
+        foe.boss && foe.hp > 0.0 && foe.actions % every == every - 1
+    }
+
     /// Whether a hero's second art can be learned, or is there to be switched.
     pub fn can_choose_art(&self, hero: usize) -> bool {
         self.second_learned[hero] || self.lucidity_left() >= SECOND_ART_PRICE
@@ -716,7 +755,15 @@ impl Game {
                 let known = kinds.filter(|&(kind, rarity)| self.keepsakes_found(kind, rarity) > 0).count();
                 (known as u64, u64::from(KEEPSAKE_KINDS * RARITIES))
             }
-            _ => (self.lessons.iter().map(|&r| u64::from(r)).sum(), LESSONS as u64 * u64::from(LESSON_RANKS)),
+            11 => {
+                (self.lessons.iter().map(|&r| u64::from(r)).sum(), LESSONS as u64 * u64::from(LESSON_RANKS))
+            }
+            12 => (u64::from(self.best_depth - 1), 160),
+            13 => (u64::from(self.best_depth - 1), 200),
+            14 => (u64::from(self.best_depth - 1), 220),
+            15 => (u64::from(self.awakenings), 1000),
+            16 => ((0..STRATA as usize).map(|stratum| self.nightmares_rested(stratum)).sum(), 10_000),
+            _ => (many(&self.tally.burdens, 1), BURDENS as u64),
         };
         (done.min(all), all)
     }
@@ -827,12 +874,12 @@ impl Game {
         events.push(Event::Surge);
         let power: f64 = (0..HEROES).filter(|&h| self.heroes[h].hp > 0.0).map(|h| self.attack(h)).sum();
         for foe in 0..self.foes.len() {
-            if self.foes[foe].gathers() {
+            if self.gathers(&self.foes[foe]) {
                 // The art is lost, and the Nightmare begins again.
                 self.foes[foe].actions += 1;
                 self.tally.broken[self.stratum() as usize] += 1;
             }
-            self.hurt_foe(foe, power * 2.0, true, events);
+            self.wound_foe(foe, power * 2.0, true, events);
         }
         self.settle(events);
         true
@@ -1010,7 +1057,7 @@ impl Game {
     pub fn next_deed(&self, unit: Unit) -> Deed {
         let art = match unit {
             Unit::Hero(h) => (self.heroes[h].actions + 1).is_multiple_of(BASES[h].art_every),
-            Unit::Foe(f) => self.foes.get(f).is_some_and(Foe::gathers),
+            Unit::Foe(f) => self.foes.get(f).is_some_and(|foe| self.gathers(foe)),
         };
         match unit {
             Unit::Hero(h) if art && self.second_used[h] => Deed::SecondArt,
@@ -1124,9 +1171,28 @@ impl Game {
     }
 
     fn foe_acts(&mut self, foe: usize, events: &mut Vec<Event>) {
-        let art = self.foes[foe].gathers();
+        let carries = |burden| self.is_burdened(&self.foes[foe], burden);
+        let (heavy, hungry, vengeful) = (carries(HEAVY), carries(HUNGRY), carries(VENGEFUL));
+        let lost = 1.0 - self.foes[foe].hp / self.foes[foe].max_hp;
+        let atk = self.foes[foe].atk * if vengeful { 1.0 + VENGEANCE * lost } else { 1.0 };
+        let before = self.heroes.each_ref().map(|h| h.hp);
+        self.foe_strikes(foe, atk, events);
+
+        let taken: [f64; HEROES] = std::array::from_fn(|h| before[h] - self.heroes[h].hp);
+        if heavy {
+            for (hero, _) in self.heroes.iter_mut().zip(taken).filter(|(_, taken)| *taken > 0.0) {
+                hero.gauge = (hero.gauge - WEIGHT).max(0.0);
+            }
+        }
+        if hungry {
+            let whole: f64 = (0..HEROES).map(|h| self.max_hp(h)).sum();
+            self.mend_foe(foe, HUNGER * taken.iter().sum::<f64>() / whole, events);
+        }
+    }
+
+    fn foe_strikes(&mut self, foe: usize, atk: f64, events: &mut Vec<Event>) {
+        let art = self.gathers(&self.foes[foe]);
         self.foes[foe].actions += 1;
-        let atk = self.foes[foe].atk;
         let habit = self.foes[foe].habit();
         let act = |deed, target| Event::Act { unit: Unit::Foe(foe), deed, target };
         if art {
@@ -1205,6 +1271,9 @@ impl Game {
             let count = self.tally.foes.get_mut(foe.kind as usize);
             *count.unwrap_or(&mut self.tally.nightmares[stratum]) += 1;
         }
+        for burden in burdens(self.depth) {
+            self.tally.burdens[burden] += 1;
+        }
         let depth = f64::from(self.depth - 1);
         let boss = Self::is_boss_depth(self.depth);
         let bonus = if boss { 5.0 } else { 1.0 };
@@ -1282,6 +1351,12 @@ impl Game {
     }
 
     fn hurt_foe(&mut self, foe: usize, amount: f64, crit: bool, events: &mut Vec<Event>) {
+        let armoured = self.is_burdened(&self.foes[foe], ARMOURED);
+        self.wound_foe(foe, amount * if armoured { ARMOUR } else { 1.0 }, crit, events);
+    }
+
+    /// What goes through armour as well.
+    fn wound_foe(&mut self, foe: usize, amount: f64, crit: bool, events: &mut Vec<Event>) {
         if self.foes[foe].hp <= 0.0 {
             return;
         }
@@ -1615,13 +1690,13 @@ mod tests {
         for stratum in 0..STRATA {
             let mut game = before_the_art(stratum);
             assert_eq!(game.stratum(), stratum);
-            assert!(game.foes[0].gathers());
+            assert!(game.gathers(&game.foes[0]));
             let before = game.clone();
             let mut events = Vec::new();
             game.foe_acts(0, &mut events);
             let target = (stratum == 2).then_some(Unit::Hero(VALOR));
             assert!(events.contains(&Event::Act { unit: Unit::Foe(0), deed: Deed::Art, target }));
-            assert!(!game.foes[0].gathers(), "it has to gather again");
+            assert!(!game.gathers(&game.foes[0]), "it has to gather again");
             assert_eq!(struck(&events), if stratum == 2 { 1 } else { HEROES }, "stratum {stratum}");
             assert_eq!(game.heroes.iter().all(|h| h.gauge == 0.0), stratum == 1, "stratum {stratum}");
             assert_eq!(game.foes[0].hp > before.foes[0].hp, stratum == 3, "stratum {stratum}");
@@ -1634,10 +1709,101 @@ mod tests {
     }
 
     #[test]
+    fn nightmares_of_the_deep_carry_burdens() {
+        let at = |depth| burdens(depth).collect::<Vec<_>>();
+        assert!((0..BURDENED).chain([111, 119, 165]).all(|depth| at(depth).is_empty()));
+        for depth in (BURDENED..=DEEPEST).step_by(DEPTHS_PER_STRATUM as usize) {
+            let carried = at(depth);
+            assert_eq!(carried.len(), if depth < BURDENED_TWICE { 1 } else { 2 }, "{depth}");
+            assert!(carried.iter().all(|&b| b < BURDENS) && carried.first() != carried.get(1), "{depth}");
+            // The same Nightmare comes back with something else.
+            assert!(depth < BURDENED_TWICE || carried != at(depth - 50), "{depth}");
+        }
+        let mut early: Vec<usize> = (0..STRATA).flat_map(|n| at(BURDENED + n * DEPTHS_PER_STRATUM)).collect();
+        early.sort_unstable();
+        assert_eq!(early, [0, 1, 2, 3, 4], "the first five show them all");
+    }
+
+    /// A Nightmare that has just one burden, and the same with none, in a fight that lasts.
+    fn with_and_without(burden: usize) -> [Game; 2] {
+        let depth = (BURDENED..BURDENED_TWICE).find(|&d| burdens(d).any(|b| b == burden)).unwrap();
+        [depth, depth - 50].map(|depth| {
+            let mut game = before_the_art(0);
+            (game.depth, game.best_depth) = (depth, depth);
+            (game.foes[0].actions, game.foes[0].max_hp) = (0, 1e9);
+            for hero in &mut game.heroes {
+                hero.level = 60;
+            }
+            for h in 0..HEROES {
+                game.heroes[h].hp = game.max_hp(h);
+            }
+            assert_eq!(burdens(depth).next(), (depth >= BURDENED).then_some(burden));
+            game
+        })
+    }
+
+    #[test]
+    fn each_burden_does_its_own_thing() {
+        let mut quiet = Vec::new();
+        let [a, b] = with_and_without(ARMOURED).map(|mut game| {
+            let start = game.foes[0].hp;
+            game.hurt_foe(0, 1000.0, false, &mut quiet);
+            let blow = start - game.foes[0].hp;
+            game.surge = 1.0;
+            let start = game.foes[0].hp;
+            assert!(game.unleash_surge(&mut quiet));
+            (blow, start - game.foes[0].hp)
+        });
+        assert!((a.0 / b.0 - ARMOUR).abs() < 1e-6 && (a.1 / b.1 - 1.0).abs() < 1e-6, "{a:?} {b:?}");
+
+        let [a, b] = with_and_without(RESTLESS).map(|mut game| {
+            let gathers = |game: &Game| game.gathers(&game.foes[0]);
+            (0..6)
+                .filter(|_| {
+                    let art = gathers(&game);
+                    game.foe_acts(0, &mut quiet);
+                    art
+                })
+                .count()
+        });
+        assert_eq!((a, b), (3, 2));
+
+        let [a, b] = with_and_without(HUNGRY).map(|mut game| {
+            game.foe_acts(0, &mut quiet);
+            game.foes[0].hp - 5e8
+        });
+        assert!(a > 0.0 && b == 0.0);
+
+        let [a, b] = with_and_without(HEAVY).map(|mut game| {
+            game.foe_acts(0, &mut quiet);
+            game.heroes.iter().map(|h| h.gauge).sum::<f64>()
+        });
+        assert!((b - a - WEIGHT).abs() < 1e-9, "one hero was struck: {a} {b}");
+
+        let [a, b] = with_and_without(VENGEFUL).map(|mut game| {
+            let whole = |game: &Game| game.heroes.iter().map(|h| h.hp).sum::<f64>();
+            let start = whole(&game);
+            game.foe_acts(0, &mut quiet);
+            start - whole(&game)
+        });
+        // Half of its health is gone, so half of its anger is there.
+        assert!((a / b - (1.0 + VENGEANCE / 2.0)).abs() < 1e-6, "{a} {b}");
+    }
+
+    #[test]
+    fn burdens_laid_to_rest_are_counted() {
+        let [mut game, _] = with_and_without(HUNGRY);
+        game.foes[0].hp = 0.0;
+        assert!(game.settle(&mut Vec::new()));
+        assert_eq!(game.tally.burdens, [0, 0, 1, 0, 0]);
+        assert_eq!(game.goal(17), (1, 5));
+    }
+
+    #[test]
     fn the_surge_breaks_what_a_nightmare_gathers() {
         let mut game = before_the_art(1);
         assert!(game.unleash_surge(&mut Vec::new()));
-        assert!(!game.foes[0].gathers());
+        assert!(!game.gathers(&game.foes[0]));
         assert_eq!(game.tally.broken, [0, 1, 0, 0, 0]);
         let mut events = Vec::new();
         game.foe_acts(0, &mut events);
@@ -2145,11 +2311,12 @@ mod tests {
             let (done, all) = game.goal(goal);
             assert!(done < all, "goal {goal} is there from the start");
         }
-        game.best_depth = 121;
-        (game.awakenings, game.memories, game.ended) = (20, MEMORIES, true);
+        game.best_depth = 221;
+        (game.awakenings, game.memories, game.ended) = (1000, MEMORIES, true);
         game.lessons = [LESSON_RANKS; LESSONS];
         game.tally.foes = [100; FOE_KINDS as usize];
-        game.tally.nightmares = [10; STRATA as usize];
+        game.tally.nightmares = [2000; STRATA as usize];
+        game.tally.burdens = [1; BURDENS];
         game.tally.broken = [1; STRATA as usize];
         game.tally.keepsakes = [[1; RARITIES as usize]; KEEPSAKE_KINDS as usize];
         assert_eq!(game.new_goals(), (0..GOALS).collect::<Vec<_>>());

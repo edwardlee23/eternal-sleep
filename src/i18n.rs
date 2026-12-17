@@ -349,6 +349,10 @@ mod tests {
         for i in 0..sim::RARITIES {
             assert!(known.contains_key(&format!("rarity-{i}")));
         }
+        for i in 0..sim::BURDENS {
+            assert!(known.contains_key(&format!("burden-{i}")));
+            assert!(known.contains_key(&format!("burden-{i}-does")));
+        }
         for i in 0..sim::STRATA {
             assert!(known.contains_key(&format!("stratum-{i}")));
         }

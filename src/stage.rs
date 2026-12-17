@@ -7,7 +7,10 @@ use crate::{
     moves::{self, Glimpse, Move, On, Pose, Shape as Seeing, TINTS, Tint, Travel, WIND_SECS, Who},
     scenery::{self, Flotsam},
     settings::Settings,
-    sim::{Deed, Event, FOE_KINDS, Foe, HEROES, KEEPSAKE_KINDS, MERCY, Phase, STRATA, Unit},
+    sim::{
+        ARMOURED, Deed, Event, FOE_KINDS, HEAVY, HEROES, HUNGRY, KEEPSAKE_KINDS, MERCY, Phase, RESTLESS,
+        STRATA, Unit, burdens,
+    },
     sprites,
 };
 use bevy::{
@@ -40,6 +43,7 @@ pub fn plugin(app: &mut App) {
             sync_foes,
             react,
             animate_actors,
+            turn_marks,
             show_glimpses,
             shake,
             show_health,
@@ -635,6 +639,21 @@ fn sync_foes(
         let entity = figure(&mut commands, &art, &mut materials, image, |body| {
             Actor::new(Unit::Foe(index), home, height, body)
         });
+        let carried = burdens(game.depth).take(if foe.boss { usize::MAX } else { 0 });
+        for (slot, burden) in carried.enumerate() {
+            let (mesh, tint, size) = mark(&art, burden);
+            commands.entity(entity).with_children(|parent| {
+                for piece in 0..MARKS {
+                    parent.spawn((
+                        Mark { slot, piece },
+                        Mesh3d(mesh.clone()),
+                        MeshMaterial3d(art.tint(tint)),
+                        Transform::from_scale(size * height / 3.3),
+                        NotShadowCaster,
+                    ));
+                }
+            });
+        }
         // The bar goes along, but does not lean with the picture.
         commands.entity(entity).with_children(|parent| {
             let plate = (HealthBar, Transform::from_scale(Vec3::splat(0.001)), Visibility::default());
@@ -654,6 +673,49 @@ fn sync_foes(
                 ));
             });
         });
+    }
+}
+
+/// Circles a Nightmare that carries a burden, three for each.
+#[derive(Component)]
+struct Mark {
+    slot: usize,
+    piece: usize,
+}
+
+const MARKS: usize = 3;
+
+/// What the marks of a burden look like.
+fn mark(art: &Art, burden: usize) -> (Handle<Mesh>, Tint, Vec3) {
+    match burden {
+        ARMOURED => (art.cube.clone(), Tint::Steel, Vec3::new(0.24, 0.32, 0.05)),
+        RESTLESS => (art.crescent.clone(), Tint::Lamp, Vec3::splat(0.30)),
+        HUNGRY => (art.cube.clone(), Tint::Claw, Vec3::new(0.07, 0.34, 0.07)),
+        HEAVY => (art.cube.clone(), Tint::Water, Vec3::splat(0.20)),
+        _ => (art.ring.clone(), Tint::Trick, Vec3::splat(0.20)),
+    }
+}
+
+fn turn_marks(
+    time: Res<Time>,
+    settings: Res<Settings>,
+    actors: Query<&Actor>,
+    mut marks: Query<(&Mark, &ChildOf, &mut Transform)>,
+) {
+    for (mark, of, mut place) in &mut marks {
+        let Ok(actor) = actors.get(of.parent()) else { continue };
+        let way = if mark.slot == 0 { 1.0 } else { -1.0 };
+        let turned = if settings.calm { 0.0 } else { time.elapsed_secs_wrapped() * 0.7 * way };
+        // The second burden stands between the marks of the first.
+        let share = (mark.piece as f32 + mark.slot as f32 * 0.5) / MARKS as f32;
+        let angle = turned + share * std::f32::consts::TAU + 0.5;
+        let around = actor.height * 0.46;
+        // They go with a Nightmare that dissolves.
+        place.translation = Vec3::new(
+            ops::cos(angle) * around,
+            actor.height * (0.30 + 0.34 * mark.slot as f32) + (1.0 - actor.presence),
+            ops::sin(angle) * around,
+        );
     }
 }
 
@@ -920,7 +982,7 @@ fn animate_actors(
         place.translation = actor.home + actor.away + Vec3::X * tremble;
 
         let gathers = match actor.unit {
-            Unit::Foe(f) => fighting && dream.0.foes.get(f).is_some_and(Foe::gathers),
+            Unit::Foe(f) => fighting && dream.0.foes.get(f).is_some_and(|foe| dream.0.gathers(foe)),
             Unit::Hero(_) => false,
         };
         // How far it is into what it does while it gathers, so that it starts and ends still.
