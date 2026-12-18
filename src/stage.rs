@@ -542,6 +542,23 @@ fn frame_scene(
     focus.focal_distance = CAMERA.distance(Vec3::new(0.0, 0.8, 0.4)) + further;
 }
 
+/// How far the colours and the moon go towards where they belong in a frame. A game that has
+/// just begun, also one resumed from a save, starts where it is.
+fn easing(dt: f32, begun: bool) -> f32 {
+    if begun { 1.0 - ops::exp(-dt * 1.2) } else { 1.0 }
+}
+
+/// The fight whose foes are drawn, if any: the foes stand over a fallen party too, and the fall
+/// it has just counted does not make them new.
+fn fight_shown(game: &crate::sim::Game) -> Option<(u64, u64, u32)> {
+    let falls = match game.phase {
+        Phase::Fighting => game.falls,
+        Phase::Fallen(_) => game.falls.saturating_sub(1),
+        Phase::Sinking(_) => return None,
+    };
+    Some((game.victories, falls, game.awakenings))
+}
+
 fn change_mood(
     time: Res<Time>,
     dream: Res<Dream>,
@@ -556,10 +573,11 @@ fn change_mood(
     mut sun: Single<&mut DirectionalLight>,
     mut lamp: Single<&mut PointLight>,
     mut moon: Single<&mut Transform, With<Moon>>,
+    mut begun: Local<bool>,
 ) {
     let dt = time.delta_secs();
     let target = if pages.awake() { ROOM } else { PALETTES[dream.0.stratum() as usize] };
-    let ease = 1.0 - ops::exp(-dt * 1.2);
+    let ease = easing(dt, std::mem::replace(&mut *begun, true));
     let now = &mut mood.now;
     for (from, to) in [
         (&mut now.fog, target.fog),
@@ -611,8 +629,9 @@ fn sync_foes(
     mut shown: Local<Option<(u64, u64, u32, Shape)>>,
 ) {
     let game = &dream.0;
-    let fight = (game.victories, game.falls, game.awakenings, layout.shape);
-    if game.phase != Phase::Fighting || *shown == Some(fight) {
+    let Some((victories, falls, awakenings)) = fight_shown(game) else { return };
+    let fight = (victories, falls, awakenings, layout.shape);
+    if *shown == Some(fight) {
         return;
     }
     *shown = Some(fight);
@@ -1178,6 +1197,23 @@ mod tests {
         assert_eq!(std::array::from_fn(|s| moves(s as u32, 1.0)), [true, false, true, false, false]);
         // Calm motion comes in as zero.
         assert!(!(0..STRATA).any(|s| moves(s, 0.0)));
+    }
+
+    #[test]
+    fn a_resumed_game_is_drawn_as_it_is() {
+        assert_eq!(easing(0.016, false), 1.0, "the colours of the place at once");
+        assert!(easing(0.016, true) < 0.05);
+
+        let mut game = Game::new(3);
+        while game.phase != Phase::Fighting {
+            game.advance(0.1, &mut Vec::new());
+        }
+        let fighting = fight_shown(&game);
+        assert!(fighting.is_some());
+        (game.falls, game.phase) = (game.falls + 1, Phase::Fallen(2.0));
+        assert_eq!(fight_shown(&game), fighting, "the same foes stand over the fallen");
+        game.phase = Phase::Sinking(1.0);
+        assert_eq!(fight_shown(&game), None);
     }
 
     #[test]
