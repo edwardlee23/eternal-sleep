@@ -116,7 +116,15 @@
       /** The program of a version, with the progress bar following its download. */
       const download = async (name, size) => {
         const file = `${name}_bg.wasm`;
-        const response = await fetch(file);
+        // A version that has played keeps its program, which the worker of an earlier one,
+        // still in charge, does not know of.
+        let own;
+        try {
+          if (await caches.has(name)) own = await (await caches.open(name)).match(file);
+        } catch {
+          // A page that is not served securely has no caches.
+        }
+        const response = own ?? (await fetch(file));
         if (!response.ok) throw new Error(`${response.status} for the program`);
         stored = store(name, file, response.clone()).catch(console.warn);
         const bar = document.getElementById("progress");
@@ -141,14 +149,26 @@
       };
 
       /**
-       * An earlier version that web/worker.js keeps whole until this one is. A new page whose
-       * program did not come through plays that one instead: this one never started, so the
-       * save is still one that it can read.
+       * The version that played last, if it is an earlier one that web/worker.js still keeps
+       * whole. A new page whose program did not come through plays that one instead: the save
+       * was written by it, so it can read it. Any other version might not.
        */
+      const STARTED = "eternal-sleep/started";
       const kept = async () => {
-        const names = await caches.keys().catch(() => []);
-        return names.find((name) => name.startsWith("eternal-sleep-") && name !== NAME);
+        let last;
+        try {
+          last = localStorage.getItem(STARTED);
+        } catch {
+          return undefined;
+        }
+        if (!last || last === NAME) return undefined;
+        try {
+          return (await caches.has(last)) ? last : undefined;
+        } catch {
+          return undefined;
+        }
       };
+      let playing = NAME;
 
       let webgl = false;
       let loaded = false;
@@ -159,6 +179,7 @@
           const earlier = await kept();
           if (!earlier) throw error;
           console.warn(error, `so ${earlier} plays`);
+          playing = earlier;
           return load(earlier, 0);
         });
         loaded = true;
@@ -178,6 +199,12 @@
         for (let frame = 0; frame < 10; frame++) await new Promise(requestAnimationFrame);
         document.getElementById("loading").hidden = true;
         document.getElementById("game").focus();
+        window.eternalSleepVersion = playing;
+        try {
+          localStorage.setItem(STARTED, playing);
+        } catch (error) {
+          console.warn(error);
+        }
         // To play without a connection, and to have the browser keep the save. The game
         // goes on without either.
         navigator.storage?.persist?.().catch(console.warn);

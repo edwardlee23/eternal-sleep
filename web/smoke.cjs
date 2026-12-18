@@ -21,7 +21,7 @@ const KEY = "eternal-sleep/save.json";
 const PATIENCE = { timeout: 180_000 };
 
 // The version that was built, and one after it whose program breaks off halfway, or whose
-// page stalls after its first bytes.
+// page stalls after its first bytes, or that comes whole but without a worker of its own.
 const NAME = /const NAME = "(.*)"/.exec(fs.readFileSync(path.join(folder, "worker.js"), "utf8"))[1];
 const LATER = "eternal-sleep-999-0-0";
 let update = "none";
@@ -35,8 +35,10 @@ const server = http.createServer((request, answer) => {
       answer.end(error ? "" : content);
     } else if (name === "index.html") {
       const later = Buffer.from(content.toString().replaceAll(NAME, LATER));
-      if (update === "broken") answer.end(later);
-      else answer.write(later.subarray(0, 1200));
+      if (update === "stalling") answer.write(later.subarray(0, 1200));
+      else answer.end(later);
+    } else if (update === "later") {
+      answer.end(content);
     } else {
       answer.write(content.subarray(0, 1_000_000), () => answer.destroy());
     }
@@ -125,6 +127,18 @@ const run = async (browser, address) => {
     check(await kept.evaluate(() => document.getElementById("broken").hidden), `an update that is ${kind} leaves the kept version`);
     await kept.close();
   }
+
+  // A later version that played, while the worker of this one was still in charge, wrote the
+  // save. When its program then breaks off, it plays from what it kept, and never this one.
+  update = "later";
+  const newer = await open();
+  check(await newer.evaluate((later) => window.eternalSleepVersion === later, LATER), "a later version plays");
+  await newer.close();
+  update = "broken";
+  const own = await open();
+  const version = await own.evaluate(() => window.eternalSleepVersion);
+  check(version === LATER, `and plays again from what it kept (${version})`);
+  await own.close();
   update = "none";
 
   server.close();
