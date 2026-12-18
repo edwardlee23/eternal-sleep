@@ -142,7 +142,8 @@
 
       /**
        * An earlier version that web/worker.js keeps whole until this one is. A new page whose
-       * program did not come through plays that one instead, which cannot know of this save.
+       * program did not come through plays that one instead: this one never started, so the
+       * save is still one that it can read.
        */
       const kept = async () => {
         const names = await caches.keys().catch(() => []);
@@ -150,6 +151,7 @@
       };
 
       let webgl = false;
+      let loaded = false;
       try {
         webgl = !!document.createElement("canvas").getContext("webgl2");
         if (!webgl) throw new Error("no WebGL 2");
@@ -159,6 +161,7 @@
           console.warn(error, `so ${earlier} plays`);
           return load(earlier, 0);
         });
+        loaded = true;
         // Once the game runs, it leaves the page little time for this.
         await stored;
         // A page that is being reloaded may let go of its claim a moment late.
@@ -185,8 +188,9 @@
       } catch (error) {
         console.error(error);
         document.getElementById("progress").hidden = true;
-        // Without WebGL 2 nothing helps; a download that broke off may work the next time.
-        document.getElementById(webgl ? "broken" : "problem").hidden = false;
+        // A download that broke off may work the next time; without WebGL 2, or when the game
+        // itself fails, nothing helps.
+        document.getElementById(webgl && !loaded ? "broken" : "problem").hidden = false;
       }
     </script>
   </body>
