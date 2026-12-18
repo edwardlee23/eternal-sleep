@@ -168,6 +168,16 @@ fn labels_and_pages_fill_every_variable() {
 }
 
 #[test]
+fn an_unreadable_save_is_said_to_be_where_it_is_kept() {
+    for language in Language::ALL {
+        let locale = Locale::new(language);
+        let [folder, browser] = [false, true].map(|browser| locale.text(&super::pages::set_aside(browser)));
+        assert!(folder != browser && !browser.contains('{'), "{}: {browser}", language.tag());
+    }
+    assert_eq!(Page::notice(Notice::SetAside).lines[0].id, "notice-set-aside");
+}
+
+#[test]
 fn small_windows_stay_readable() {
     let shapes = [
         (1280.0, 720.0, Shape::Wide),

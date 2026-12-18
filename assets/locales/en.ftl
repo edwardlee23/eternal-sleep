@@ -125,6 +125,7 @@ intro-hint = They fight, sink and deepen their bonds with Reverie on their own, 
 notice-title = About your save
 notice-not-saving = The game cannot write its save right now, so your progress may be lost when you close it.
 notice-set-aside = Your save could not be read. It is still in the save folder under another name, and a new game has begun.
+notice-set-aside-browser = Your save could not be read. This browser still keeps it under another name, and a new game has begun.
 notice-already-open = The game is already open in another window. Nothing you do in this one will be saved.
 
 journal-title = While you were away

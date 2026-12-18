@@ -125,6 +125,7 @@ intro-hint = Luchan, se hunden y estrechan sus lazos con Ensueño por su cuenta,
 notice-title = Sobre tu partida
 notice-not-saving = El juego no puede guardar la partida en este momento, así que tu progreso puede perderse al cerrarlo.
 notice-set-aside = No se pudo leer tu partida. Sigue en la carpeta de partidas con otro nombre, y ha empezado un juego nuevo.
+notice-set-aside-browser = No se pudo leer tu partida. Este navegador la sigue guardando con otro nombre, y ha empezado un juego nuevo.
 notice-already-open = El juego ya está abierto en otra ventana. Nada de lo que hagas en esta se guardará.
 
 journal-title = Mientras no estabas
