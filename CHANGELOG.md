@@ -3,7 +3,7 @@
 What players notice, newest first. The section of a version becomes the notes of
 its release.
 
-## Unreleased
+## 0.8.3 - 2026-12-18
 
 - While the question whether to awaken waits under the list of languages, the list no longer jumps back to its top at each depth.
 - The page of vows says that under each vow foes lose their patience sooner.
