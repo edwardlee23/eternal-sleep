@@ -7,6 +7,9 @@ its release.
 
 - In the browser, the notice about a save that could not be read no longer speaks of a save
   folder: the browser keeps it under another name.
+- In the browser, an update whose download breaks off plays the version kept from before,
+  and says that the download failed, not that the browser is too old. A page that stalls
+  halfway no longer leaves the screen blank.
 
 ## 0.8.0 - 2026-12-18
 
