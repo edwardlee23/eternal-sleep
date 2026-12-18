@@ -5,6 +5,7 @@ its release.
 
 ## 0.8.3 - 2026-12-18
 
+- In the browser, a later version that played is the one that plays without a connection, even when the worker of an earlier one is still in charge.
 - While the question whether to awaken waits under the list of languages, the list no longer jumps back to its top at each depth.
 - The page of vows says that under each vow foes lose their patience sooner.
 

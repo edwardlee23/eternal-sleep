@@ -145,6 +145,9 @@ const run = async (browser, address) => {
   server.closeAllConnections();
   const last = Date.now() / 1000;
   const offline = await open();
+  // The page that the worker of this version keeps is this version's, but the later one wrote the save.
+  const away = await offline.evaluate(() => window.eternalSleepVersion);
+  check(away === LATER, `without a connection the later version plays (${away})`);
   check(await offline.evaluate(() => window.eternalSleepAlone), "without a connection it has the save to itself");
   await saved(offline, last);
   check((await read(offline)).game.slept > before.game.slept + 3599, "and goes on from it");
