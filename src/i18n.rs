@@ -256,8 +256,8 @@ impl Locale {
     }
 }
 
-/// Three significant digits with the unit the language counts in: thousands in
-/// English and Spanish, myriads (萬, 億, 兆) in Chinese and Japanese.
+/// Three significant digits with the unit the language counts in: thousands in the
+/// languages in Latin letters, myriads (萬, 億, 兆) in Chinese and Japanese.
 pub fn short_number(value: f64, language: Language) -> String {
     let (step, units): (f64, &[&str]) = match language {
         Language::English => (1e3, &["", "K", "M", "B", "T"]),
@@ -280,7 +280,8 @@ pub fn short_number(value: f64, language: Language) -> String {
         scaled /= step;
         unit += 1;
     }
-    if scaled >= step {
+    // Beyond the last unit, or what would round up to it.
+    if scaled >= step - 0.5 {
         return format!("{value:.2e}");
     }
     let decimals = match scaled {
@@ -466,6 +467,15 @@ mod tests {
         assert_eq!(zh(2.5e8), "2.50億");
         assert_eq!(short_number(12_345.0, Language::Japanese), "1.23万");
         assert_eq!(short_number(2.5e9, Language::German), "2.50Mrd");
+        for language in Language::ALL {
+            // Just below what the last unit holds: 10^15 counted in thousands, 10^20 in myriads.
+            let myriads = matches!(
+                language,
+                Language::Japanese | Language::SimplifiedChinese | Language::TraditionalChinese
+            );
+            let top = if myriads { 9.9996e19 } else { 9.9996e14 };
+            assert_eq!(short_number(top, language), format!("{top:.2e}"), "{}", language.tag());
+        }
         assert_eq!(short_number(2.5e9, Language::French), "2.50Md");
         assert_eq!(short_number(2.5e9, Language::Portuguese), "2.50bi");
         assert_eq!(short_number(2.5e8, Language::SimplifiedChinese), "2.50亿");
