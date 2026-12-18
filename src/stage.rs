@@ -178,6 +178,8 @@ pub struct Actor {
     hurt: f32,
     /// 1 standing, 0 gone.
     presence: f32,
+    /// It has been drawn once.
+    begun: bool,
     /// How brightly it gathers itself.
     glow: f32,
     /// How much it moves with that, from 0 to 1.
@@ -210,6 +212,7 @@ impl Actor {
             presence: 0.0,
             glow: 0.0,
             stir: 0.0,
+            begun: false,
         }
     }
 
@@ -963,6 +966,11 @@ fn animate_actors(
         actor.hurt = (actor.hurt - dt).max(0.0);
         let step = if alive { dt * 4.0 } else { -dt * 3.0 };
         actor.presence = (actor.presence + step).clamp(0.0, 1.0);
+        // A hero is where the game has it from the first frame; foes that come with a fight
+        // may come into sight.
+        if !std::mem::replace(&mut actor.begun, true) && matches!(actor.unit, Unit::Hero(_)) {
+            actor.presence = if alive { 1.0 } else { 0.0 };
+        }
 
         // The move it is in the middle of, or the winding up for the next one.
         if let Some(doing) = &mut actor.doing {
@@ -1275,6 +1283,22 @@ mod tests {
             let at = |secs: f64| ops::sin(moment(secs) * per_sec);
             let (before, after) = (at(MOMENT_SECS - 0.001), at(MOMENT_SECS + 0.001));
             assert!((before - after).abs() < 0.02, "{per_sec}: {before} {after}");
+        }
+    }
+
+    #[test]
+    fn a_hero_stands_from_the_first_frame_and_a_fallen_one_lies() {
+        for alive in [true, false] {
+            let (mut app, actor, body) = stage_with(VALOR, false);
+            app.world_mut().get_mut::<Actor>(actor).unwrap().presence = 0.5;
+            if !alive {
+                app.world_mut().resource_mut::<Dream>().0.heroes[VALOR].hp = 0.0;
+            }
+            app.world_mut().resource_mut::<Time>().advance_by(std::time::Duration::from_millis(16));
+            app.update();
+            let lie = app.world().get::<Transform>(body).unwrap().rotation.angle_between(Quat::IDENTITY);
+            let expected = if alive { 0.0 } else { 1.45 };
+            assert!((lie - expected).abs() < 0.01, "alive {alive}: turned {lie}");
         }
     }
 

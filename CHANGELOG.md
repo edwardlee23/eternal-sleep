@@ -5,6 +5,7 @@ its release.
 
 ## Unreleased
 
+- A hero no longer lies down and gets up again when the game starts.
 - With calm motion on, the heroes no longer swing their weapons.
 - The page that asks whether to awaken tells what an awakening gives at that moment, not what
   it gave when the page opened.
