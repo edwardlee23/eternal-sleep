@@ -6,6 +6,8 @@ its release.
 ## Unreleased
 
 - A hero no longer lies down and gets up again when the game starts.
+- In the browser, a version that has played is never replaced by an older one when its
+  download fails later; it plays from what it kept.
 - With calm motion on, the heroes no longer swing their weapons.
 - The page that asks whether to awaken tells what an awakening gives at that moment, not what
   it gave when the page opened.
