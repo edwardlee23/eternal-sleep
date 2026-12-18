@@ -21,7 +21,9 @@ use bevy::input::{
     gamepad::{RawGamepadButtonChangedEvent, RawGamepadEvent},
     keyboard::{Key, KeyboardInput, NativeKey},
 };
-use bevy::{input_focus::InputFocus, time::TimeUpdateStrategy, ui::UiGlobalTransform};
+use bevy::{
+    input_focus::InputFocus, time::TimeUpdateStrategy, ui::UiGlobalTransform, ui_widgets::ScrollArea,
+};
 use std::time::Duration;
 
 #[test]
@@ -805,6 +807,39 @@ fn the_awaken_page_tells_what_an_awakening_gives_now() {
     assert_eq!(page.confirm, now.confirm, "the button gives what an awakening gives");
     assert_eq!(page.lines, now.lines);
     assert_eq!(focused(&app), Some(Action::TurnPage), "the focus stays on the page");
+}
+
+#[test]
+fn a_page_over_the_awaken_question_keeps_its_place_while_the_gain_changes() {
+    let mut app = keyboard(late_game());
+    while focused(&app) != Some(Action::AskAwaken) {
+        press(&mut app, KeyCode::Tab);
+    }
+    press(&mut app, KeyCode::Enter);
+    press(&mut app, KeyCode::KeyL);
+    assert_eq!(pages(&app), 2, "the languages over the question");
+    let scroll = |app: &mut App, y: Option<f32>| {
+        let mut query = app.world_mut().query_filtered::<&mut ScrollPosition, With<ScrollArea>>();
+        let mut position = query.single_mut(app.world_mut()).expect("one list scrolls");
+        if let Some(y) = y {
+            position.y = y;
+        }
+        position.y
+    };
+    scroll(&mut app, Some(120.0));
+    app.update();
+    let before = app.world().resource::<Dream>().0.awaken_gain();
+    let mut dream = app.world_mut().resource_mut::<Dream>();
+    while dream.0.awaken_gain() == before {
+        dream.0.fast_forward(10.0);
+    }
+    app.update();
+    app.update();
+    assert_eq!(scroll(&mut app, None), 120.0, "the list stays where it was");
+    press(&mut app, KeyCode::Escape);
+    let game = app.world().resource::<Dream>().0.clone();
+    let page = app.world().resource::<Pages>().0.front().cloned().expect("the question is still open");
+    assert_eq!(page.confirm, Page::awaken(&game).confirm, "the question underneath tells the gain of now");
 }
 
 #[test]
