@@ -79,6 +79,12 @@ pub fn burdens(depth: u32) -> impl Iterator<Item = usize> + Clone {
 /// for days, and time away would bring nothing.
 pub(super) const PATIENCE_SECS: f64 = 120.0;
 pub(super) const DOUBLES_SECS: f64 = 60.0;
+/// How much sooner the foes lose patience for each vow the party has taken. What decides a
+/// sleep is the Nightmare it cannot get past in time, so a vow has to move that to be felt.
+pub(super) const VOW_HASTENS_SECS: f64 = 30.0;
+/// How much harder foes strike under Dread, and how much faster they act under Haste.
+pub(super) const DREAD_STRIKES: f64 = 1.6;
+pub(super) const HASTE_ACTS: f64 = 1.4;
 
 impl Foe {
     fn habit(&self) -> Option<Habit> {
@@ -135,8 +141,8 @@ impl Game {
     pub(super) fn encounter(&mut self, events: &mut Vec<Event>) {
         let depth = f64::from(self.depth - 1);
         let hp = 45.0 * 1.135f64.powf(depth);
-        let atk = 9.0 * 1.12f64.powf(depth) * if self.vows[DREAD] { 1.25 } else { 1.0 };
-        let haste = if self.vows[HASTE] { 1.2 } else { 1.0 };
+        let atk = 9.0 * 1.12f64.powf(depth) * if self.vows[DREAD] { DREAD_STRIKES } else { 1.0 };
+        let haste = if self.vows[HASTE] { HASTE_ACTS } else { 1.0 };
         let boss = Self::is_boss_depth(self.depth);
         let dared = self.dare == Dare::Ahead && !boss;
         if dared {
@@ -358,7 +364,8 @@ impl Game {
     /// How much harder the foes strike in a fight that will not end.
     pub(super) fn impatience(&self) -> f64 {
         // A save may claim any time.
-        ((self.fought - PATIENCE_SECS) / DOUBLES_SECS).clamp(0.0, 50.0).exp2()
+        let vows = self.vows.iter().filter(|&&vow| vow).count() as f64;
+        ((self.fought - PATIENCE_SECS + vows * VOW_HASTENS_SECS) / DOUBLES_SECS).clamp(0.0, 50.0).exp2()
     }
 
     fn foe_strikes(&mut self, foe: usize, atk: f64, events: &mut Vec<Event>) {

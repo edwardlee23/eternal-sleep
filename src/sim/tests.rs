@@ -1409,9 +1409,9 @@ fn each_vow_does_its_own_thing() {
     for vow in 0..VOWS {
         let game = fight(&[vow]);
         assert_eq!(game.gift(VALOR, WATCH) == 0.0, vow == SOLITUDE);
-        let harder = if vow == DREAD { 1.25 } else { 1.0 };
+        let harder = if vow == DREAD { DREAD_STRIKES } else { 1.0 };
         assert!(about(game.foes[0].atk, plain.foes[0].atk * harder));
-        let faster = if vow == HASTE { 1.2 } else { 1.0 };
+        let faster = if vow == HASTE { HASTE_ACTS } else { 1.0 };
         assert!(about(game.foes[0].speed, plain.foes[0].speed * faster));
         let mut later = game.clone();
         later.fast_forward(60.0);
@@ -1438,6 +1438,21 @@ fn vows_pay_at_the_next_awakening_and_stay_chosen() {
     assert!(game.awaken());
     assert_eq!((game.vows, game.next_vows), ([false, false, true, false], [false, false, true, false]));
     assert!(game.choose_vow(DREAD) && game.vows[DREAD] && !game.next_vows[DREAD]);
+}
+
+#[test]
+fn each_vow_makes_foes_lose_patience_sooner() {
+    let at = |vows: &[usize]| {
+        let mut game = vowed(vows, 0);
+        game.fought = PATIENCE_SECS;
+        game.impatience()
+    };
+    assert_eq!(at(&[]), 1.0);
+    let one = (VOW_HASTENS_SECS / DOUBLES_SECS).exp2();
+    for vow in 0..VOWS {
+        assert_eq!(at(&[vow]), one, "vow {vow}");
+    }
+    assert_eq!(at(&[SILENCE, SOLITUDE, DREAD, HASTE]), (4.0 * VOW_HASTENS_SECS / DOUBLES_SECS).exp2());
 }
 
 #[test]

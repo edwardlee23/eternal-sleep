@@ -5,6 +5,8 @@ its release.
 
 ## Unreleased
 
+- Vows are a harder sleep: under each vow foes lose their patience sooner, Dread makes them
+  strike 60% harder and Haste act 40% faster.
 - A hero no longer lies down and gets up again when the game starts.
 - In the browser, a version that has played is never replaced by an older one when its
   download fails later; it plays from what it kept.

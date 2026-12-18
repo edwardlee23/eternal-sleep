@@ -345,14 +345,14 @@ vow-1 = Soledad +{ $gain }% · lo que llevas puesto no hace nada · { $taken ->
         [0] {""}
        *[other] {" "}· cumplido hasta la profundidad { $depth }
     }
-vow-2 = Pavor +{ $gain }% · los enemigos golpean un 25% más fuerte · { $taken ->
+vow-2 = Pavor +{ $gain }% · los enemigos golpean un 60% más fuerte · { $taken ->
         [0] sin hacer
        *[other] hecho
     }{ $depth ->
         [0] {""}
        *[other] {" "}· cumplido hasta la profundidad { $depth }
     }
-vow-3 = Prisa +{ $gain }% · los enemigos actúan un 20% más rápido · { $taken ->
+vow-3 = Prisa +{ $gain }% · los enemigos actúan un 40% más rápido · { $taken ->
         [0] sin hacer
        *[other] hecho
     }{ $depth ->

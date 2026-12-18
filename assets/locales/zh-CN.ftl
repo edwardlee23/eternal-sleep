@@ -328,14 +328,14 @@ vow-1 = 孤身 +{ $gain }% · 戴着的纪念物不起作用 · { $taken ->
         [0] {""}
        *[other] {" "}· 守到深度 { $depth }
     }
-vow-2 = 畏惧 +{ $gain }% · 敌人的攻击重 25% · { $taken ->
+vow-2 = 畏惧 +{ $gain }% · 敌人的攻击重 60% · { $taken ->
         [0] 未立
        *[other] 已立
     }{ $depth ->
         [0] {""}
        *[other] {" "}· 守到深度 { $depth }
     }
-vow-3 = 疾速 +{ $gain }% · 敌人的行动快 20% · { $taken ->
+vow-3 = 疾速 +{ $gain }% · 敌人的行动快 40% · { $taken ->
         [0] 未立
        *[other] 已立
     }{ $depth ->
