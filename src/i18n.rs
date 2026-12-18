@@ -469,8 +469,10 @@ mod tests {
         assert_eq!(short_number(2.5e9, Language::German), "2.50Mrd");
         for language in Language::ALL {
             // Just below what the last unit holds: 10^15 counted in thousands, 10^20 in myriads.
-            let myriads =
-                matches!(language, Language::Japanese | Language::SimplifiedChinese | Language::TraditionalChinese);
+            let myriads = matches!(
+                language,
+                Language::Japanese | Language::SimplifiedChinese | Language::TraditionalChinese
+            );
             let top = if myriads { 9.9996e19 } else { 9.9996e14 };
             assert_eq!(short_number(top, language), format!("{top:.2e}"), "{}", language.tag());
         }
