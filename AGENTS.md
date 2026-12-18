@@ -45,7 +45,9 @@ Environment variables for development:
 - Time away runs through the same ticks as time watched. Do not add a separate
   formula for offline rewards.
 - The scene and HUD follow the state in `Game`. Events only trigger effects, so a
-  game resumed from a save looks right.
+  game resumed from a save looks right. `a_resumed_stage_shows_what_a_played_one_does` and
+  `a_resumed_interface_shows_what_a_played_one_does` hold this: a system that keeps state of
+  its own (a `Local`) and shapes what is seen needs a moment in them.
 - A change to what `Game` stores must still read old saves (a serde default), or
   raise `VERSION` in `src/save.rs` and convert them. An unreadable save is moved
   aside, so players would lose their progress. When the format changes, add a save
