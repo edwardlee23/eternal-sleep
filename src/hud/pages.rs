@@ -371,8 +371,13 @@ pub(super) fn follow_sleep(dream: Res<Dream>, mut pages: ResMut<Pages>, mut show
     if before.0 != now.0 && pages.0.iter().any(asks) {
         pages.0.retain(|page| !asks(page));
     } else if before.2 != now.2 && pages.0.iter().any(asks) {
-        for page in pages.0.iter_mut().filter(|page| asks(page)) {
+        // A page over the question is not drawn again, which would lose its scroll and focus.
+        let front = pages.0.front().is_some_and(asks);
+        for page in pages.bypass_change_detection().0.iter_mut().filter(|page| asks(page)) {
             *page = Page { place: page.place, ..Page::awaken(game) };
+        }
+        if front {
+            pages.set_changed();
         }
     } else if before != now && pages.0.front().is_some_and(|p| matches!(p.offer, Offer::Lessons)) {
         pages.set_changed();

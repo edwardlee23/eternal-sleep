@@ -3,6 +3,10 @@
 What players notice, newest first. The section of a version becomes the notes of
 its release.
 
+## Unreleased
+
+- While the question whether to awaken waits under the list of languages, the list no longer jumps back to its top at each depth.
+
 ## 0.8.2 - 2026-12-18
 
 - German, French and Brazilian Portuguese, translated by an AI. Portuguese from Portugal is shown in the Brazilian one.
