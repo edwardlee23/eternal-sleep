@@ -24,7 +24,7 @@ LATIN = "".join(map(chr, [*range(0x20, 0x7F), *range(0xA0, 0x180)])) + "‘’�
 FONTS = [
     (
         "traditional",
-        ["en", "es", "zh-TW"],
+        ["en", "es", "de", "fr", "pt-BR", "zh-TW"],
         LATIN + "萬億兆京",
         "https://github.com/lxgw/LxgwWenkaiTC/releases/download/v1.530/LXGWWenKaiTC-Regular.ttf",
         "6662480a3f95b4a90c80b189c679617a48adce3a505118a6af63ce5a482b83fa",

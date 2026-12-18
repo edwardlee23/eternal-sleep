@@ -5,6 +5,7 @@ its release.
 
 ## Unreleased
 
+- - German, French and Brazilian Portuguese, translated by an AI. Portuguese from Portugal is shown in the Brazilian one.
 - Vows are a harder sleep: under each vow foes lose their patience sooner, Dread makes them
   strike 60% harder and Haste act 40% faster.
 - A hero no longer lies down and gets up again when the game starts.

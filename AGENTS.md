@@ -122,7 +122,7 @@ A pull request that players will notice adds a line under *Unreleased*.
 ## Status
 
 Playable: battle, growth, offline progress, ten memories, an ending, awakening, English,
-Traditional Chinese, AI translations into Spanish, Japanese and Simplified Chinese, sound,
+Traditional Chinese, AI translations into German, Spanish, French, Brazilian Portuguese, Japanese and Simplified Chinese, sound,
 keepsakes (equipment), lessons and second arts for Lucidity, burdens of the deep Nightmares,
 meetings, talk among the four, a book with goals, vows after the ending, keyboard and gamepad, a web version that
 can be installed.
