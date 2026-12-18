@@ -142,10 +142,31 @@
         });
       };
 
+      /**
+       * The code of a version. That of a version that has played is kept beside its program,
+       * since a worker of an earlier one, still in charge, keeps only its own.
+       */
+      const code = async (name) => {
+        const file = `${name}.js`;
+        let own;
+        try {
+          if (await caches.has(name)) own = await (await caches.open(name)).match(file);
+        } catch {
+          // A page that is not served securely has no caches.
+        }
+        if (own) return import(URL.createObjectURL(new Blob([await own.text()], { type: "text/javascript" })));
+        const module = await import(`./${file}`);
+        codeStored = fetch(file)
+          .then((response) => response.ok && store(name, file, response))
+          .catch(console.warn);
+        return module;
+      };
+      let codeStored;
+
       /** The code and the program of a version. */
       const load = (name, size) => {
         const program = download(name, size).then((response) => WebAssembly.compileStreaming(response));
-        return Promise.all([import(`./${name}.js`), program]);
+        return Promise.all([code(name), program]);
       };
 
       /**
@@ -168,6 +189,33 @@
           return undefined;
         }
       };
+      /** Whether the version named first comes after the other: "eternal-sleep-0-10-0" after "…-0-9-2". */
+      const after = (one, other) => {
+        const numbers = (name) => name.replace("eternal-sleep-", "").split("-").map(Number);
+        const [a, b] = [numbers(one), numbers(other)];
+        for (let nth = 0; nth < Math.max(a.length, b.length); nth++) {
+          if ((a[nth] ?? 0) !== (b[nth] ?? 0)) return (a[nth] ?? 0) > (b[nth] ?? 0);
+        }
+        return false;
+      };
+
+      /**
+       * A later version that played, while the worker of this one is still in charge and offers
+       * this page when the server is slow or gone. It wrote the save, which this one may not
+       * read whole, so it plays when it has its code and program kept.
+       */
+      const later = async () => {
+        let last;
+        try {
+          last = localStorage.getItem(STARTED);
+          if (!last || last === NAME || !after(last, NAME) || !(await caches.has(last))) return undefined;
+          const box = await caches.open(last);
+          const whole = await Promise.all([`${last}.js`, `${last}_bg.wasm`].map((file) => box.match(file)));
+          return whole.every(Boolean) ? last : undefined;
+        } catch {
+          return undefined;
+        }
+      };
       let playing = NAME;
 
       let webgl = false;
@@ -175,7 +223,14 @@
       try {
         webgl = !!document.createElement("canvas").getContext("webgl2");
         if (!webgl) throw new Error("no WebGL 2");
-        const [game, module] = await load(NAME, SIZE).catch(async (error) => {
+        const first = await later();
+        if (first) playing = first;
+        const [game, module] = await (first ? load(first, 0) : load(NAME, SIZE)).catch(async (error) => {
+          if (first) {
+            console.warn(error, `so ${NAME} plays`);
+            playing = NAME;
+            return load(NAME, SIZE);
+          }
           const earlier = await kept();
           if (!earlier) throw error;
           console.warn(error, `so ${earlier} plays`);
@@ -184,7 +239,7 @@
         });
         loaded = true;
         // Once the game runs, it leaves the page little time for this.
-        await stored;
+        await Promise.all([stored, codeStored]);
         // A page that is being reloaded may let go of its claim a moment late.
         for (let tries = 0; tries < 5 && !window.eternalSleepAlone; tries++) {
           if (tries > 0) await new Promise((next) => setTimeout(next, 200));
