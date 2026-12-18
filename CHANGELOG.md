@@ -12,6 +12,8 @@ its release.
   halfway no longer leaves the screen blank.
 - A game resumed deep in the dream starts in the colours of its place instead of fading from
   those of the Shallows, and a party resumed as it lies fallen has its foes over it.
+- On a slow machine the moves are no longer cut off, and a game left open for days still
+  breathes and glows smoothly.
 
 ## 0.8.0 - 2026-12-18
 
