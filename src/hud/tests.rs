@@ -351,6 +351,56 @@ fn keyboard(game: Game) -> App {
     app
 }
 
+/// Every text the interface shows, but the lines that come and go: what the four say, and
+/// what was just reached.
+fn shown(app: &mut App) -> Vec<String> {
+    let world = app.world_mut();
+    let mut texts: Vec<String> = world
+        .query_filtered::<&Tr, (Without<super::book::GoalLine>, Without<Words>)>()
+        .iter(world)
+        .map(|tr| format!("{tr:?}"))
+        .collect();
+    texts.sort();
+    texts
+}
+
+#[test]
+fn a_resumed_interface_shows_what_a_played_one_does() {
+    let ended = || {
+        let mut game = late_game();
+        (game.memories, game.ended) = (MEMORIES, true);
+        game.next_vows[0] = true;
+        assert!(game.awaken());
+        game
+    };
+    let awoken = || {
+        let mut game = late_game();
+        assert!(game.awaken());
+        game
+    };
+    let moments: [(&str, Game); 4] =
+        [("new", Game::new(5)), ("late", late_game()), ("after an awakening", awoken()), ("vowed", ended())];
+    for (what, game) in moments {
+        let mut live = keyboard(game);
+        let step = |app: &mut App| {
+            app.world_mut().resource_mut::<Dream>().0.advance(0.05, &mut Vec::new());
+            app.update();
+        };
+        for _ in 0..200 {
+            step(&mut live);
+        }
+        let game = live.world().resource::<Dream>().0.clone();
+        let text =
+            crate::save::to_text(&crate::save::Save::new(game, Language::English, Settings::default(), 0.0));
+        let mut resumed = keyboard(crate::save::from_text(&text.unwrap()).unwrap().game);
+        for _ in 0..60 {
+            step(&mut live);
+            step(&mut resumed);
+        }
+        assert_eq!(shown(&mut live), shown(&mut resumed), "{what}");
+    }
+}
+
 fn send(app: &mut App, key_code: KeyCode, state: ButtonState) {
     let window =
         app.world_mut().query_filtered::<Entity, With<Window>>().single(app.world()).expect("one window");
