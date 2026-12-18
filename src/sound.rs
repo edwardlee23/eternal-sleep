@@ -650,12 +650,16 @@ mod tests {
     }
 
     fn silent_app() -> App {
+        silent_app_with(Game::new(1))
+    }
+
+    fn silent_app_with(game: Game) -> App {
         let mut app = App::new();
         app.add_plugins((MinimalPlugins, AssetPlugin::default()))
             .insert_resource(TimeUpdateStrategy::ManualDuration(Duration::from_millis(50)))
             .init_asset::<AudioSource>()
             .init_resource::<Settings>()
-            .insert_resource(Dream(Game::new(1)))
+            .insert_resource(Dream(game))
             .add_message::<Happened>()
             .add_plugins(plugin);
         app.world_mut().spawn(Window { focused: true, ..default() });
@@ -680,6 +684,61 @@ mod tests {
         }
         app.world_mut().resource_mut::<Dream>().0.phase = Phase::Fighting;
         assert_eq!(listen(&mut app, 50, 5), (song(4, true), 1));
+    }
+
+    /// What app::pass_time does, without the clock of the wall.
+    fn play(time: Res<Time>, mut dream: ResMut<Dream>) {
+        dream.0.advance(time.delta_secs_f64(), &mut Vec::new());
+    }
+
+    /// The songs that play and do not leave, and the heartbeats.
+    fn heard(app: &mut App) -> (Vec<Score>, usize) {
+        let themes: Vec<_> = app
+            .world_mut()
+            .query::<&Theme>()
+            .iter(app.world())
+            .filter(|t| !t.leaves)
+            .map(|t| t.score)
+            .collect();
+        (themes.iter().flatten().copied().collect(), themes.iter().filter(|s| s.is_none()).count())
+    }
+
+    #[test]
+    fn a_resumed_game_is_heard_as_a_played_one() {
+        let at = |holds: fn(&Game) -> bool| {
+            let mut game = Game::new(5);
+            while !holds(&game) {
+                game.fast_forward(1.0);
+            }
+            game
+        };
+        let moments: [(&str, Game); 3] = [
+            ("deep", at(|g| g.depth > 25)),
+            (
+                "a Nightmare",
+                at(|g| g.phase == Phase::Fighting && Game::is_boss_depth(g.depth) && g.depth > 10),
+            ),
+            ("a memory back", at(|g| g.memories > 0)),
+        ];
+        for (what, game) in moments {
+            let mut live = silent_app_with(game);
+            live.add_systems(PreUpdate, play);
+            for _ in 0..200 {
+                live.update();
+            }
+            let mut resumed = silent_app_with(live.world().resource::<Dream>().0.clone());
+            resumed.add_systems(PreUpdate, play);
+            // The first frame of an app has no time in it, so the game would fall a frame behind.
+            resumed.update();
+            // A new place is heard once it has lasted, so give both the time.
+            for _ in 0..20 * 20 {
+                live.update();
+                resumed.update();
+            }
+            let songs = heard(&mut live);
+            assert!(!songs.0.is_empty(), "{what}: a song plays");
+            assert_eq!(songs, heard(&mut resumed), "{what}");
+        }
     }
 
     #[test]
