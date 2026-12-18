@@ -3,6 +3,11 @@
 What players notice, newest first. The section of a version becomes the notes of
 its release.
 
+## Unreleased
+
+- In the browser, the notice about a save that could not be read no longer speaks of a save
+  folder: the browser keeps it under another name.
+
 ## 0.8.0 - 2026-12-18
 
 - The four talk to each other now and then, above the cards: about where they are, a fall, a

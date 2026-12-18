@@ -125,6 +125,7 @@ intro-hint = 他们会自己战斗、下沉，也会用幻想加深羁绊，你�
 notice-title = 关于你的存档
 notice-not-saving = 游戏目前无法写入存档，关闭后进度可能会丢失。
 notice-set-aside = 无法读取你的存档。它仍以另一个文件名留在存档文件夹里，游戏已重新开始。
+notice-set-aside-browser = 无法读取你的存档。这个浏览器仍以另一个名称保留着它，游戏已重新开始。
 notice-already-open = 游戏已经在另一个窗口打开，在这个窗口的进度不会保存。
 
 journal-title = 你离开的时候

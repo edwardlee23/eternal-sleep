@@ -84,6 +84,11 @@ pub struct Page {
 /// Pages of story in the ending, before the credits.
 pub const ENDING_PAGES: u32 = 4;
 
+/// Where the save that could not be read is kept: in a folder, or in the browser.
+pub(super) fn set_aside(browser: bool) -> Tr {
+    Tr::new(if browser { "notice-set-aside-browser" } else { "notice-set-aside" })
+}
+
 impl Page {
     pub fn new(title: &'static str, lines: impl IntoIterator<Item = Tr>) -> Self {
         Self::titled(Tr::new(title), lines.into_iter().collect())
@@ -98,7 +103,7 @@ impl Page {
             "notice-title",
             [match notice {
                 Notice::NotSaving => Tr::new("notice-not-saving"),
-                Notice::SetAside => Tr::new("notice-set-aside"),
+                Notice::SetAside => set_aside(cfg!(target_arch = "wasm32")),
                 Notice::AlreadyOpen => Tr::new("notice-already-open"),
             }],
         )
