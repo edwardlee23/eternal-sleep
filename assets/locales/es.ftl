@@ -330,7 +330,7 @@ vows-held = Votos ·{ $silence ->
         [0] {""}
        *[other] {" "}Prisa
     }
-vows-hint = Votos para el próximo sueño. Cada uno que cumplas trae esa Lucidez de más al final.
+vows-hint = Votos para el próximo sueño. Cada uno que cumplas trae esa Lucidez de más al final. Con cada uno, los enemigos también pierden antes la paciencia.
 vow-0 = Silencio +{ $gain }% · la Oleada no se llena · { $taken ->
         [0] sin hacer
        *[other] hecho
