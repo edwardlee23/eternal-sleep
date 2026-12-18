@@ -1046,9 +1046,13 @@ fn animate_actors(
 
         for &(part, grip) in &actor.held {
             let Ok((mut held, _)) = parts.get_mut(part) else { continue };
-            let reach = Vec2::new(facing * pose.reach.x, pose.reach.y);
+            // What is held moves with the body, and is still when calm motion is.
+            let reach = Vec2::new(facing * pose.reach.x, pose.reach.y) * sway;
             *held = Transform::from_xyz(reach.x, reach.y, 0.03);
-            held.rotate_around((grip + reach).extend(0.03), Quat::from_rotation_z(-facing * pose.turn));
+            held.rotate_around(
+                (grip + reach).extend(0.03),
+                Quat::from_rotation_z(-facing * pose.turn * sway),
+            );
         }
         for &child in children {
             let Ok(mut bar) = bars.get_mut(child) else { continue };
@@ -1139,7 +1143,7 @@ mod tests {
     use super::*;
     use crate::sim::{Game, VALOR, WHIMSY};
 
-    /// A stage with one hero on it.
+    /// A stage with one hero on it, holding something.
     fn stage_with(hero: usize, calm: bool) -> (App, Entity, Entity) {
         let mut app = App::new();
         let mut materials = Assets::<Matter>::default();
@@ -1151,9 +1155,14 @@ mod tests {
             .insert_resource(settings)
             .insert_resource(materials)
             .add_systems(Update, animate_actors);
-        let body = app.world_mut().spawn((Transform::default(), MeshMaterial3d(material))).id();
-        let actor = Actor { presence: 1.0, ..Actor::new(Unit::Hero(hero), Vec3::X, 1.7, body) };
-        let actor = app.world_mut().spawn((actor, Transform::default())).add_child(body).id();
+        let body = app.world_mut().spawn((Transform::default(), MeshMaterial3d(material.clone()))).id();
+        let held = app.world_mut().spawn((Transform::default(), MeshMaterial3d(material))).id();
+        let actor = Actor {
+            presence: 1.0,
+            held: vec![(held, Vec2::new(0.3, 0.5))],
+            ..Actor::new(Unit::Hero(hero), Vec3::X, 1.7, body)
+        };
+        let actor = app.world_mut().spawn((actor, Transform::default())).add_child(body).add_child(held).id();
         (app, actor, body)
     }
 
@@ -1164,6 +1173,37 @@ mod tests {
         app.update();
         let material = app.world().get::<MeshMaterial3d<Matter>>(body).unwrap();
         app.world().resource::<Assets<Matter>>().get(&material.0).unwrap().emissive
+    }
+
+    /// How far what the hero holds turns and moves during its art, at most.
+    fn swing_of(hero: usize, calm: bool) -> (f32, f32) {
+        let (mut app, actor, _) = stage_with(hero, calm);
+        let doing = Doing {
+            what: moves::of(Who::Hero(hero), Deed::Art),
+            to: Vec3::NEG_X * 5.0,
+            secs: 0.0,
+            pace: 1.0,
+        };
+        app.world_mut().get_mut::<Actor>(actor).unwrap().doing = Some(doing);
+        let held = app.world().get::<Actor>(actor).unwrap().held[0].0;
+        let (mut turned, mut moved) = (0.0f32, 0.0f32);
+        for _ in 0..90 {
+            app.world_mut().resource_mut::<Time>().advance_by(std::time::Duration::from_millis(16));
+            app.update();
+            let place = app.world().get::<Transform>(held).unwrap();
+            turned = turned.max(place.rotation.angle_between(Quat::IDENTITY));
+            moved = moved.max((place.translation - Vec3::Z * 0.03).length());
+        }
+        (turned, moved)
+    }
+
+    #[test]
+    fn what_a_hero_holds_is_still_with_calm_motion() {
+        for hero in 0..HEROES {
+            let (turned, moved) = swing_of(hero, false);
+            assert!(turned > 0.5 || moved > 0.1, "hero {hero} swings: {turned}, {moved}");
+            assert_eq!(swing_of(hero, true), (0.0, 0.0), "hero {hero} with calm motion");
+        }
     }
 
     /// How far the hero gets from its place during an art, and where it ends up.
