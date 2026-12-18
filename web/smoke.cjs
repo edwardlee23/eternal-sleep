@@ -20,11 +20,26 @@ const KEY = "eternal-sleep/save.json";
 // Without a graphics card a frame can take seconds.
 const PATIENCE = { timeout: 180_000 };
 
+// The version that was built, and one after it whose program breaks off halfway, or whose
+// page stalls after its first bytes.
+const NAME = /const NAME = "(.*)"/.exec(fs.readFileSync(path.join(folder, "worker.js"), "utf8"))[1];
+const LATER = "eternal-sleep-999-0-0";
+let update = "none";
+
 const server = http.createServer((request, answer) => {
-  const name = path.basename(new URL(request.url, "http://localhost").pathname) || "index.html";
+  const asked = path.basename(new URL(request.url, "http://localhost").pathname) || "index.html";
+  const name = asked.replace(LATER, NAME);
   fs.readFile(path.join(folder, name), (error, content) => {
     answer.writeHead(error ? 404 : 200, { "content-type": TYPES[path.extname(name)] ?? "text/plain" });
-    answer.end(error ? "" : content);
+    if (error || update === "none" || ![".html", ".wasm"].includes(path.extname(name))) {
+      answer.end(error ? "" : content);
+    } else if (name === "index.html") {
+      const later = Buffer.from(content.toString().replaceAll(NAME, LATER));
+      if (update === "broken") answer.end(later);
+      else answer.write(later.subarray(0, 1200));
+    } else {
+      answer.write(content.subarray(0, 1_000_000), () => answer.destroy());
+    }
   });
 });
 
@@ -41,11 +56,11 @@ const run = async (browser, address) => {
     page.on("console", (line) => line.type() === "error" && console.log(`page: ${line.text()}`));
     await page.goto(address);
     await page.waitForFunction(
-      () => document.getElementById("loading").hidden || !document.getElementById("problem").hidden,
+      () => ["problem", "broken"].some((id) => !document.getElementById(id).hidden) || document.getElementById("loading").hidden,
       null,
       PATIENCE,
     );
-    check(await page.evaluate(() => document.getElementById("problem").hidden), "the game starts");
+    check(await page.evaluate(() => ["problem", "broken"].every((id) => document.getElementById(id).hidden)), "the game starts");
     return page;
   };
   const read = (page) => page.evaluate((key) => JSON.parse(localStorage.getItem(key)), KEY);
@@ -92,6 +107,25 @@ const run = async (browser, address) => {
   const quiet = await open(silent);
   check(await quiet.evaluate(() => !window.AudioContext), "and that without sound");
   await silent.close();
+
+  // A browser that keeps no version is told what went wrong.
+  update = "broken";
+  const fresh = await browser.newContext();
+  const lost = await fresh.newPage();
+  await lost.goto(address);
+  await lost.waitForFunction(() => !document.getElementById("broken").hidden, null, PATIENCE);
+  check(await lost.evaluate(() => document.getElementById("problem").hidden), "a download that breaks off is said to");
+  await fresh.close();
+  update = "none";
+
+  // The worker keeps this version now, and gives it while the next one cannot be had.
+  for (const kind of ["broken", "stalling"]) {
+    update = kind;
+    const kept = await open();
+    check(await kept.evaluate(() => document.getElementById("broken").hidden), `an update that is ${kind} leaves the kept version`);
+    await kept.close();
+  }
+  update = "none";
 
   server.close();
   server.closeAllConnections();

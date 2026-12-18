@@ -23,8 +23,9 @@ const PATIENCE_MS = 4000;
  */
 const ask = async () => {
   const page = await fetch(`./?${Date.now()}`, { cache: "no-store" });
-  // Without the address it came from, so that the player does not see that.
-  return new Response(page.body, { status: page.status, headers: page.headers });
+  // Whole, so that a page that stalls halfway is not taken over the kept one; and without the
+  // address it came from, so that the player does not see that.
+  return new Response(await page.arrayBuffer(), { status: page.status, headers: page.headers });
 };
 
 const keep = async () => {
