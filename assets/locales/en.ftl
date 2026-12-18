@@ -345,14 +345,14 @@ vow-1 = Solitude +{ $gain }% · what you wear does nothing · { $taken ->
         [0] {""}
        *[other] {" "}· kept to depth { $depth }
     }
-vow-2 = Dread +{ $gain }% · foes strike 25% harder · { $taken ->
+vow-2 = Dread +{ $gain }% · foes strike 60% harder · { $taken ->
         [0] not taken
        *[other] taken
     }{ $depth ->
         [0] {""}
        *[other] {" "}· kept to depth { $depth }
     }
-vow-3 = Haste +{ $gain }% · foes act 20% faster · { $taken ->
+vow-3 = Haste +{ $gain }% · foes act 40% faster · { $taken ->
         [0] not taken
        *[other] taken
     }{ $depth ->
