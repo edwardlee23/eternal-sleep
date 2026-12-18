@@ -398,6 +398,15 @@ fn a_resumed_interface_shows_what_a_played_one_does() {
             step(&mut resumed);
         }
         assert_eq!(shown(&mut live), shown(&mut resumed), "{what}");
+        // The book tells the same, too, page by page.
+        press(&mut live, KeyCode::KeyJ);
+        press(&mut resumed, KeyCode::KeyJ);
+        assert_eq!(pages(&live), 4, "{what}: the book is open");
+        for page in 0..4 {
+            assert_eq!(shown(&mut live), shown(&mut resumed), "{what}: page {page} of the book");
+            press(&mut live, KeyCode::Space);
+            press(&mut resumed, KeyCode::Space);
+        }
     }
 }
 

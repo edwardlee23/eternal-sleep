@@ -1359,6 +1359,8 @@ mod tests {
         let text =
             save::to_text(&save::Save::new(game, Language::English, Settings::default(), 0.0)).unwrap();
         let mut resumed = whole_stage(save::from_text(&text).unwrap().game);
+        // The first frame of an app has no time in it, so the game would fall a frame behind.
+        resumed.update();
         for _ in 0..60 {
             live.update();
             resumed.update();
@@ -1389,11 +1391,33 @@ mod tests {
             ("deep", |g| g.depth > 25 && g.phase == Phase::Fighting),
             ("a memory back", |g| g.memories > 0 && matches!(g.phase, Phase::Sinking(_))),
         ];
-        for (what, holds) in moments {
-            // The game that is played starts a while before the moment it is saved at.
-            let secs = first(5, holds);
-            let mut game = Game::new(5);
-            game.fast_forward((secs - 10.0).max(0.0));
+        let mut games: Vec<(&str, Game)> = moments
+            .into_iter()
+            .map(|(what, holds)| {
+                // The game that is played starts a while before the moment it is saved at.
+                let secs = first(5, holds);
+                let mut game = Game::new(5);
+                game.fast_forward((secs - 10.0).max(0.0));
+                (what, game)
+            })
+            .collect();
+        let mut late = Game::new(5);
+        late.fast_forward(first(5, |g| g.cleared >= crate::sim::AWAKEN_DEPTH));
+        let mut awoken = late.clone();
+        assert!(awoken.awaken());
+        let mut vowed = late.clone();
+        (vowed.memories, vowed.ended, vowed.next_vows) =
+            (crate::sim::MEMORIES, true, [true; crate::sim::VOWS]);
+        assert!(vowed.awaken());
+        vowed.fast_forward(600.0);
+        let mut away = late.clone();
+        away.fast_forward(24.0 * 3600.0);
+        games.extend([
+            ("after an awakening", awoken),
+            ("vowed after the ending", vowed),
+            ("a day away", away),
+        ]);
+        for (what, game) in games {
             let [live, resumed] = resumed_as_played(game);
             assert_eq!(live.1, resumed.1, "{what}");
             // What eases towards a target that moves lags behind it a little, live or resumed.
