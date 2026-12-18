@@ -251,6 +251,16 @@ mod tests {
         assert_eq!((save.language(), save.game.depth), (Some(Language::English), 8));
         assert_eq!((save.game.second_learned, save.game.second_used), ([false; 4], [false; 4]));
         assert_eq!((save.game.tally.burdens, save.game.meeting), ([0; 5], None));
+
+        // With second arts, burdens and meetings, and before the four talked.
+        fs::write(&path, include_str!("../tests/saves/0.7.0.json")).unwrap();
+        let Loaded::Save(mut save) = load(&path).unwrap() else { panic!("the save was set aside") };
+        assert_eq!(save.language(), Some(Language::TraditionalChinese));
+        assert!(save.settings.talks, "they talk unless the player says otherwise");
+        let game = &mut save.game;
+        assert_eq!((game.depth, game.second_used, game.tally.burdens), (139, [true; 4], [20, 10, 1, 0, 0]));
+        assert_eq!((game.tally.meetings[0], game.worn[0].map(|k| k.depth)), ([0, 0, 136], Some(120)));
+        assert!(game.is_sound() && game.fast_forward(3600.0).victories > 0);
         fs::remove_dir_all(folder).unwrap();
     }
 
