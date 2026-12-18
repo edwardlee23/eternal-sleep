@@ -10,6 +10,8 @@ its release.
 - In the browser, an update whose download breaks off plays the version kept from before,
   and says that the download failed, not that the browser is too old. A page that stalls
   halfway no longer leaves the screen blank.
+- A game resumed deep in the dream starts in the colours of its place instead of fading from
+  those of the Shallows, and a party resumed as it lies fallen has its foes over it.
 
 ## 0.8.0 - 2026-12-18
 
