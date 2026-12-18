@@ -3,7 +3,7 @@
 What players notice, newest first. The section of a version becomes the notes of
 its release.
 
-## Unreleased
+## 0.8.1 - 2026-12-18
 
 - In the browser, the notice about a save that could not be read no longer speaks of a save
   folder: the browser keeps it under another name.
