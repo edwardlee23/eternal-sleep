@@ -725,6 +725,30 @@ fn an_awakening_needs_no_mouse() {
 }
 
 #[test]
+fn the_awaken_page_tells_what_an_awakening_gives_now() {
+    let mut app = keyboard(late_game());
+    for _ in 0..20 {
+        press(&mut app, KeyCode::Tab);
+        if focused(&app) == Some(Action::AskAwaken) {
+            break;
+        }
+    }
+    press(&mut app, KeyCode::Enter);
+    let before = app.world().resource::<Dream>().0.awaken_gain();
+    let mut dream = app.world_mut().resource_mut::<Dream>();
+    while dream.0.awaken_gain() == before {
+        dream.0.fast_forward(10.0);
+    }
+    app.update();
+    let game = app.world().resource::<Dream>().0.clone();
+    let page = app.world().resource::<Pages>().0.front().cloned().expect("the page is still open");
+    let now = Page::awaken(&game);
+    assert_eq!(page.confirm, now.confirm, "the button gives what an awakening gives");
+    assert_eq!(page.lines, now.lines);
+    assert_eq!(focused(&app), Some(Action::TurnPage), "the focus stays on the page");
+}
+
+#[test]
 fn one_press_of_space_does_one_thing() {
     let mut app = keyboard(late_game());
     let surge = |app: &App| app.world().resource::<Dream>().0.surge;

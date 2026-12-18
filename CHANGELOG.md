@@ -6,6 +6,8 @@ its release.
 ## Unreleased
 
 - With calm motion on, the heroes no longer swing their weapons.
+- The page that asks whether to awaken tells what an awakening gives at that moment, not what
+  it gave when the page opened.
 
 ## 0.8.1 - 2026-12-18
 

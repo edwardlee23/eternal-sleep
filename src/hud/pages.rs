@@ -362,13 +362,18 @@ pub(super) fn follow_bag(
 }
 
 /// The question whether to awaken goes with the sleep it was about, which may end by itself,
-/// and the page of lessons shows what there is to spend.
-pub(super) fn follow_sleep(dream: Res<Dream>, mut pages: ResMut<Pages>, mut shown: Local<(u32, u64)>) {
-    let now = (dream.0.awakenings, dream.0.lucidity_left());
+/// and tells what an awakening would give now; the page of lessons shows what there is to spend.
+pub(super) fn follow_sleep(dream: Res<Dream>, mut pages: ResMut<Pages>, mut shown: Local<(u32, u64, u64)>) {
+    let game = &dream.0;
+    let now = (game.awakenings, game.lucidity_left(), game.awaken_gain());
     let before = std::mem::replace(&mut *shown, now);
     let asks = |page: &Page| matches!(page.confirm, Some((_, Action::Awaken)));
     if before.0 != now.0 && pages.0.iter().any(asks) {
         pages.0.retain(|page| !asks(page));
+    } else if before.2 != now.2 && pages.0.iter().any(asks) {
+        for page in pages.0.iter_mut().filter(|page| asks(page)) {
+            *page = Page { place: page.place, ..Page::awaken(game) };
+        }
     } else if before != now && pages.0.front().is_some_and(|p| matches!(p.offer, Offer::Lessons)) {
         pages.set_changed();
     }
