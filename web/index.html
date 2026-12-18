@@ -118,9 +118,12 @@
         const file = `${name}_bg.wasm`;
         // A version that has played keeps its program, which the worker of an earlier one,
         // still in charge, does not know of.
-        const own = (await caches.has(name).catch(() => false))
-          ? await caches.open(name).then((kept) => kept.match(file))
-          : undefined;
+        let own;
+        try {
+          if (await caches.has(name)) own = await (await caches.open(name)).match(file);
+        } catch {
+          // A page that is not served securely has no caches.
+        }
         const response = own ?? (await fetch(file));
         if (!response.ok) throw new Error(`${response.status} for the program`);
         stored = store(name, file, response.clone()).catch(console.warn);
@@ -159,7 +162,11 @@
           return undefined;
         }
         if (!last || last === NAME) return undefined;
-        return (await caches.has(last).catch(() => false)) ? last : undefined;
+        try {
+          return (await caches.has(last)) ? last : undefined;
+        } catch {
+          return undefined;
+        }
       };
       let playing = NAME;
 
