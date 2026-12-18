@@ -15,6 +15,12 @@ pub enum Language {
     English,
     #[serde(rename = "es")]
     Spanish,
+    #[serde(rename = "de")]
+    German,
+    #[serde(rename = "fr")]
+    French,
+    #[serde(rename = "pt-BR")]
+    Portuguese,
     #[serde(rename = "ja")]
     Japanese,
     #[serde(rename = "zh-CN")]
@@ -46,13 +52,24 @@ impl Letters {
 }
 
 impl Language {
-    pub const ALL: [Self; 5] =
-        [Self::English, Self::Spanish, Self::Japanese, Self::SimplifiedChinese, Self::TraditionalChinese];
+    pub const ALL: [Self; 8] = [
+        Self::English,
+        Self::German,
+        Self::Spanish,
+        Self::French,
+        Self::Portuguese,
+        Self::Japanese,
+        Self::SimplifiedChinese,
+        Self::TraditionalChinese,
+    ];
 
     pub fn tag(self) -> &'static str {
         match self {
             Self::English => "en",
             Self::Spanish => "es",
+            Self::German => "de",
+            Self::French => "fr",
+            Self::Portuguese => "pt-BR",
             Self::Japanese => "ja",
             Self::SimplifiedChinese => "zh-CN",
             Self::TraditionalChinese => "zh-TW",
@@ -63,6 +80,9 @@ impl Language {
         match self {
             Self::English => include_str!("../assets/locales/en.ftl"),
             Self::Spanish => include_str!("../assets/locales/es.ftl"),
+            Self::German => include_str!("../assets/locales/de.ftl"),
+            Self::French => include_str!("../assets/locales/fr.ftl"),
+            Self::Portuguese => include_str!("../assets/locales/pt-BR.ftl"),
             Self::Japanese => include_str!("../assets/locales/ja.ftl"),
             Self::SimplifiedChinese => include_str!("../assets/locales/zh-CN.ftl"),
             Self::TraditionalChinese => include_str!("../assets/locales/zh-TW.ftl"),
@@ -76,6 +96,10 @@ impl Language {
         let mut parts = locale.split(['-', '_', '.']);
         match parts.next().unwrap_or_default() {
             "es" => Self::Spanish,
+            "de" => Self::German,
+            "fr" => Self::French,
+            // Portugal writes much as Brazil does, and has no translation of its own.
+            "pt" => Self::Portuguese,
             "ja" => Self::Japanese,
             // The script decides where it is named, and otherwise the region.
             "zh" => match parts.find(|part| ["hans", "hant", "tw", "hk", "mo"].contains(part)) {
@@ -88,14 +112,19 @@ impl Language {
 
     /// An AI translated its texts, which the list of languages says.
     pub fn by_ai(self) -> bool {
-        matches!(self, Self::Spanish | Self::Japanese | Self::SimplifiedChinese)
+        !matches!(self, Self::English | Self::TraditionalChinese)
     }
 
     pub fn letters(self) -> Letters {
         match self {
             Self::Japanese => Letters::Japanese,
             Self::SimplifiedChinese => Letters::Simplified,
-            Self::English | Self::Spanish | Self::TraditionalChinese => Letters::Traditional,
+            Self::English
+            | Self::Spanish
+            | Self::German
+            | Self::French
+            | Self::Portuguese
+            | Self::TraditionalChinese => Letters::Traditional,
         }
     }
 
@@ -234,6 +263,12 @@ pub fn short_number(value: f64, language: Language) -> String {
         Language::English => (1e3, &["", "K", "M", "B", "T"]),
         // A thousand millions have no short name of their own, and "billón" is 10^12.
         Language::Spanish => (1e3, &["", "k", "M", "kM", "B"]),
+        // Tausend, Million, Milliarde, Billion.
+        Language::German => (1e3, &["", "k", "Mio", "Mrd", "Bio"]),
+        // mille, million, milliard, billion.
+        Language::French => (1e3, &["", "k", "M", "Md", "Bn"]),
+        // mil, milhão, bilhão, trilhão.
+        Language::Portuguese => (1e3, &["", "mil", "mi", "bi", "tri"]),
         Language::Japanese => (1e4, &["", "万", "億", "兆", "京"]),
         Language::SimplifiedChinese => (1e4, &["", "万", "亿", "兆", "京"]),
         Language::TraditionalChinese => (1e4, &["", "萬", "億", "兆", "京"]),
@@ -430,6 +465,9 @@ mod tests {
         assert_eq!(zh(12_345.0), "1.23萬");
         assert_eq!(zh(2.5e8), "2.50億");
         assert_eq!(short_number(12_345.0, Language::Japanese), "1.23万");
+        assert_eq!(short_number(2.5e9, Language::German), "2.50Mrd");
+        assert_eq!(short_number(2.5e9, Language::French), "2.50Md");
+        assert_eq!(short_number(2.5e9, Language::Portuguese), "2.50bi");
         assert_eq!(short_number(2.5e8, Language::SimplifiedChinese), "2.50亿");
     }
 
@@ -441,7 +479,16 @@ mod tests {
         assert_eq!(Language::of_tag("tlh"), None);
         assert_eq!(
             Language::ALL.map(Language::name),
-            ["English", "Español", "日本語", "简体中文", "繁體中文"]
+            [
+                "English",
+                "Deutsch",
+                "Español",
+                "Français",
+                "Português (Brasil)",
+                "日本語",
+                "简体中文",
+                "繁體中文"
+            ]
         );
     }
 
@@ -458,9 +505,17 @@ mod tests {
         assert_eq!(Language::for_locale("es-419"), Language::Spanish);
         assert_eq!(Language::for_locale("es_MX.UTF-8"), Language::Spanish);
         assert_eq!(Language::for_locale("ja-JP"), Language::Japanese);
-        // Estonian is not Spanish, and nobody has translated Portuguese.
+        for (locale, language) in [
+            ("de-AT", Language::German),
+            ("de_DE.UTF-8", Language::German),
+            ("fr-CA", Language::French),
+            ("pt-BR", Language::Portuguese),
+            ("pt-PT", Language::Portuguese),
+        ] {
+            assert_eq!(Language::for_locale(locale), language, "{locale}");
+        }
+        // Estonian is not Spanish.
         assert_eq!(Language::for_locale("est"), Language::English);
-        assert_eq!(Language::for_locale("pt-BR"), Language::English);
         assert_eq!(Language::for_locale(""), Language::English);
     }
 }

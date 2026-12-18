@@ -882,11 +882,13 @@ fn keepsakes_that_differ_read_differently() {
     let watch = keepsake(&Keepsake { kind: WATCH, rarity: 0, depth: 66 });
     for language in Language::ALL {
         let locale = Locale::new(language);
-        let told = letters.each_ref().map(|letter| locale.text(letter));
+        // French writes a space that does not break before a percent sign.
+        let text = |tr: &Tr| locale.text(tr).replace('\u{a0}', "");
+        let told = letters.each_ref().map(text);
         for (text, percent) in told.iter().zip(["1.7%", "2.0%", "2.4%", "2.5%"]) {
             assert!(text.contains(percent), "{text}: not {percent}");
         }
-        assert!(locale.text(&watch).contains(" 10%"), "{}", locale.text(&watch));
+        assert!(text(&watch).contains(" 10%"), "{}", text(&watch));
     }
 }
 
