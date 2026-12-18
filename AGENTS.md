@@ -93,20 +93,25 @@ A pull request that players will notice adds a line under *Unreleased*.
 
 ## Layout
 
+- `src/main.rs` starts the game through `app::run`; `src/lib.rs` lists the modules.
 - `src/sim/`: the rules. `mod.rs` has the state, its check, the ticks and time away, `fight.rs`
-  the fight, `growth.rs` what the party becomes, `meetings.rs` who waits beside the way.
+  the fight, `growth.rs` what the party becomes, `meetings.rs` who waits beside the way,
+  `tests.rs` their tests.
   `src/save.rs`: the save, also as text to take along, kept in files by `src/disk.rs` and
   in the browser by `src/browser.rs`. `src/i18n.rs`: languages.
   `src/settings.rs`: what the player can change.
 - `src/sprites.rs`: pixel art as text. `src/stage.rs`: the 3D scene. `src/moves.rs`:
   how everyone moves when they act, and what is seen of it, as data. `src/scenery.rs`: what
   stands around the floor in each place. `src/matter.rs`: the material of all of it, with a
-  short shader, since browsers take seconds over Bevy's own.
+  short shader (`matter.wesl`, and `matter_shadow.wesl` for its shadows), since browsers take
+  seconds over Bevy's own.
 - `src/sound.rs`: effects and music, made in code when the game starts.
 - `src/hud/`: the interface. `mod.rs` has the cards and what each button does, `pages.rs`
   the pages and what can be chosen on them, `book.rs` the book, `talk.rs` what the four
-  say to each other, `labels.rs` the texts that follow the game,
-  `layout.rs` the shapes for phones, `keys.rs` and `pad.rs` the keyboard and the gamepad. `src/app.rs`: clock, window, wiring.
+  say to each other, `labels.rs` the texts that follow the game, `numbers.rs` the numbers
+  that rise from a figure, `widgets.rs` the colours, texts, buttons and bars it is made of,
+  `layout.rs` the shapes for phones, `keys.rs` and `pad.rs` the keyboard and the gamepad,
+  `tests.rs` their tests. `src/app.rs`: clock, window, wiring.
 - `web/`: the page, the worker that keeps the game for playing offline, and their test,
   `smoke.cjs`.
 - `assets/`: locales, the fonts and the icon, compiled into the program. `build.rs`
