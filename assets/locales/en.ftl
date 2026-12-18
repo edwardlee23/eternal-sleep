@@ -330,7 +330,7 @@ vows-held = Vowed ·{ $silence ->
         [0] {""}
        *[other] {" "}Haste
     }
-vows-hint = Vows for the next sleep. Each one you keep brings that much more Lucidity at its end.
+vows-hint = Vows for the next sleep. Each one you keep brings that much more Lucidity at its end. Under each, foes also lose their patience sooner.
 vow-0 = Silence +{ $gain }% · the Surge does not fill · { $taken ->
         [0] not taken
        *[other] taken

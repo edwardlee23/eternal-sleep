@@ -330,7 +330,7 @@ vows-held = Votos ·{ $silence ->
         [0] {""}
        *[other] {" "}Pressa
     }
-vows-hint = Votos para o próximo sono. Cada um que você cumprir traz essa Lucidez a mais no fim.
+vows-hint = Votos para o próximo sono. Cada um que você cumprir traz essa Lucidez a mais no fim. Com cada um, os inimigos também perdem a paciência mais cedo.
 vow-0 = Silêncio +{ $gain }% · o Ímpeto não enche · { $taken ->
         [0] não feito
        *[other] feito

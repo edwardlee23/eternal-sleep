@@ -337,7 +337,7 @@ vows-held = Vœux ·{ $silence ->
         [0] {""}
        *[other] {" "}Hâte
     }
-vows-hint = Des vœux pour le prochain sommeil. Chacun que vous tenez rapporte d’autant plus de Lucidité à sa fin.
+vows-hint = Des vœux pour le prochain sommeil. Chacun que vous tenez rapporte d’autant plus de Lucidité à sa fin. Sous chacun, les ennemis perdent aussi patience plus tôt.
 vow-0 = Silence +{ $gain } % · l’Élan ne se remplit pas · { $taken ->
         [0] non prononcé
        *[other] prononcé

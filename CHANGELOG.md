@@ -6,6 +6,7 @@ its release.
 ## Unreleased
 
 - While the question whether to awaken waits under the list of languages, the list no longer jumps back to its top at each depth.
+- The page of vows says that under each vow foes lose their patience sooner.
 
 ## 0.8.2 - 2026-12-18
 

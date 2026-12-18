@@ -330,7 +330,7 @@ vows-held = Gelobt ·{ $silence ->
         [0] {""}
        *[other] {" "}Hast
     }
-vows-hint = Gelübde für den nächsten Schlaf. Jedes, das du hältst, bringt an seinem Ende entsprechend mehr Klarheit.
+vows-hint = Gelübde für den nächsten Schlaf. Jedes, das du hältst, bringt an seinem Ende entsprechend mehr Klarheit. Unter jedem verlieren die Feinde auch früher die Geduld.
 vow-0 = Schweigen +{ $gain }% · die Woge füllt sich nicht · { $taken ->
         [0] nicht abgelegt
        *[other] abgelegt
