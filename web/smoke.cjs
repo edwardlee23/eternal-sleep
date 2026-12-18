@@ -108,6 +108,16 @@ const run = async (browser, address) => {
   check(await quiet.evaluate(() => !window.AudioContext), "and that without sound");
   await silent.close();
 
+  // A browser that keeps no version is told what went wrong.
+  update = "broken";
+  const fresh = await browser.newContext();
+  const lost = await fresh.newPage();
+  await lost.goto(address);
+  await lost.waitForFunction(() => !document.getElementById("broken").hidden, null, PATIENCE);
+  check(await lost.evaluate(() => document.getElementById("problem").hidden), "a download that breaks off is said to");
+  await fresh.close();
+  update = "none";
+
   // The worker keeps this version now, and gives it while the next one cannot be had.
   for (const kind of ["broken", "stalling"]) {
     update = kind;
