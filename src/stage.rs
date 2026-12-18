@@ -1302,6 +1302,106 @@ mod tests {
         }
     }
 
+    /// The whole stage, without a renderer, playing its game as the program does.
+    fn whole_stage(game: crate::sim::Game) -> App {
+        use bevy::time::TimeUpdateStrategy;
+        let mut app = App::new();
+        app.add_plugins((MinimalPlugins, AssetPlugin::default()))
+            .init_asset::<Mesh>()
+            .init_asset::<Image>()
+            .init_asset::<Matter>()
+            .insert_resource(TimeUpdateStrategy::ManualDuration(std::time::Duration::from_millis(50)))
+            .insert_resource(Dream(game))
+            .init_resource::<Settings>()
+            .init_resource::<Pages>()
+            .init_resource::<Layout>()
+            .init_resource::<ClearColor>()
+            .init_resource::<GlobalAmbientLight>()
+            .add_message::<Happened>()
+            .add_systems(PreUpdate, play)
+            .add_plugins(plugin);
+        app
+    }
+
+    /// What app::pass_time does, without the clock of the wall.
+    fn play(time: Res<Time>, mut dream: ResMut<Dream>, mut happened: MessageWriter<Happened>) {
+        let mut events = Vec::new();
+        dream.0.advance(time.delta_secs_f64(), &mut events);
+        happened.write_batch(events.into_iter().map(Happened));
+    }
+
+    /// What is seen that follows the game: the colours and the moon as numbers, and who stands
+    /// there. Effects that come and go are left out.
+    fn seen(app: &mut App) -> (Vec<f32>, Vec<String>) {
+        let world = app.world_mut();
+        let Palette { fog, ground, light, glow } = world.resource::<Mood>().now;
+        let moon = *world.query_filtered::<&Transform, With<Moon>>().single(world).unwrap();
+        let numbers = [fog, ground, light, glow, moon.translation, moon.scale];
+        let mut who: Vec<String> = world
+            .query::<&Actor>()
+            .iter(world)
+            .map(|a| format!("{:?} presence {:.2}", a.unit, a.presence))
+            .collect();
+        who.sort();
+        who.push(format!("marks {}", world.query::<&Mark>().iter(world).count()));
+        (numbers.iter().flat_map(|v| v.to_array()).collect(), who)
+    }
+
+    /// Plays a game a while, then starts it again from a save of that moment: after a few
+    /// seconds both show the same.
+    fn resumed_as_played(game: crate::sim::Game) -> [(Vec<f32>, Vec<String>); 2] {
+        let mut live = whole_stage(game);
+        for _ in 0..200 {
+            live.update();
+        }
+        use crate::{i18n::Language, save};
+        let game = live.world().resource::<Dream>().0.clone();
+        let text =
+            save::to_text(&save::Save::new(game, Language::English, Settings::default(), 0.0)).unwrap();
+        let mut resumed = whole_stage(save::from_text(&text).unwrap().game);
+        for _ in 0..60 {
+            live.update();
+            resumed.update();
+        }
+        [seen(&mut live), seen(&mut resumed)]
+    }
+
+    /// The first whole second at which a new game is so.
+    fn first(seed: u64, holds: impl Fn(&crate::sim::Game) -> bool) -> f64 {
+        let mut game = crate::sim::Game::new(seed);
+        let mut secs = 0.0;
+        while !holds(&game) {
+            game.fast_forward(1.0);
+            secs += 1.0;
+            assert!(secs < 48.0 * 3600.0, "never so");
+        }
+        secs
+    }
+
+    #[test]
+    fn a_resumed_stage_shows_what_a_played_one_does() {
+        use crate::sim::Game;
+        let moments: [(&str, fn(&Game) -> bool); 6] = [
+            ("sinking", |g| matches!(g.phase, Phase::Sinking(_)) && g.victories > 3),
+            ("fighting", |g| g.phase == Phase::Fighting && g.victories > 3),
+            ("a Nightmare gathers", |g| g.phase == Phase::Fighting && g.foes.iter().any(|f| g.gathers(f))),
+            ("fallen", |g| matches!(g.phase, Phase::Fallen(_))),
+            ("deep", |g| g.depth > 25 && g.phase == Phase::Fighting),
+            ("a memory back", |g| g.memories > 0 && matches!(g.phase, Phase::Sinking(_))),
+        ];
+        for (what, holds) in moments {
+            // The game that is played starts a while before the moment it is saved at.
+            let secs = first(5, holds);
+            let mut game = Game::new(5);
+            game.fast_forward((secs - 10.0).max(0.0));
+            let [live, resumed] = resumed_as_played(game);
+            assert_eq!(live.1, resumed.1, "{what}");
+            // What eases towards a target that moves lags behind it a little, live or resumed.
+            let near = live.0.iter().zip(&resumed.0).all(|(a, b)| (a - b).abs() < 0.02);
+            assert!(near, "{what}: {:?} and {:?}", live.0, resumed.0);
+        }
+    }
+
     #[test]
     fn calm_motion_does_not_flash_at_a_hit() {
         assert_eq!(light_when_hurt(true), LinearRgba::gray(0.35));
