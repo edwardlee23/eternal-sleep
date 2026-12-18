@@ -1,5 +1,54 @@
 use super::*;
 
+#[test]
+fn journals_in_a_row_add_up_in_every_field() {
+    let first = Journal {
+        secs: 1.0,
+        from_depth: 2,
+        to_depth: 3,
+        victories: 4,
+        falls: 5,
+        levels: 6,
+        bonds: 7,
+        reverie: 8.0,
+        memories: 9,
+        keepsakes: 10,
+        awakenings: 11,
+        lucidity: 12,
+    };
+    let later = Journal {
+        secs: 100.0,
+        from_depth: 3,
+        to_depth: 300,
+        victories: 400,
+        falls: 500,
+        levels: 600,
+        bonds: 700,
+        reverie: 800.0,
+        memories: 900,
+        keepsakes: 1000,
+        awakenings: 1100,
+        lucidity: 1200,
+    };
+    let mut told = first;
+    told.extend(&later);
+    let whole = Journal {
+        secs: 101.0,
+        from_depth: 2,
+        to_depth: 300,
+        victories: 404,
+        falls: 505,
+        levels: 606,
+        bonds: 707,
+        reverie: 808.0,
+        memories: 909,
+        keepsakes: 1010,
+        awakenings: 1111,
+        lucidity: 1212,
+    };
+    assert_eq!(told, whole);
+}
+
 /// Spends reverie the way a simple player would: always the cheapest bond.
 fn spend(game: &mut Game) {
     loop {
