@@ -8,6 +8,7 @@ its release.
 - With calm motion on, the heroes no longer swing their weapons.
 - The page that asks whether to awaken tells what an awakening gives at that moment, not what
   it gave when the page opened.
+- With a full bag, the page of keepsakes no longer starts on a button that cannot be pressed.
 
 ## 0.8.1 - 2026-12-18
 

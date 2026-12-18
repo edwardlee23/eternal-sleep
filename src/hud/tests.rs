@@ -860,6 +860,21 @@ fn keepsakes_are_worn_and_let_go_on_their_page() {
 }
 
 #[test]
+fn a_full_bag_starts_its_page_on_a_button_that_works() {
+    let find = |kind| Keepsake { kind, rarity: 0, depth: 9 };
+    let mut game = Game::new(4);
+    game.bag = (0..BAG as u32).map(|n| find(n % KEEPSAKE_KINDS)).collect();
+    game.worn[1] = Some(find(2));
+    let first = game.bag[0];
+    let mut app = keyboard(game);
+    while focused(&app) != Some(Action::Keepsakes(1)) {
+        press(&mut app, KeyCode::Tab);
+    }
+    press(&mut app, KeyCode::Enter);
+    assert_eq!(focused(&app), Some(Action::Wear(1, first)), "taking off has no room to go");
+}
+
+#[test]
 fn vows_are_taken_on_the_way_out_after_the_ending() {
     let mut game = late_game();
     assert_eq!(Page::awaken(&game).offer, Offer::Nothing, "the story comes first");

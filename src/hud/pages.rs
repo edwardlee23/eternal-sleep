@@ -643,8 +643,11 @@ fn offer_keepsakes(
     if let Some(worn) = &game.worn[hero] {
         panel.spawn((Tr::new("keepsakes-worn"), text(16.0, MUTED)));
         let take_off = Action::TakeOff(hero);
-        let row = button(take_off, percent(100), 16.0, keepsake(worn));
-        reach.add(take_off, panel.spawn(row).id());
+        let row = panel.spawn(button(take_off, percent(100), 16.0, keepsake(worn))).id();
+        // A full bag has no room for it.
+        if game.bag.len() < BAG {
+            reach.add(take_off, row);
+        }
     }
     let count = Tr::new("keepsakes-bag").count("count", game.bag.len() as u64);
     panel.spawn((count.count("most", BAG as u64), text(16.0, MUTED)));
