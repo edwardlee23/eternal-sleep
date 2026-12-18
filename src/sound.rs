@@ -535,12 +535,12 @@ fn play_theme(
 
 /// When each effect was last started.
 #[derive(Default)]
-struct Rests(HashMap<Effect, f32>);
+struct Rests(HashMap<Effect, f64>);
 
 impl Rests {
     /// Whether the effect may start now; if so, its rest begins.
-    fn allow(&mut self, effect: Effect, now: f32) -> bool {
-        let rested = self.0.get(&effect).is_none_or(|last| now - last >= effect.rest());
+    fn allow(&mut self, effect: Effect, now: f64) -> bool {
+        let rested = self.0.get(&effect).is_none_or(|last| now - last >= f64::from(effect.rest()));
         if rested {
             self.0.insert(effect, now);
         }
@@ -566,7 +566,7 @@ fn play_effects(
         if room == 0 || settings.effects() == 0 || !window.focused {
             continue;
         }
-        if !rests.allow(effect, time.elapsed_secs()) {
+        if !rests.allow(effect, time.elapsed_secs_f64()) {
             continue;
         }
         room -= 1;
@@ -688,7 +688,7 @@ mod tests {
         assert!(rests.allow(Effect::Hit, 1.0));
         assert!(!rests.allow(Effect::Hit, 1.05));
         assert!(rests.allow(Effect::Crit, 1.05), "another effect is free");
-        assert!(rests.allow(Effect::Hit, 1.0 + Effect::Hit.rest() + 0.001));
+        assert!(rests.allow(Effect::Hit, 1.0 + f64::from(Effect::Hit.rest()) + 0.001));
     }
 
     #[test]

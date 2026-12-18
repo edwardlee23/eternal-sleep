@@ -137,6 +137,7 @@ pub fn run() -> AppExit {
     if let Some((_, detail)) = problem {
         error!("{detail}");
     }
+    keep_pace(&mut app.world_mut().resource_mut::<Time<Virtual>>());
 
     if let Some(path) = shot {
         let ready = Drawn::default();
@@ -236,6 +237,13 @@ fn come_back(game: &mut Game, secs: f64, pages: &mut Pages) {
     for index in first..game.memories {
         pages.push(Page::memory(index));
     }
+}
+
+/// The stage and the sound go by the virtual clock, which Bevy lets go at most a quarter of a
+/// second a frame. The rules go up to `WATCHED_SECS` a frame with what is shown, so on a slow
+/// machine the scene would fall behind them, and moves would be cut off.
+fn keep_pace(time: &mut Time<Virtual>) {
+    time.set_max_delta(core::time::Duration::from_secs_f64(WATCHED_SECS));
 }
 
 fn pass_time(
@@ -398,6 +406,19 @@ fn take_shot(time: Res<Time>, mut shot: ResMut<Shot>, mut commands: Commands) {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn the_scene_keeps_pace_with_the_rules_at_two_frames_a_second() {
+        use bevy::time::TimeUpdateStrategy;
+        let mut app = App::new();
+        app.add_plugins(MinimalPlugins)
+            .insert_resource(TimeUpdateStrategy::ManualDuration(core::time::Duration::from_millis(500)));
+        keep_pace(&mut app.world_mut().resource_mut::<Time<Virtual>>());
+        for _ in 0..3 {
+            app.update();
+        }
+        assert_eq!(app.world().resource::<Time>().delta_secs(), 0.5);
+    }
+
     use super::*;
 
     #[test]

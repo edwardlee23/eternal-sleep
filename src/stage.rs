@@ -726,7 +726,7 @@ fn turn_marks(
     for (mark, of, mut place) in &mut marks {
         let Ok(actor) = actors.get(of.parent()) else { continue };
         let way = if mark.slot == 0 { 1.0 } else { -1.0 };
-        let turned = if settings.calm { 0.0 } else { time.elapsed_secs_wrapped() * 0.7 * way };
+        let turned = if settings.calm { 0.0 } else { moment(time.elapsed_secs_f64()) * 0.7 * way };
         // The second burden stands between the marks of the first.
         let share = (mark.piece as f32 + mark.slot as f32 * 0.5) / MARKS as f32;
         let angle = turned + share * std::f32::consts::TAU + 0.5;
@@ -995,7 +995,7 @@ fn animate_actors(
         let gone = 1.0 - actor.presence;
         let hero = matches!(actor.unit, Unit::Hero(_));
         let facing = actor.facing();
-        let breath = 1.0 + ops::sin(time.elapsed_secs() * 2.2 + offset * 1.3) * 0.018;
+        let breath = 1.0 + ops::sin(moment(time.elapsed_secs_f64()) * 2.2 + offset * 1.3) * 0.018;
         let tremble = ops::sin(actor.hurt * 90.0) * 0.07 * (actor.hurt / HURT_SECS) * sway;
         let (width, tall) =
             if hero { (1.0, breath) } else { (actor.presence, breath * (1.0 + gone * 0.6) * actor.presence) };
@@ -1009,7 +1009,7 @@ fn animate_actors(
         };
         // How far it is into what it does while it gathers, so that it starts and ends still.
         actor.stir = (actor.stir + if gathers { dt } else { -dt } * 2.0).clamp(0.0, 1.0);
-        let (swing, rise) = stir(dream.0.stratum(), time.elapsed_secs(), actor.stir * sway);
+        let (swing, rise) = stir(dream.0.stratum(), moment(time.elapsed_secs_f64()), actor.stir * sway);
 
         let Ok((mut body, material)) = parts.get_mut(actor.body) else { continue };
         let lift = (size.y / 2.0).lerp(actor.height * 0.28, if hero { gone } else { 0.0 });
@@ -1025,7 +1025,7 @@ fn animate_actors(
         let glow = match (gathers, settings.calm) {
             (false, _) => 0.0,
             (true, true) => 1.6,
-            (true, false) => 1.6 + ops::sin(time.elapsed_secs() * 6.0) * 0.9,
+            (true, false) => 1.6 + ops::sin(moment(time.elapsed_secs_f64()) * 6.0) * 0.9,
         };
         let glowed = actor.glow > 0.0;
         actor.glow = glow;
@@ -1060,6 +1060,15 @@ fn animate_actors(
 
 /// How a Nightmare moves while it gathers itself: the angle it has turned about its top,
 /// and how far it has risen, in its heights. Only two of them move.
+/// Seconds for what moves round and round, as precise after days as in the first minute: every
+/// such motion turns a whole number of times in `MOMENT_SECS`, since it turns by a multiple of
+/// 0.1 a second, so they do not jump where the count begins again.
+const MOMENT_SECS: f64 = 20.0 * std::f64::consts::PI;
+
+fn moment(secs: f64) -> f32 {
+    secs.rem_euclid(MOMENT_SECS) as f32
+}
+
 fn stir(stratum: u32, secs: f32, much: f32) -> (f32, f32) {
     match stratum {
         // The Undertow draws back and comes up again.
@@ -1214,6 +1223,19 @@ mod tests {
         assert_eq!(fight_shown(&game), fighting, "the same foes stand over the fallen");
         game.phase = Phase::Sinking(1.0);
         assert_eq!(fight_shown(&game), None);
+    }
+
+    #[test]
+    fn what_turns_stays_smooth_after_days_and_where_the_count_begins_again() {
+        let week = 7.0 * 24.0 * 3600.0;
+        let frame = 1.0 / 60.0;
+        assert!((moment(week + frame) - moment(week) - frame as f32).abs() < 1e-4);
+        // Breath, glow, marks, and the stir of the two Nightmares that move.
+        for per_sec in [2.2, 6.0, 0.7, 2.6, 3.0] {
+            let at = |secs: f64| ops::sin(moment(secs) * per_sec);
+            let (before, after) = (at(MOMENT_SECS - 0.001), at(MOMENT_SECS + 0.001));
+            assert!((before - after).abs() < 0.02, "{per_sec}: {before} {after}");
+        }
     }
 
     #[test]
