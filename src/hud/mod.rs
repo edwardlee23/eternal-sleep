@@ -41,6 +41,8 @@ use talk::{talk, talk_line};
 use widgets::{GAUGE, HEALTH, LAMP, MOONLIGHT, MUTED, bar, button, paint_buttons, panel, set_text, text};
 
 pub fn plugin(app: &mut App) {
+    #[cfg(target_arch = "wasm32")]
+    app.add_systems(PostUpdate, speech::tell_focus.after(speech::name_controls));
     app.init_resource::<Layout>().init_resource::<Dragged>().init_resource::<Pasted>();
     app.add_systems(PostStartup, (build, speech::spawn_news))
         .add_systems(

@@ -74,6 +74,14 @@ const run = async (browser, address) => {
     );
 
   const first = await open();
+  // A screen reader hears the page that opens first, and the name of a button it goes to.
+  await first.waitForFunction(() => document.getElementById("news").textContent.trim(), null, PATIENCE);
+  const heard = await first.evaluate(() => document.getElementById("news").textContent);
+  check(heard.trim().length > 0 && !heard.includes("{"), `a screen reader hears the first page (${heard})`);
+  await first.keyboard.press("Tab");
+  await first.waitForFunction(() => document.getElementById("focused").textContent.trim(), null, PATIENCE);
+  const focused = await first.evaluate(() => document.getElementById("focused").textContent);
+  check(focused.trim().length > 0, `and the button it goes to (${focused})`);
   await saved(first, 0);
   await saved(first, (await read(first)).saved_at);
   console.log("ok: it saves, and goes on saving");

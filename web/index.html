@@ -50,10 +50,22 @@
         width: min(320px, 80vw);
         accent-color: #ffc861;
       }
+      /* Heard by a screen reader, not seen. */
+      .spoken {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+        white-space: nowrap;
+      }
     </style>
   </head>
   <body>
     <canvas id="game"></canvas>
+    <!-- What the game tells a screen reader (src/hud/speech.rs): its news, and the button in focus. -->
+    <div id="news" class="spoken" role="status" aria-live="polite"></div>
+    <div id="focused" class="spoken" aria-live="assertive"></div>
     <div id="loading" role="status">
       <h1>Eternal Sleep · 永眠</h1>
       <progress id="progress" max="1" value="0" aria-label="Loading"></progress>
