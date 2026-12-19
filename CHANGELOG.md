@@ -5,6 +5,7 @@ its release.
 
 ## Unreleased
 
+- On the desktop a screen reader names every button and hears what matters: a new depth, a Nightmare, a fall, a memory, a page that opens. R tells how things stand, and *News* in the settings silences it.
 - Russian and Korean, translated by an AI.
 - Silence and Solitude make the sleep harder too: under each of them foes lose their patience two minutes sooner.
 

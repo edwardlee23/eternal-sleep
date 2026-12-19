@@ -87,6 +87,23 @@ fn labels_and_pages_fill_every_variable() {
     texts.push(label(&vowed, &settings, Label::Surge));
     texts.extend((0..VOWS).flat_map(|v| [vow(&ended, v), vow(&vowed, v)]));
     texts.push(Tr::new("vows-hint"));
+    texts.extend(super::speech::state(&game));
+    let mut herald = super::speech::Herald::default();
+    let mut nightmare = game.clone();
+    nightmare.depth = 10;
+    herald.hear(&game, [], 0.0);
+    texts.extend(herald.hear(
+        &nightmare,
+        [
+            crate::sim::Event::Encounter,
+            crate::sim::Event::Victory,
+            crate::sim::Event::PartyFell,
+            crate::sim::Event::MemoryFound { index: 0 },
+            crate::sim::Event::Awoke { lucidity: 3 },
+        ],
+        super::speech::DEPTH_SECS,
+    ));
+    texts.push(label(&game, &settings, Label::Choice(Choice::News)));
     texts.push(label(&ended, &settings, Label::Wake));
     let pages = [
         Page::journal(&journal),
@@ -1357,4 +1374,121 @@ fn keys_open_memories_and_deepen_bonds() {
     assert_eq!(pages(&app), 0, "they close together");
     press(&mut app, KeyCode::Digit3);
     assert_eq!(app.world().resource::<Dream>().0.heroes[2].bond, bond + 1);
+}
+
+fn ids(said: &[Tr]) -> Vec<&str> {
+    said.iter().map(|tr| tr.id.as_ref()).collect()
+}
+
+#[test]
+fn the_news_tells_what_matters_and_not_the_blows() {
+    use super::speech::{DEPTH_SECS, Herald};
+    use crate::sim::{Event, Unit};
+    let mut herald = Herald::default();
+    let mut game = Game::new(4);
+    assert!(herald.hear(&game, [], 0.1).is_empty(), "nothing has happened");
+    let hurt = Event::Hurt { unit: Unit::Hero(0), amount: 3.0, crit: false };
+    let healed = Event::Healed { unit: Unit::Hero(1), amount: 2.0 };
+    assert!(
+        herald.hear(&game, [hurt; 30].into_iter().chain([healed; 10]), 0.1).is_empty(),
+        "a burst of blows"
+    );
+    game.depth += 1;
+    assert!(herald.hear(&game, [], 1.0).is_empty(), "a new depth waits a while");
+    game.depth += 1;
+    let said = herald.hear(&game, [], DEPTH_SECS);
+    assert_eq!(said, [Tr::new("news-depth").count("depth", game.depth)], "and then the latest is told");
+    game.depth = 10;
+    assert_eq!(
+        ids(&herald.hear(&game, [Event::Encounter], 0.1)),
+        ["news-nightmare"],
+        "too soon for the depth"
+    );
+    assert_eq!(ids(&herald.hear(&game, [hurt, Event::Victory], 0.1)), ["news-nightmare-beaten"]);
+    game.depth = 11;
+    assert!(
+        herald.hear(&game, [Event::Encounter, Event::Victory], 0.1).is_empty(),
+        "other foes are not news"
+    );
+    assert_eq!(ids(&herald.hear(&game, [Event::Encounter, Event::PartyFell], 0.1)), ["news-fell"]);
+    let found = Keepsake { kind: 0, rarity: 1, depth: 11 };
+    let more = [Event::MemoryFound { index: 2 }, Event::KeepsakeFound(found), Event::Awoke { lucidity: 5 }];
+    assert_eq!(
+        ids(&herald.hear(&game, more, DEPTH_SECS)),
+        ["news-depth", "news-memory", "news-keepsake", "news-awoke"]
+    );
+}
+
+/// The HUD as a screen reader gets it.
+fn spoken(game: Game, language: Language) -> App {
+    let mut app = keyboard(game);
+    use bevy::ecs::system::RunSystemOnce;
+    app.world_mut().run_system_once(super::speech::spawn_news).unwrap();
+    app.insert_resource(Locale::new(language)).add_systems(
+        PostUpdate,
+        (crate::i18n::translate, super::speech::tell, super::speech::name_controls).chain(),
+    );
+    app.update();
+    app
+}
+
+fn heard_news(app: &mut App) -> String {
+    let world = app.world_mut();
+    let mut news = world.query_filtered::<&bevy::a11y::AccessibilityNode, With<super::speech::News>>();
+    news.single(world).unwrap().label().unwrap_or_default().to_owned()
+}
+
+#[test]
+fn every_control_has_a_name_in_every_language() {
+    let game = late_game();
+    for language in Language::ALL {
+        let mut app = spoken(game.clone(), language);
+        let mut pages = vec![
+            Page::settings(true),
+            Page::languages(),
+            Page::lessons(),
+            Page::keepsakes(0),
+            Page::awaken(&game),
+            Page::wake(),
+            Page::memory(0),
+        ];
+        pages.extend(Page::book());
+        for page in [None].into_iter().chain(pages.into_iter().map(Some)) {
+            let title = page.as_ref().map(|page| page.title.id.clone());
+            if let Some(page) = page {
+                app.world_mut().resource_mut::<Pages>().0.push_front(page);
+            }
+            app.update();
+            app.update();
+            let world = app.world_mut();
+            let mut controls = world.query::<(&Action, &bevy::a11y::AccessibilityNode)>();
+            let mut named = 0;
+            for (action, node) in controls.iter(world) {
+                let name = node.label().unwrap_or_default();
+                assert!(!name.trim().is_empty(), "{}: {action:?} on {title:?}", language.tag());
+                named += 1;
+            }
+            assert!(named > 10, "{}: {named} controls on {title:?}", language.tag());
+            if title.is_some() {
+                assert!(!heard_news(&mut app).is_empty(), "{}: the page {title:?} is told", language.tag());
+            }
+        }
+    }
+}
+
+#[test]
+fn r_tells_how_things_stand_and_the_setting_silences_the_news() {
+    let mut app = spoken(late_game(), Language::English);
+    press(&mut app, KeyCode::KeyR);
+    let said = heard_news(&mut app);
+    let depth = app.world().resource::<Dream>().0.depth;
+    for part in [format!("Depth {depth}"), "Valor:".into(), "Whimsy:".into()] {
+        assert!(said.contains(&part), "{said}: not {part}");
+    }
+    app.world_mut().resource_mut::<Settings>().news = false;
+    app.world_mut().resource_mut::<Pages>().push(Page::memory(1));
+    app.update();
+    assert_eq!(heard_news(&mut app), said, "a page opens without news");
+    press(&mut app, KeyCode::KeyR);
+    assert!(heard_news(&mut app).contains("Valor:"), "but R still answers");
 }

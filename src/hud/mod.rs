@@ -7,6 +7,7 @@ mod layout;
 mod numbers;
 mod pad;
 mod pages;
+mod speech;
 mod talk;
 #[cfg(test)]
 mod tests;
@@ -41,7 +42,13 @@ use widgets::{GAUGE, HEALTH, LAMP, MOONLIGHT, MUTED, bar, button, paint_buttons,
 
 pub fn plugin(app: &mut App) {
     app.init_resource::<Layout>().init_resource::<Dragged>().init_resource::<Pasted>();
-    app.add_systems(PostStartup, build)
+    app.add_systems(PostStartup, (build, speech::spawn_news))
+        .add_systems(
+            PostUpdate,
+            (speech::tell, speech::name_controls)
+                .after(crate::i18n::translate)
+                .before(bevy::a11y::AccessibilitySystems::Update),
+        )
         .add_observer(activate)
         .add_observer(drag_page)
         .add_observer(end_drag)
@@ -495,6 +502,7 @@ fn perform(
         Action::Change(Choice::TextSize) => settings.next_text_size(),
         Action::Change(Choice::Motion) => settings.calm = !settings.calm,
         Action::Change(Choice::Talk) => settings.talks = !settings.talks,
+        Action::Change(Choice::News) => settings.news = !settings.news,
         Action::Change(Choice::Screen) => settings.fullscreen = !settings.fullscreen,
         Action::Change(Choice::Music) => settings.next_music(),
         Action::Change(Choice::Effects) => settings.next_effects(),

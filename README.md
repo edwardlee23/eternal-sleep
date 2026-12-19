@@ -39,6 +39,9 @@ away. Every tenth depth a Nightmare guards one of the memories you lost.
   (Deutsch), Spanish (Español), French (Français), Brazilian Portuguese (Português), Russian (Русский), Japanese
   (日本語), Korean (한국어) and Simplified Chinese (简体中文). The game follows the
   system until you pick another in the settings. Corrections are welcome.
+- **Screen readers**: on the desktop every button is named after its text, and the game tells
+  what matters as it happens (a new depth, a Nightmare, a fall, a memory). R tells how things
+  stand. *News* in the settings silences it.
 
 ## Play
 
@@ -89,8 +92,9 @@ cargo run --release
 | M | Memories |
 | J | The book |
 | Arrows, Page Up, Page Down | Move a long page |
-| O | Settings: bonds, awakening, language, volumes, text size, calm motion, talk, full screen |
+| O | Settings: bonds, awakening, language, volumes, text size, calm motion, talk, news, full screen |
 | L | Languages |
+| R | Tell a screen reader how things stand |
 | F11 | Full screen |
 
 ### Gamepad

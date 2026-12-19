@@ -39,6 +39,8 @@ serde_json = { version = "1", features = ["float_roundtrip"] }
 sys-locale = { version = "0.3", features = ["js"] }
 unic-langid = "0.9"
 web-time = "1"
+# What a screen reader is given; it has to be the version Bevy uses.
+accesskit = "0.24.1"
 # For the window's icon; it has to be the version Bevy uses.
 winit = { version = "0.30", default-features = false }
 
