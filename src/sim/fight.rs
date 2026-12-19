@@ -79,9 +79,11 @@ pub fn burdens(depth: u32) -> impl Iterator<Item = usize> + Clone {
 /// for days, and time away would bring nothing.
 pub(super) const PATIENCE_SECS: f64 = 120.0;
 pub(super) const DOUBLES_SECS: f64 = 60.0;
-/// How much sooner the foes lose patience for each vow the party has taken. What decides a
+/// How much sooner the foes lose patience under each vow the party has taken. What decides a
 /// sleep is the Nightmare it cannot get past in time, so a vow has to move that to be felt.
-pub(super) const VOW_HASTENS_SECS: f64 = 30.0;
+/// Silence and Solitude take something on the way there, which does not move it, so they move
+/// it more themselves.
+pub(super) const VOW_HASTENS_SECS: [f64; VOWS] = [120.0, 120.0, 30.0, 30.0];
 /// How much harder foes strike under Dread, and how much faster they act under Haste.
 pub(super) const DREAD_STRIKES: f64 = 1.6;
 pub(super) const HASTE_ACTS: f64 = 1.4;
@@ -364,8 +366,8 @@ impl Game {
     /// How much harder the foes strike in a fight that will not end.
     pub(super) fn impatience(&self) -> f64 {
         // A save may claim any time.
-        let vows = self.vows.iter().filter(|&&vow| vow).count() as f64;
-        ((self.fought - PATIENCE_SECS + vows * VOW_HASTENS_SECS) / DOUBLES_SECS).clamp(0.0, 50.0).exp2()
+        let sooner: f64 = (0..VOWS).filter(|&vow| self.vows[vow]).map(|vow| VOW_HASTENS_SECS[vow]).sum();
+        ((self.fought - PATIENCE_SECS + sooner) / DOUBLES_SECS).clamp(0.0, 50.0).exp2()
     }
 
     fn foe_strikes(&mut self, foe: usize, atk: f64, events: &mut Vec<Event>) {

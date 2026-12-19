@@ -1448,11 +1448,12 @@ fn each_vow_makes_foes_lose_patience_sooner() {
         game.impatience()
     };
     assert_eq!(at(&[]), 1.0);
-    let one = (VOW_HASTENS_SECS / DOUBLES_SECS).exp2();
-    for vow in 0..VOWS {
-        assert_eq!(at(&[vow]), one, "vow {vow}");
+    for (vow, secs) in VOW_HASTENS_SECS.iter().enumerate() {
+        assert!(*secs > 0.0);
+        assert_eq!(at(&[vow]), (secs / DOUBLES_SECS).exp2(), "vow {vow}");
     }
-    assert_eq!(at(&[SILENCE, SOLITUDE, DREAD, HASTE]), (4.0 * VOW_HASTENS_SECS / DOUBLES_SECS).exp2());
+    let all: f64 = VOW_HASTENS_SECS.iter().sum();
+    assert_eq!(at(&[SILENCE, SOLITUDE, DREAD, HASTE]), (all / DOUBLES_SECS).exp2());
 }
 
 #[test]
