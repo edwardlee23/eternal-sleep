@@ -53,3 +53,18 @@ fn key(path: &Path) -> io::Result<&str> {
 fn error(value: JsValue) -> io::Error {
     io::Error::other(format!("{value:?}"))
 }
+
+/// Gives a screen reader in the page what the game says: the news, or the name of the control in
+/// focus, into the hidden elements of web/index.html. Words that are already there are not read
+/// again, so a repeat differs from them by a mark that is not heard.
+pub fn say(id: &str, text: &str) {
+    let Some(element) = window().and_then(|w| w.document()).and_then(|d| d.get_element_by_id(id)) else {
+        return;
+    };
+    let text = if element.text_content().as_deref() == Some(text) {
+        format!("{text}\u{200B}")
+    } else {
+        text.to_owned()
+    };
+    element.set_text_content(Some(&text));
+}

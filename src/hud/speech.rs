@@ -145,7 +145,10 @@ pub(super) fn tell(
     }
     if !said.is_empty() {
         let text: Vec<String> = said.iter().map(|tr| locale.text(tr)).collect();
-        news.set_label(text.join(" "));
+        let text = text.join(" ");
+        #[cfg(target_arch = "wasm32")]
+        crate::browser::say("news", &text);
+        news.set_label(text);
     }
 }
 
@@ -230,5 +233,23 @@ pub(super) fn name_controls(
                 commands.entity(entity).insert(node);
             }
         }
+    }
+}
+
+/// A browser has no tree for a screen reader to follow the focus in, so the page is told the
+/// name of the control that has it.
+#[cfg(target_arch = "wasm32")]
+pub(super) fn tell_focus(
+    focus: Res<bevy::input_focus::InputFocus>,
+    controls: Query<&AccessibilityNode, With<Action>>,
+    mut told: Local<Option<Entity>>,
+) {
+    let now = focus.get();
+    if *told == now {
+        return;
+    }
+    *told = now;
+    if let Some(name) = now.and_then(|control| controls.get(control).ok()).and_then(|node| node.label()) {
+        crate::browser::say("focused", name);
     }
 }
