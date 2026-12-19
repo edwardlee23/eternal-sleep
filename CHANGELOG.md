@@ -6,6 +6,7 @@ its release.
 ## Unreleased
 
 - Russian and Korean, translated by an AI.
+- Silence and Solitude make the sleep harder too: under each of them foes lose their patience two minutes sooner.
 
 ## 0.8.4 - 2026-12-18
 
