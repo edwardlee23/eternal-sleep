@@ -65,7 +65,8 @@ Environment variables for development:
 2. Add a variant to `Language` in `src/i18n.rs`, to `ALL` and to each match, and
    its number units to `short_number`. If an AI translated it, `by_ai` says so,
    and the list of languages shows it.
-3. Latin letters are in the fonts. For another script add a font to
+3. Latin and Cyrillic letters are in the font for Traditional Chinese, Hangul in the one for
+   Simplified Chinese: add the tag to its list in `assets/fonts/subset.py`. For another script add a font to
    `assets/fonts/subset.py`, its copyright line to `OFL.txt`, and a variant to `Letters`.
 4. Run the tests: they check ids, variables and that the font has every glyph.
 
@@ -122,7 +123,7 @@ A pull request that players will notice adds a line under *Unreleased*.
 ## Status
 
 Playable: battle, growth, offline progress, ten memories, an ending, awakening, English,
-Traditional Chinese, AI translations into German, Spanish, French, Brazilian Portuguese, Japanese and Simplified Chinese, sound,
+Traditional Chinese, AI translations into German, Spanish, French, Brazilian Portuguese, Russian, Japanese, Korean and Simplified Chinese, sound,
 keepsakes (equipment), lessons and second arts for Lucidity, burdens of the deep Nightmares,
 meetings, talk among the four, a book with goals, vows after the ending, keyboard and gamepad, a web version that
 can be installed.

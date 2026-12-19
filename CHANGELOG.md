@@ -3,6 +3,10 @@
 What players notice, newest first. The section of a version becomes the notes of
 its release.
 
+## Unreleased
+
+- Russian and Korean, translated by an AI.
+
 ## 0.8.4 - 2026-12-18
 
 - In the browser, a later version that played is the one that plays without a connection, even when the worker of an earlier one is still in charge.

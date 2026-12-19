@@ -21,8 +21,12 @@ pub enum Language {
     French,
     #[serde(rename = "pt-BR")]
     Portuguese,
+    #[serde(rename = "ru")]
+    Russian,
     #[serde(rename = "ja")]
     Japanese,
+    #[serde(rename = "ko")]
+    Korean,
     #[serde(rename = "zh-CN")]
     SimplifiedChinese,
     #[serde(rename = "zh-TW")]
@@ -33,9 +37,10 @@ pub enum Language {
 /// third in Japan, so each has its own; assets/fonts/subset.py makes them.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Letters {
-    /// Traditional Chinese, and all that is written in Latin letters.
+    /// Traditional Chinese, and all that is written in Latin or Cyrillic letters.
     Traditional,
     Japanese,
+    /// Simplified Chinese, and Korean, whose letters its font has as well.
     Simplified,
 }
 
@@ -52,13 +57,15 @@ impl Letters {
 }
 
 impl Language {
-    pub const ALL: [Self; 8] = [
+    pub const ALL: [Self; 10] = [
         Self::English,
         Self::German,
         Self::Spanish,
         Self::French,
         Self::Portuguese,
+        Self::Russian,
         Self::Japanese,
+        Self::Korean,
         Self::SimplifiedChinese,
         Self::TraditionalChinese,
     ];
@@ -70,7 +77,9 @@ impl Language {
             Self::German => "de",
             Self::French => "fr",
             Self::Portuguese => "pt-BR",
+            Self::Russian => "ru",
             Self::Japanese => "ja",
+            Self::Korean => "ko",
             Self::SimplifiedChinese => "zh-CN",
             Self::TraditionalChinese => "zh-TW",
         }
@@ -83,6 +92,8 @@ impl Language {
             Self::German => include_str!("../assets/locales/de.ftl"),
             Self::French => include_str!("../assets/locales/fr.ftl"),
             Self::Portuguese => include_str!("../assets/locales/pt-BR.ftl"),
+            Self::Russian => include_str!("../assets/locales/ru.ftl"),
+            Self::Korean => include_str!("../assets/locales/ko.ftl"),
             Self::Japanese => include_str!("../assets/locales/ja.ftl"),
             Self::SimplifiedChinese => include_str!("../assets/locales/zh-CN.ftl"),
             Self::TraditionalChinese => include_str!("../assets/locales/zh-TW.ftl"),
@@ -100,7 +111,9 @@ impl Language {
             "fr" => Self::French,
             // Portugal writes much as Brazil does, and has no translation of its own.
             "pt" => Self::Portuguese,
+            "ru" => Self::Russian,
             "ja" => Self::Japanese,
+            "ko" => Self::Korean,
             // The script decides where it is named, and otherwise the region.
             "zh" => match parts.find(|part| ["hans", "hant", "tw", "hk", "mo"].contains(part)) {
                 None | Some("hans") => Self::SimplifiedChinese,
@@ -118,12 +131,13 @@ impl Language {
     pub fn letters(self) -> Letters {
         match self {
             Self::Japanese => Letters::Japanese,
-            Self::SimplifiedChinese => Letters::Simplified,
+            Self::SimplifiedChinese | Self::Korean => Letters::Simplified,
             Self::English
             | Self::Spanish
             | Self::German
             | Self::French
             | Self::Portuguese
+            | Self::Russian
             | Self::TraditionalChinese => Letters::Traditional,
         }
     }
@@ -257,7 +271,7 @@ impl Locale {
 }
 
 /// Three significant digits with the unit the language counts in: thousands in the
-/// languages in Latin letters, myriads (萬, 億, 兆) in Chinese and Japanese.
+/// languages in Latin and Cyrillic letters, myriads (萬, 億, 兆) in Chinese, Japanese and Korean.
 pub fn short_number(value: f64, language: Language) -> String {
     let (step, units): (f64, &[&str]) = match language {
         Language::English => (1e3, &["", "K", "M", "B", "T"]),
@@ -269,7 +283,10 @@ pub fn short_number(value: f64, language: Language) -> String {
         Language::French => (1e3, &["", "k", "M", "Md", "Bn"]),
         // mil, milhão, bilhão, trilhão.
         Language::Portuguese => (1e3, &["", "mil", "mi", "bi", "tri"]),
+        // тысяча, миллион, миллиард, триллион.
+        Language::Russian => (1e3, &["", "тыс", "млн", "млрд", "трлн"]),
         Language::Japanese => (1e4, &["", "万", "億", "兆", "京"]),
+        Language::Korean => (1e4, &["", "만", "억", "조", "경"]),
         Language::SimplifiedChinese => (1e4, &["", "万", "亿", "兆", "京"]),
         Language::TraditionalChinese => (1e4, &["", "萬", "億", "兆", "京"]),
     };
@@ -467,11 +484,16 @@ mod tests {
         assert_eq!(zh(2.5e8), "2.50億");
         assert_eq!(short_number(12_345.0, Language::Japanese), "1.23万");
         assert_eq!(short_number(2.5e9, Language::German), "2.50Mrd");
+        assert_eq!(short_number(2.5e9, Language::Russian), "2.50млрд");
+        assert_eq!(short_number(2.5e8, Language::Korean), "2.50억");
         for language in Language::ALL {
             // Just below what the last unit holds: 10^15 counted in thousands, 10^20 in myriads.
             let myriads = matches!(
                 language,
-                Language::Japanese | Language::SimplifiedChinese | Language::TraditionalChinese
+                Language::Japanese
+                    | Language::Korean
+                    | Language::SimplifiedChinese
+                    | Language::TraditionalChinese
             );
             let top = if myriads { 9.9996e19 } else { 9.9996e14 };
             assert_eq!(short_number(top, language), format!("{top:.2e}"), "{}", language.tag());
@@ -495,7 +517,9 @@ mod tests {
                 "Español",
                 "Français",
                 "Português (Brasil)",
+                "Русский",
                 "日本語",
+                "한국어",
                 "简体中文",
                 "繁體中文"
             ]
@@ -521,6 +545,9 @@ mod tests {
             ("fr-CA", Language::French),
             ("pt-BR", Language::Portuguese),
             ("pt-PT", Language::Portuguese),
+            ("ru-RU", Language::Russian),
+            ("ko-KR", Language::Korean),
+            ("ko_KR.UTF-8", Language::Korean),
         ] {
             assert_eq!(Language::for_locale(locale), language, "{locale}");
         }
