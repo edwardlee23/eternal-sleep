@@ -53,6 +53,8 @@ Environment variables for development:
   aside, so players would lose their progress. When the format changes, add a save
   written by the last version to `tests/saves/` and to the test in `src/save.rs`;
   never edit one that is there.
+- A screen reader names a control after its text, through `src/hud/speech.rs`. A new control
+  needs a text, and `every_control_has_a_name_in_every_language` needs to open its page.
 - After changing a number in the rules, read the pacing table.
 - The game also runs in a browser: no clocks from `std::time`, no `std::fs` and no
   threads outside `src/disk.rs`. CI lints that target too.
@@ -114,6 +116,7 @@ A pull request that players will notice adds a line under *Unreleased*.
   say to each other, `labels.rs` the texts that follow the game, `numbers.rs` the numbers
   that rise from a figure, `widgets.rs` the colours, texts, buttons and bars it is made of,
   `layout.rs` the shapes for phones, `keys.rs` and `pad.rs` the keyboard and the gamepad,
+  `speech.rs` what a screen reader is told,
   `tests.rs` their tests. `src/app.rs`: clock, window, wiring.
 - `web/`: the page, the worker that keeps the game for playing offline, and their test,
   `smoke.cjs`.
